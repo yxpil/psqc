@@ -23,4 +23,11 @@
 
 ### 安装
 
-下载对应平台压缩包，**解压整个目录**后把目录加入 PATH；不要只复制 exe。
+Windows 用户可以直接下载安装包，二选一：
+
+- `psqc-x86_64-pc-windows-msvc-setup.exe`：NSIS 安装包，体积更小。
+- `psqc-x86_64-pc-windows-msvc-inno-setup.exe`：Inno Setup 安装包，带标准卸载程序。
+
+两个安装包都按当前用户安装到 `%LOCALAPPDATA%\Programs\psqc`，不需要管理员权限；安装时自动把该目录写入用户 `Path`，打开新终端即可运行 `psqc`。卸载时会移除 PATH 条目。安装内容同样包含 `templates/` 和三个 TOML，装完就能直接改模板。
+
+也可以下载对应平台压缩包，**解压整个目录**后把目录加入 PATH；不要只复制 exe。

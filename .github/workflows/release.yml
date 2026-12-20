@@ -76,11 +76,38 @@ jobs:
             "templates", "psqc.toml", "dependencies.toml", "errors.toml" `
             -DestinationPath "psqc-${{ matrix.target }}.zip" -Force
 
+      - name: Install installer tooling
+        if: matrix.archive == 'zip'
+        shell: pwsh
+        run: |
+          choco install nsis innosetup -y --no-progress
+
+      - name: Build Windows installers
+        if: matrix.archive == 'zip'
+        shell: pwsh
+        run: |
+          $version = (Select-String -Path Cargo.toml -Pattern '^version\s*=\s*"([^"]+)"').Matches.Groups[1].Value
+          ./scripts/build-installers.ps1 `
+            -Version $version `
+            -Exe "target/${{ matrix.target }}/release/psqc.exe" `
+            -Target "${{ matrix.target }}" `
+            -OutDir "dist" `
+            -NsisOutName "psqc-${{ matrix.target }}-setup.exe" `
+            -InnoOutName "psqc-${{ matrix.target }}-inno-setup.exe"
+
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
           name: psqc-${{ matrix.target }}
           path: psqc-${{ matrix.target }}.*
+          if-no-files-found: error
+
+      - name: Upload Windows installers
+        if: matrix.archive == 'zip'
+        uses: actions/upload-artifact@v4
+        with:
+          name: psqc-${{ matrix.target }}-installers
+          path: dist/psqc-*.exe
           if-no-files-found: error
 
   release:

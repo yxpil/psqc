@@ -24,14 +24,18 @@ psqc undo                        # 撤销上一次生成（只删 psqc 创建的
 
 | 平台 | 下载 |
 | --- | --- |
-| Windows x64 | `psqc-x86_64-pc-windows-msvc.zip` |
+| Windows x64（安装包，NSIS） | `psqc-x86_64-pc-windows-msvc-setup.exe` |
+| Windows x64（安装包，Inno Setup） | `psqc-x86_64-pc-windows-msvc-inno-setup.exe` |
+| Windows x64（便携压缩包） | `psqc-x86_64-pc-windows-msvc.zip` |
 | macOS Apple Silicon | `psqc-aarch64-apple-darwin.tar.gz` |
 | macOS Intel | `psqc-x86_64-apple-darwin.tar.gz` |
 | Linux x64 | `psqc-x86_64-unknown-linux-musl.tar.gz` |
 
 下载页：<https://github.com/yxpil/psqc/releases/latest>
 
-> 压缩包里不只有 exe：`templates/`、`psqc.toml`、`dependencies.toml`、`errors.toml` 都在同一层。解压后保持这个目录结构，模板就能直接改；不要只把 exe 单独拎出来。
+Windows 两个安装包都是**当前用户安装**，不需要管理员权限：默认装到 `%LOCALAPPDATA%\Programs\psqc`，自动把该目录加入用户 `Path`，装完打开新终端就能直接运行 `psqc`。卸载时会移除这个 PATH 条目。两个安装包功能一致，任选其一即可；NSIS 包更小，Inno Setup 包带标准卸载程序。
+
+> 压缩包里不只有 exe：`templates/`、`psqc.toml`、`dependencies.toml`、`errors.toml` 都在同一层。解压后保持这个目录结构，模板就能直接改；不要只把 exe 单独拎出来。安装包同样会把它们放到 exe 同目录。
 
 macOS / Linux 一条命令装（会把模板一起装到 `~/.local/bin/templates`）：
 
@@ -57,6 +61,18 @@ cargo build --release
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts/install.ps1
 ```
+
+自己打 Windows 安装包（需要 NSIS 和 Inno Setup 6）：
+
+```powershell
+winget install NSIS.NSIS
+winget install JRSoftware.InnoSetup
+pwsh -File scripts/build-installers.ps1
+# 产物：dist/psqc-<version>-windows-x64-setup.exe（NSIS）
+#       dist/psqc-<version>-windows-x64-inno-setup.exe（Inno Setup）
+```
+
+安装包按当前用户安装到 `%LOCALAPPDATA%\Programs\psqc`，不弹 UAC；安装时写用户 `Path`，卸载时移除。CI 在 Windows job 里自动构建并随 Release 上传，脚本见 `installer/psqc.nsi` 和 `installer/psqc.iss`。
 
 Linux / macOS 源码安装：
 

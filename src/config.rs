@@ -79,6 +79,30 @@ pub fn user_template_dir() -> Option<PathBuf> {
     config_dir().map(|d| d.join("templates"))
 }
 
+/// 所有会扫描的模板目录（去重、按优先级排序）
+///
+/// 优先级：`PSQC_TEMPLATES_DIR`（设了就只用它）→ 用户配置目录 → exe 同级 → 当前目录。
+pub fn template_dirs() -> Vec<PathBuf> {
+    if let Some(p) = std::env::var_os("PSQC_TEMPLATES_DIR") {
+        if !p.is_empty() {
+            return vec![PathBuf::from(p)];
+        }
+    }
+    let mut dirs: Vec<PathBuf> = Vec::new();
+    if let Some(d) = config_dir() {
+        dirs.push(d.join("templates"));
+    }
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(parent) = exe.parent() {
+            dirs.push(parent.join("templates"));
+        }
+    }
+    if let Ok(cwd) = std::env::current_dir() {
+        dirs.push(cwd.join("templates"));
+    }
+    dirs.dedup();
+    dirs
+}
 /// 读取用户模板目录下的全部 .toml（按文件名排序，解析失败给出文件名）
 pub fn load_user_templates(dir: &Path) -> Result<Vec<(PathBuf, Config)>> {
     let mut out = Vec::new();
@@ -117,10 +141,16 @@ pub fn load(explicit: Option<PathBuf>) -> Result<Loaded> {
         }
     }
 
-    // 用户模板目录：%APPDATA%\psqc\templates\*.toml（或 PSQC_TEMPLATES_DIR）
+    // 外部模板：用户配置目录 / exe 同级 / 当前目录下的 templates\*.toml
     let mut user_templates = Vec::new();
-    if let Some(dir) = user_template_dir() {
+    let mut seen_files: Vec<PathBuf> = Vec::new();
+    for dir in template_dirs() {
         for (path, part) in load_user_templates(&dir)? {
+            let key = std::fs::canonicalize(&path).unwrap_or_else(|_| path.clone());
+            if seen_files.contains(&key) {
+                continue;
+            }
+            seen_files.push(key);
             for t in part.templates {
                 merge_template(&mut config.templates, t);
             }

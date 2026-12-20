@@ -1,6 +1,6 @@
 # psqc — Project Structure Quick Creator
 
-> 一条命令，把「规范工程目录」直接铺好。**93 个内置模板**（Java / Spring Boot / Quarkus / JavaFX、React / Vue / Next / Nuxt / Remix / SvelteKit / Angular、Node / Nest / Fastify / Hono / Bun / Socket.IO / BullMQ、FastAPI / Flask / Django / Scrapy / PyTorch / Streamlit、Rust / Axum / Actix / Tauri / Bevy / 嵌入式、Go / Gin / Echo / gRPC、C#、Kotlin、Flutter / React Native / 小程序、PHP / Ruby / Swift、Godot / Pygame、ESP32 / Arduino、Zig / Nim、Docker / Terraform / Kustomize ……），全部编译进一个 exe，**零依赖、离线可用**。
+> 一条命令，把「规范工程目录」直接铺好。**115 个内置模板**（Java / Spring Boot / Quarkus / JavaFX、React / Vue / Next / Nuxt / Remix / SvelteKit / Angular、Node / Nest / Fastify / Hono / Bun / Socket.IO / BullMQ、FastAPI / Flask / Django / Scrapy / PyTorch / Streamlit、Rust / Axum / Actix / Tauri / Bevy / 嵌入式、Go / Gin / Echo / gRPC、C#、Kotlin、Flutter / React Native / 小程序、PHP / Ruby / Swift、Godot / Pygame、ESP32 / Arduino、Zig / Nim、Docker / Terraform / Kustomize、Fortran / COBOL / Ada / Elixir / Erlang / Haskell / OCaml / F# / Crystal / Odin / V / Julia / Perl / Prolog / Racket / Tcl / D / Scala / Groovy / Solidity / NASM / Vala ……），全部编译进一个 exe，**零依赖、离线可用**。
 
 还能**把任意文件夹直接当模板**、交互式 TUI 选择器、智能模糊搜索与拼写纠错、扫光/进度条/逐行浮现的终端动效、生成历史与安全撤销，以及**生成后自动装依赖 / 起服务**（--run，缺工具会告诉你装什么）。
 
@@ -69,7 +69,7 @@ psqc completions bash > /etc/bash_completion.d/psqc
 | `psqc sync <模板> [-d 目录] [--overwrite] [--dry-run]` | 向已有工程补齐缺失文件（幂等，不覆盖用户改过的文件） |
 | `psqc history [-n 15] [--clear] [--json]` | 查看最近生成记录 |
 | `psqc undo [-y] [--dry-run]` | 撤销最近一次生成（只删 psqc 写的且仍存在的文件） |
-| `psqc doctor [--json]` | 检查本机工具链（java / node / python / cargo / flutter / dotnet / godot …） |
+| `psqc doctor [--json] [--fix]` | 检查本机工具链（java / node / python / cargo / flutter / dotnet / godot …），`--fix` 用 winget 补装 |
 | `psqc config show\|path\|dir\|init` | 查看生效配置、查找路径、用户模板目录、生成配置文件 |
 | `psqc export [-o psqc.toml]` | 导出「内置 + 自定义」的完整配置用于修改 |
 | `psqc completions <shell>` | 生成 PowerShell / bash / zsh / fish / elvish 补全 |
@@ -98,6 +98,8 @@ psqc completions bash > /etc/bash_completion.d/psqc
 | `--run` | 生成后自动执行安装类步骤（`npm install` / `pip install` …） |
 | `--run-all` | 连长驻命令（`npm run dev` / `cargo run`）也执行，隐含 `--run` |
 | `--no-run` | 不询问、也不执行任何命令 |
+| `-w, --wizard` | 创建向导：依次确认工程名 / 包名前缀 / 作者 / 描述 |
+| `--auto-fix` | 失败时按诊断库自动修复并重试；缺工具用 winget 装 |
 | `--no-tree` / `--json` | 不打印目录树 / 输出 JSON 结果（便于脚本调用；`--json` 不自动执行） |
 
 ### 生成后自动执行（`--run`）
@@ -124,6 +126,32 @@ psqc python-flask api --run-all     # 生成 + 装依赖 + 起 dev server
 psqc javaweb crm --no-run           # 只生成，命令自己来
 psqc run vite-react -d shop         # 之后在 shop 里补跑依赖安装
 ```
+#### 失败诊断与自动修复（`--auto-fix`）
+
+失败时会去 `errors.toml` 里查关键词（内置 19 条规则 + `[winget]` 安装表）：
+
+```
+  ✗ npm install 失败  exit 1
+  诊断 依赖包在 npm registry 里找不到
+    · 当前 registry 是只读镜像，没同步这个包
+    可以试：
+      $ npm config set registry https://registry.npmjs.org
+```
+
+- `--auto-fix`：自动跑第一条 `fix`，然后**重试一次**；仍然失败照实报 exit code。
+- 缺工具时用 `[winget]` 表自动装；`PSQC_ERRORS_FILE`、`%APPDATA%\psqc\errors.toml`、exe 同级、当前目录的 `errors.toml` 都会合并，同 id 以你的为准。
+- 自己加规则只需在 `errors.toml` 里写 `[[rules]]`：`match` / `title` / `causes` / `fixes`。
+
+#### 外部模板目录（不用重编译就能加模板）
+
+按顺序扫描，同名 id 后者覆盖前者：
+
+1. `PSQC_TEMPLATES_DIR`（设了就只用它）
+2. `%APPDATA%\psqc\templates\*.toml`
+3. **exe 同级的 `templates\`**
+4. 当前目录的 `templates\`
+
+把 exe 和 `templates\` 一起拷给别人，对方丢新的 `.toml` 进去就能用，`psqc list` 会显示「内置 N · 自定义 M」。
 ## 3. 终端体验
 
 参考 Claude Code 的暖橙主题（`#D97757`）与动效：
@@ -209,7 +237,7 @@ psqc my-template shop                # 注册后即可像内置模板一样使�
 
 > 二进制文件默认不打包（只记录结构）；需要连图片/字体一起带走时加 `--binary`。
 
-## 6. 内置模板（93 个）
+## 6. 内置模板（115 个）
 
 > 生成永远不需要工具链（纯文本落盘）；只有 `composer` / `bundle` / `swift build` / `terraform` / `kubectl` / `docker compose` 这些运行步骤需要对应环境，`psqc doctor` 会列出本机缺什么。
 
@@ -330,6 +358,32 @@ psqc my-template shop                # 注册后即可像内置模板一样使�
 | `rust-workspace` | Rust | Rust Workspace（多 crate 单仓） | `workspace` `rust-mono` |
 | `rust-embedded` | Rust | RP2040 / Pico 固件（embassy + probe-rs） | `rp2040` `embassy` `mcu` |
 
+### 偏门语言（lang-exotic.toml）
+
+| ID | 语言 | 说明 | 别名 |
+| --- | --- | --- | --- |
+| `fortran-cli` | Fortran | 科学计算 CLI（模块化 + Makefile + 断言测试） | `fortran` `f90` `f95` |
+| `cobol-cli` | COBOL | GnuCOBOL 批处理（COPY 副本 + 顺序记录） | `cobol` `gnucobol` |
+| `ada-cli` | Ada | Ada 2012 + Alire（GNAT 严格编译） | `ada` `gnat` `alire` |
+| `elixir-phoenix` | Elixir | Phoenix 风格 Web（Plug + ExUnit） | `elixir` `phoenix` |
+| `erlang-otp` | Erlang | OTP 应用（gen_server + rebar3 + EUnit） | `erlang` `otp` `rebar3` |
+| `haskell-cli` | Haskell | Cabal 分层（lib + exe + hspec） | `haskell` `ghc` `cabal` |
+| `ocaml-cli` | OCaml | Dune 工程（bin/lib/test + Alcotest） | `ocaml` `dune` `opam` |
+| `fsharp-app` | F# | .NET 8 控制台（Domain 模块 + Result） | `fsharp` `f-sharp` |
+| `crystal-web` | Crystal | Kemal HTTP 服务（shards + spec） | `crystal` `kemal` |
+| `odin-cli` | Odin | Odin 命令行（-vet 严格检查） | `odin` `odinlang` |
+| `vlang-cli` | V | V 命令行（v.mod + 断言测试） | `vlang` `v` `v-lang` |
+| `julia-script` | Julia | Julia 计算项目（Project.toml + runtests.jl） | `julia` `julialang` |
+| `perl-app` | Perl | 现代 Perl（cpanfile + Test::More） | `perl` `cpanm` |
+| `prolog-app` | Prolog | SWI-Prolog 规则库（plunit 测试） | `prolog` `swipl` |
+| `racket-app` | Racket | Racket 包（info.rkt + rackunit） | `racket` `raco` |
+| `tcl-app` | Tcl | Tcl 工具脚本（tcltest 用例） | `tcl` `tclsh` |
+| `d-lang` | D | D + dub（unittest 内建） | `dlang` `d` `dub` |
+| `scala-sbt` | Scala | sbt + Scala 3（ScalaTest） | `scala` `sbt` |
+| `groovy-app` | Groovy | Gradle + Groovy 应用（JUnit 5） | `groovy` `gradle-groovy` |
+| `solidity-contract` | Solidity | Foundry 合约（fuzz 测试 + 部署脚本） | `solidity` `foundry` |
+| `asm-nasm` | Assembly | x86-64 NASM（Makefile 链接） | `asm` `nasm` `assembly` |
+| `vala-gtk` | Vala | Vala + GTK4 + Meson | `vala` `gtk-vala` |
 ### 工程化 / Monorepo / CI
 
 | ID | 语言 | 说明 | 别名 |
@@ -393,7 +447,7 @@ psqc undo -y                   # 执行撤销
 ## 9. 自定义模板
 
 配置查找顺序：`--config` > 环境变量 `PSQC_CONFIG` > `%APPDATA%\psqc\psqc.toml` > 当前目录 `psqc.toml` > 内置默认。
-用户模板目录：`%APPDATA%\psqc\templates\*.toml`（可用 `PSQC_TEMPLATES_DIR` 覆盖），`psqc pack ... -r` 会写到这里。
+模板目录（按优先级）：`PSQC_TEMPLATES_DIR` > `%APPDATA%\psqc\templates\` > **exe 同级 `templates\`** > **当前目录 `templates\`**；`psqc pack ... -r` 写的是 `%APPDATA%` 那一份。
 
 ```toml
 [settings]
@@ -441,7 +495,7 @@ src/
 ├── history.rs   生成历史与安全撤销
 ├── anim.rs      终端动效：spinner、扫光、进度条、逐行浮现
 ├── tui.rs       Ratatui 交互式选择器
-├── runner.rs    生成后自动执行「下一步」：步骤识别、工具预检、失败解释
+├── runner.rs    生成后自动执行「下一步」：步骤识别、工具预检、失败诊断、自动修复
 ├── tree.rs      目录树渲染
 ├── vars.rs      工程名派生、日期、占位符渲染、拼写建议
 └── ui.rs        ANSI 配色、256/TrueColor 自适应、对齐
@@ -449,7 +503,9 @@ templates/
 ├── java.toml  frontend.toml  node.toml  python.toml  rust.toml  go.toml  cpp.toml  static.toml
 ├── web-modern.toml  desktop-ext.toml  bun-edge.toml  mobile.toml  games.toml  systems.toml
 ├── backend-ext.toml  realtime.toml  data-ai.toml  infra-ext.toml  lang-ext.toml
+├── lang-exotic.toml  …偏门语言（Fortran / COBOL / Ada / Elixir / Haskell / Solidity …）
 └── nuxt-app.toml  svelte-kit.toml  astro-site.toml  …（一个模板一个文件也可，随你拆）
+errors.toml       错误诊断库：失败原因解释 + 修复命令 + winget 包 ID（可外部覆盖）
 psqc.toml        全局设置 + 自定义模板示例
 build.rs         扫描 templates/*.toml 生成 include_str! 列表（加模板文件无需改代码）
 ```
@@ -460,7 +516,7 @@ build.rs         扫描 templates/*.toml 生成 include_str! 列表（加模板�
 
 ```bash
 cargo test                                 # 单元测试（变量、路径安全、忽略规则、匹配打分、TUI 输入…）
-powershell -File scripts/smoke-test.ps1    # 逐个生成 93 个模板并检查残留占位符
+powershell -File scripts/smoke-test.ps1    # 逐个生成 115 个模板并检查残留占位符
 cargo clippy -- -D warnings
 ```
 

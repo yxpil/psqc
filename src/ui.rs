@@ -13,10 +13,10 @@ pub enum ColorLevel {
 }
 
 /// Claude 品牌暖橙色
-pub const ACCENT: (u8, u8, u8) = (217, 119, 87);
+pub const ACCENT: (u8, u8, u8) = (56, 190, 200);
 /// 高亮（shimmer 扫光）
-pub const ACCENT_LIGHT: (u8, u8, u8) = (250, 214, 190);
-const ACCENT_DARK: (u8, u8, u8) = (168, 88, 62);
+pub const ACCENT_LIGHT: (u8, u8, u8) = (186, 244, 248);
+const ACCENT_DARK: (u8, u8, u8) = (18, 104, 114);
 const GREEN: (u8, u8, u8) = (86, 182, 110);
 const RED: (u8, u8, u8) = (240, 100, 90);
 const YELLOW: (u8, u8, u8) = (229, 192, 123);
@@ -118,14 +118,14 @@ impl Ui {
     pub fn accent(&self, s: &str) -> String {
         match self.level {
             ColorLevel::None => s.to_string(),
-            ColorLevel::Ansi16 => self.wrap("33", s),
+            ColorLevel::Ansi16 => self.wrap("36", s),
             _ => self.fg(ACCENT, s),
         }
     }
     pub fn accent_bold(&self, s: &str) -> String {
         match self.level {
             ColorLevel::None => s.to_string(),
-            ColorLevel::Ansi16 => self.wrap("1;33", s),
+            ColorLevel::Ansi16 => self.wrap("1;36", s),
             _ => format!("\x1b[1m{}\x1b[22m", self.fg(ACCENT, s)),
         }
     }

@@ -82,11 +82,14 @@ pub enum Cmd {
     /// 撤销最近一次生成（只删除 psqc 创建且仍存在的文件）
     Undo(UndoArgs),
 
-    /// 检查本机工具链（java/node/python/rust 等）
+    /// 检查本机工具链（java/node/python/rust 等），--fix 用 winget 补装缺失的常用工具
     Doctor {
         /// 以 JSON 输出
         #[arg(long)]
         json: bool,
+        /// 用 winget 自动安装缺失的常用工具
+        #[arg(long)]
+        fix: bool,
     },
 
     /// 配置管理
@@ -146,6 +149,14 @@ pub struct NewArgs {
     #[arg(long = "no-run")]
     pub no_run: bool,
 
+    /// 执行失败时按诊断库自动修复并重试；缺工具时用 winget 安装
+    #[arg(long = "auto-fix")]
+    pub auto_fix: bool,
+
+    /// 交互式向导：依次确认工程名、包名前缀、作者、描述
+    #[arg(short = 'w', long)]
+    pub wizard: bool,
+
     /// 创建后执行 git init
     #[arg(long = "git")]
     pub git_init: bool,
@@ -191,6 +202,10 @@ pub struct RunArgs {
     /// 构建 / 测试等其余命令也执行，隐含 --dev
     #[arg(long)]
     pub all: bool,
+
+    /// 失败时按诊断库自动修复并重试；缺工具时用 winget 安装
+    #[arg(long = "auto-fix")]
+    pub auto_fix: bool,
 }
 
 #[derive(Args, Debug)]

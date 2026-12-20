@@ -1,0 +1,1981 @@
+# =====================================================================
+# 偏门但真实在用的语言：Fortran / COBOL / Ada / Elixir / Erlang / Haskell /
+# OCaml / F# / Crystal / Odin / V / Julia / Perl / Prolog / Racket / Tcl /
+# D / Scala / Groovy / Solidity / NASM / Vala
+#
+# 命名约定：id 用「语言-形态」，别名只放用户最可能敲的词。
+# 这些模板的 notes 里都是真能被 psqc --run 识别的命令。
+# =====================================================================
+
+[[template]]
+id = "fortran-cli"
+name = "Fortran 科学计算 CLI"
+language = "Fortran"
+aliases = ["fortran", "f90", "f95"]
+tags = ["fortran", "science", "hpc", "cli"]
+default_name = "fortran-cli"
+requires = ["gfortran", "make"]
+description = "现代 Fortran（free-form）命令行程序：模块化源码、Makefile、断言式测试、gfortran 严格告警。"
+notes = ["cd {{project_name}}", "make", "make test", "make run"]
+
+[template.files]
+"README.md" = '''
+# {{project_name}}
+
+{{description}}
+
+## 构建
+
+```bash
+make          # 编译到 bin/
+make test     # 跑测试
+make run      # 运行
+```
+
+需要 `gfortran` 与 `make`。
+'''
+
+"Makefile" = '''
+FC      ?= gfortran
+FFLAGS  ?= -std=f2018 -O2 -Wall -Wextra -fcheck=all -J build
+BIN     := bin/{{slug}}
+SRC     := $(wildcard src/*.f90)
+OBJ     := $(patsubst src/%.f90,build/%.o,$(SRC))
+
+.PHONY: all test run clean
+
+all: $(BIN)
+
+build:
+	mkdir -p build bin
+
+build/%.o: src/%.f90 | build
+	$(FC) $(FFLAGS) -c $< -o $@
+
+$(BIN): $(OBJ) | build
+	$(FC) $(FFLAGS) $(OBJ) -o $@
+
+test: $(BIN)
+	$(FC) $(FFLAGS) tests/test_basic.f90 $(OBJ) -o bin/test_basic
+	./bin/test_basic
+
+run: $(BIN)
+	./$(BIN)
+
+clean:
+	rm -rf build bin
+'''
+
+"src/mod_constants.f90" = '''
+module mod_constants
+  implicit none
+  private
+  public :: app_name, answer
+
+  character(len=*), parameter :: app_name = "{{project_name}}"
+  integer, parameter :: answer = 42
+end module mod_constants
+'''
+
+"src/main.f90" = '''
+program main
+  use mod_constants, only: app_name, answer
+  implicit none
+
+  print '(a)', "{{project_name}} — Fortran scaffold"
+  print '(a,i0)', "answer = ", answer
+  print '(a)', "double = " // trim(adjustl(str(2 * answer)))
+contains
+  function str(v) result(s)
+    integer, intent(in) :: v
+    character(len=32) :: s
+    write (s, '(i0)') v
+  end function str
+end program main
+'''
+
+"tests/test_basic.f90" = '''
+program test_basic
+  use mod_constants, only: answer
+  implicit none
+
+  if (answer /= 42) then
+    print '(a)', "FAIL: answer /= 42"
+    stop 1
+  end if
+  print '(a)', "ok - mod_constants.answer == 42"
+end program test_basic
+'''
+
+".gitignore" = '''
+build/
+bin/
+*.mod
+*.o
+'''
+
+[[template]]
+id = "cobol-cli"
+name = "COBOL 批处理程序"
+language = "COBOL"
+aliases = ["cobol", "gnucobol"]
+tags = ["cobol", "legacy", "batch"]
+default_name = "cobol-cli"
+requires = ["cobc", "make"]
+description = "GnuCOBOL 固定格式源码、COPY 副本、顺序文件读写骨架，适合把老批处理迁到可编译的仓库里。"
+notes = ["cd {{project_name}}", "make", "./bin/{{slug}}"]
+
+[template.files]
+"README.md" = '''
+# {{project_name}}
+
+{{description}}
+
+```bash
+make            # 用 cobc 编译到 bin/
+./bin/{{slug}}   # 运行
+```
+
+需要 GnuCOBOL（`cobc`）。Windows 下可用 MSYS2：`pacman -S mingw-w64-x86_64-gnucobol`。
+'''
+
+"Makefile" = '''
+COBC   ?= cobc
+CFLAGS := -x -free -Wall
+BIN    := bin/{{slug}}
+
+.PHONY: all clean
+
+all: $(BIN)
+
+$(BIN): src/main.cob copy/record.cpy
+	mkdir -p bin
+	$(COBC) $(CFLAGS) -o $(BIN) src/main.cob
+
+clean:
+	rm -rf bin
+'''
+
+"copy/record.cpy" = '''
+      *> 记录布局：COPY 到 WORKING-STORAGE
+       01  WS-RECORD.
+           05  WS-ID        PIC 9(6).
+           05  WS-NAME      PIC X(20).
+           05  WS-AMOUNT    PIC 9(7)V99.
+'''
+
+"src/main.cob" = '''
+       IDENTIFICATION DIVISION.
+       PROGRAM-ID. {{snake_upper}}.
+
+       DATA DIVISION.
+       WORKING-STORAGE SECTION.
+       COPY "record.cpy".
+       01  WS-COUNT        PIC 9(3) VALUE 0.
+       01  WS-EDITED       PIC Z(6)9.
+
+       PROCEDURE DIVISION.
+       MAIN-PARA.
+           DISPLAY "{{project_name}} — COBOL batch scaffold"
+           MOVE 1 TO WS-ID
+           MOVE "SAMPLE RECORD" TO WS-NAME
+           MOVE 1234.56 TO WS-AMOUNT
+           ADD 1 TO WS-COUNT
+
+           MOVE WS-ID TO WS-EDITED
+           DISPLAY "id     : " WS-EDITED
+           DISPLAY "name   : " WS-NAME
+           DISPLAY "amount : " WS-AMOUNT
+           DISPLAY "count  : " WS-COUNT
+           STOP RUN.
+'''
+
+".gitignore" = '''
+bin/
+*.exe
+'''
+
+[[template]]
+id = "ada-cli"
+name = "Ada 命令行（Alire）"
+language = "Ada"
+aliases = ["ada", "gnat", "alire"]
+tags = ["ada", "systems", "cli"]
+default_name = "ada-cli"
+requires = ["alr", "gnat"]
+description = "Ada 2012 命令行程序：Alire 依赖管理、GNAT 严格编译、AUnit 风格断言、可执行与库分离。"
+notes = ["cd {{project_name}}", "alr build", "alr run"]
+
+[template.files]
+"README.md" = '''
+# {{project_name}}
+
+{{description}}
+
+```bash
+alr build      # 编译
+alr run        # 运行
+```
+
+需要 Alire（`alr`）或 GNAT 工具链。
+'''
+
+"alire.toml" = '''
+name = "{{slug}}"
+description = "{{description}}"
+version = "{{version}}"
+licenses = "{{license}}"
+authors = ["{{author}}"]
+maintainers = ["{{author}} <{{email}}>"]
+maintainers-logins = ["{{author_slug}}"]
+executables = ["{{slug}}"]
+
+[[depends-on]]
+gnat = ">=13.0.0"
+'''
+
+"src/{{snake}}.ads" = '''
+--  {{project_name}} 的核心逻辑
+package {{pascal}} is
+   function Greet (Who : String) return String;
+end {{pascal}};
+'''
+
+"src/{{snake}}.adb" = '''
+package body {{pascal}} is
+
+   function Greet (Who : String) return String is
+   begin
+      return "Hello, " & Who & "!";
+   end Greet;
+
+end {{pascal}};
+'''
+
+"src/main.adb" = '''
+with Ada.Text_IO; use Ada.Text_IO;
+with {{pascal}};
+
+procedure Main is
+begin
+   Put_Line ("{{project_name}} — Ada scaffold");
+   Put_Line ({{pascal}}.Greet ("world"));
+end Main;
+'''
+
+".gitignore" = '''
+alire/
+bin/
+obj/
+*.o
+*.ali
+'''
+
+[[template]]
+id = "elixir-phoenix"
+name = "Elixir Phoenix Web"
+language = "Elixir"
+aliases = ["elixir", "phoenix"]
+tags = ["elixir", "backend", "web", "beam"]
+default_name = "phoenix-app"
+requires = ["elixir", "mix"]
+description = "Phoenix 风格目录：Application/Supervisor 树、Router、Controller、Ecto 配置位、ExUnit 测试。"
+notes = ["cd {{project_name}}", "mix deps.get", "mix test"]
+
+[template.files]
+"README.md" = '''
+# {{project_name}}
+
+{{description}}
+
+```bash
+mix deps.get
+mix test
+iex -S mix phx.server     # 装好 phoenix 依赖后起服务
+```
+'''
+
+"mix.exs" = '''
+defmodule {{pascal}}.MixProject do
+  use Mix.Project
+
+  def project do
+    [
+      app: :{{snake}},
+      version: "{{version}}",
+      elixir: "~> 1.16",
+      elixirc_paths: elixirc_paths(Mix.env()),
+      start_permanent: Mix.env() == :prod,
+      deps: deps()
+    ]
+  end
+
+  def application do
+    [
+      mod: { {{pascal}}.Application, [] },
+      extra_applications: [:logger]
+    ]
+  end
+
+  defp elixirc_paths(:test), do: ["lib", "test/support"]
+  defp elixirc_paths(_), do: ["lib"]
+
+  defp deps do
+    [
+      {:plug_cowboy, "~> 2.7"},
+      {:jason, "~> 1.4"}
+    ]
+  end
+end
+'''
+
+"lib/{{snake}}/application.ex" = '''
+defmodule {{pascal}}.Application do
+  @moduledoc false
+  use Application
+
+  @impl true
+  def start(_type, _args) do
+    children = [
+      {Plug.Cowboy, scheme: :http, plug: {{pascal}}.Router, options: [port: 4000]}
+    ]
+
+    Supervisor.start_link(children, strategy: :one_for_one, name: {{pascal}}.Supervisor)
+  end
+end
+'''
+
+"lib/{{snake}}/router.ex" = '''
+defmodule {{pascal}}.Router do
+  @moduledoc false
+  use Plug.Router
+
+  plug :match
+  plug :dispatch
+
+  get "/health" do
+    send_resp(conn, 200, Jason.encode!(%{status: "ok", app: "{{project_name}}"}))
+  end
+
+  match _ do
+    send_resp(conn, 404, "not found")
+  end
+end
+'''
+
+"config/config.exs" = '''
+import Config
+
+config :logger, level: :info
+
+config :{{snake}},
+  port: 4000
+'''
+
+"test/test_helper.exs" = '''
+ExUnit.start()
+'''
+
+"test/{{snake}}_test.exs" = '''
+defmodule {{pascal}}Test do
+  use ExUnit.Case, async: true
+
+  test "sanity" do
+    assert 1 + 1 == 2
+  end
+end
+'''
+
+".formatter.exs" = '''
+[
+  inputs: ["{mix,.formatter}.exs", "{config,lib,test}/**/*.{ex,exs}"]
+]
+'''
+
+".gitignore" = '''
+_build/
+deps/
+*.ez
+erl_crash.dump
+'''
+
+[[template]]
+id = "erlang-otp"
+name = "Erlang/OTP 服务"
+language = "Erlang"
+aliases = ["erlang", "otp", "rebar3"]
+tags = ["erlang", "backend", "beam", "otp"]
+default_name = "erlang-otp"
+requires = ["erl", "rebar3"]
+description = "OTP 应用骨架：application/supervisor/gen_server、rebar3 构建、EUnit 测试。"
+notes = ["cd {{project_name}}", "rebar3 compile", "rebar3 eunit"]
+
+[template.files]
+"README.md" = '''
+# {{project_name}}
+
+{{description}}
+
+```bash
+rebar3 compile
+rebar3 eunit
+rebar3 shell
+```
+'''
+
+"rebar.config" = '''
+{erl_opts, [debug_info, warnings_as_errors]}.
+{deps, []}.
+
+{eunit_opts, [verbose]}.
+
+{shell, [{apps, [{{snake}}]}]}.
+'''
+
+"src/{{snake}}.app.src" = '''
+{application, {{snake}},
+ [{description, "{{description}}"},
+  {vsn, "{{version}}"},
+  {registered, []},
+  {mod, { {{snake}}_app, []}},
+  {applications, [kernel, stdlib]},
+  {env, []}
+ ]}.
+'''
+
+"src/{{snake}}_app.erl" = '''
+-module({{snake}}_app).
+-behaviour(application).
+
+-export([start/2, stop/1]).
+
+start(_Type, _Args) ->
+    {{snake}}_sup:start_link().
+
+stop(_State) ->
+    ok.
+'''
+
+"src/{{snake}}_sup.erl" = '''
+-module({{snake}}_sup).
+-behaviour(supervisor).
+
+-export([start_link/0, init/1]).
+
+start_link() ->
+    supervisor:start_link({local, ?MODULE}, ?MODULE, []).
+
+init([]) ->
+    Children = [
+        #{id => {{snake}}_server,
+          start => { {{snake}}_server, start_link, []},
+          restart => permanent,
+          type => worker}
+    ],
+    {ok, {{one_for_one, 5, 10}, Children}}.
+'''
+
+"src/{{snake}}_server.erl" = '''
+-module({{snake}}_server).
+-behaviour(gen_server).
+
+-export([start_link/0, ping/0]).
+-export([init/1, handle_call/3, handle_cast/2, handle_info/2, terminate/2]).
+
+start_link() ->
+    gen_server:start_link({local, ?MODULE}, ?MODULE, [], []).
+
+ping() ->
+    gen_server:call(?MODULE, ping).
+
+init([]) ->
+    {ok, #{started => erlang:system_time(second)}}.
+
+handle_call(ping, _From, State) ->
+    {reply, {pong, "{{project_name}}"}, State};
+handle_call(_Req, _From, State) ->
+    {reply, {error, unknown}, State}.
+
+handle_cast(_Msg, State) -> {noreply, State}.
+handle_info(_Info, State) -> {noreply, State}.
+terminate(_Reason, _State) -> ok.
+'''
+
+"test/{{snake}}_tests.erl" = '''
+-module({{snake}}_tests).
+-include_lib("eunit/include/eunit.hrl").
+
+sanity_test() ->
+    ?assertEqual(2, 1 + 1).
+'''
+
+".gitignore" = '''
+_build/
+rebar3.crashdump
+erl_crash.dump
+'''
+
+[[template]]
+id = "haskell-cli"
+name = "Haskell Cabal CLI"
+language = "Haskell"
+aliases = ["haskell", "ghc", "cabal"]
+tags = ["haskell", "cli", "functional"]
+default_name = "haskell-cli"
+requires = ["ghc", "cabal"]
+description = "Cabal 工程：library + executable + hspec 测试分层，-Wall 严格告警。"
+notes = ["cd {{project_name}}", "cabal update", "cabal build", "cabal test"]
+
+[template.files]
+"README.md" = '''
+# {{project_name}}
+
+{{description}}
+
+```bash
+cabal update
+cabal build
+cabal test
+cabal run {{slug}}
+```
+'''
+
+"cabal.project" = '''
+packages: .
+'''
+
+"{{slug}}.cabal" = '''
+cabal-version:      3.0
+name:               {{slug}}
+version:            {{version}}
+synopsis:           {{description}}
+license:            {{license}}
+author:             {{author}}
+build-type:         Simple
+extra-doc-files:    README.md
+
+common warnings
+  ghc-options: -Wall -Wcompat -Wincomplete-record-updates
+
+library
+  import:           warnings
+  hs-source-dirs:   src
+  exposed-modules:  Core
+  build-depends:    base >=4.16 && <5
+  default-language: Haskell2010
+
+executable {{slug}}
+  import:           warnings
+  hs-source-dirs:   app
+  main-is:          Main.hs
+  build-depends:    base, {{slug}}
+  default-language: Haskell2010
+
+test-suite spec
+  import:           warnings
+  type:             exitcode-stdio-1.0
+  hs-source-dirs:   test
+  main-is:          Spec.hs
+  build-depends:    base, {{slug}}, hspec
+  default-language: Haskell2010
+'''
+
+"src/Core.hs" = '''
+module Core (greet, add) where
+
+greet :: String -> String
+greet who = "Hello, " ++ who ++ "!"
+
+add :: Int -> Int -> Int
+add = (+)
+'''
+
+"app/Main.hs" = '''
+module Main (main) where
+
+import Core (greet)
+
+main :: IO ()
+main = putStrLn ("{{project_name}} — Haskell scaffold")
+    >> putStrLn (greet "world")
+'''
+
+"test/Spec.hs" = '''
+module Main (main) where
+
+import Core (add, greet)
+import Test.Hspec
+
+main :: IO ()
+main = hspec $ do
+  describe "Core.add" $
+    it "adds" $ add 1 2 `shouldBe` 3
+  describe "Core.greet" $
+    it "greets" $ greet "x" `shouldBe` "Hello, x!"
+'''
+
+".gitignore" = '''
+dist-newstyle/
+.ghc.environment.*
+cabal.project.local
+'''
+
+[[template]]
+id = "ocaml-cli"
+name = "OCaml Dune CLI"
+language = "OCaml"
+aliases = ["ocaml", "dune", "opam"]
+tags = ["ocaml", "cli", "functional"]
+default_name = "ocaml-cli"
+requires = ["ocaml", "dune"]
+description = "Dune 工程：bin/lib/test 三分层、Alcotest 断言、opam 依赖声明。"
+notes = ["cd {{project_name}}", "opam install . --deps-only", "dune build", "dune test"]
+
+[template.files]
+"README.md" = '''
+# {{project_name}}
+
+{{description}}
+
+```bash
+opam install . --deps-only
+dune build
+dune test
+dune exec {{slug}}
+```
+'''
+
+"dune-project" = '''
+(lang dune 3.11)
+(name {{slug}})
+'''
+
+"{{slug}}.opam" = '''
+opam-version: "2.0"
+name: "{{slug}}"
+version: "{{version}}"
+synopsis: "{{description}}"
+maintainer: "{{email}}"
+authors: ["{{author}}"]
+license: "{{license}}"
+depends: [
+  "ocaml" {>= "5.1"}
+  "dune" {>= "3.11"}
+  "alcotest" {with-test}
+]
+build: [
+  ["dune" "build" "-p" name "-j" jobs]
+  ["dune" "runtest" "-p" name "-j" jobs] {with-test}
+]
+'''
+
+"bin/dune" = '''
+(executable
+ (name main)
+ (public_name {{slug}})
+ (libraries {{snake}}))
+'''
+
+"bin/main.ml" = '''
+let () =
+  print_endline "{{project_name}} — OCaml scaffold";
+  print_endline ({{pascal}}.Core.greet "world")
+'''
+
+"lib/dune" = '''
+(library
+ (name {{snake}})
+ (libraries))
+'''
+
+"lib/core.ml" = '''
+let greet who = Printf.sprintf "Hello, %s!" who
+let add a b = a + b
+'''
+
+"test/dune" = '''
+(test
+ (name test_core)
+ (libraries {{snake}} alcotest))
+'''
+
+"test/test_core.ml" = '''
+let () =
+  Alcotest.run "{{slug}}" [
+    ("core", [
+      Alcotest.test_case "add" `Quick (fun () ->
+        Alcotest.(check int) "1+2" 3 ({{pascal}}.Core.add 1 2));
+      Alcotest.test_case "greet" `Quick (fun () ->
+        Alcotest.(check string) "greet" "Hello, x!" ({{pascal}}.Core.greet "x"));
+    ]);
+  ]
+'''
+
+".gitignore" = '''
+_build/
+*.install
+'''
+
+[[template]]
+id = "fsharp-app"
+name = "F# 控制台应用"
+language = "F#"
+aliases = ["fsharp", "f-sharp", "dotnet-fsharp"]
+tags = ["fsharp", "dotnet", "cli", "functional"]
+default_name = "fsharp-app"
+requires = ["dotnet"]
+description = "F# / .NET 8 控制台：Domain 模块、Either 风格结果类型、Expecto 测试位。"
+notes = ["cd {{project_name}}", "dotnet restore", "dotnet build"]
+
+[template.files]
+"README.md" = '''
+# {{project_name}}
+
+{{description}}
+
+```bash
+dotnet restore
+dotnet build
+dotnet run --project src/{{pascal}}.App
+```
+'''
+
+"{{pascal}}.sln" = '''
+Microsoft Visual Studio Solution File, Format Version 12.00
+'''
+
+"src/{{pascal}}.{{slug}}.fsproj" = '''
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <LangVersion>latest</LangVersion>
+    <RootNamespace>{{pascal}}</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Domain.fs" />
+    <Compile Include="Program.fs" />
+  </ItemGroup>
+</Project>
+'''
+
+"src/Domain.fs" = '''
+namespace {{pascal}}.Domain
+
+type Result<'T, 'E> =
+    | Ok of 'T
+    | Error of 'E
+
+module Greeting =
+    let greet (who: string) : string =
+        sprintf "Hello, %s!" who
+'''
+
+"src/Program.fs" = '''
+namespace {{pascal}}.App
+
+open {{pascal}}.Domain
+
+module Program =
+    [<EntryPoint>]
+    let main _ =
+        printfn "{{project_name}} — F# scaffold"
+        printfn "%s" (Greeting.greet "world")
+        0
+'''
+
+".gitignore" = '''
+bin/
+obj/
+*.user
+'''
+
+[[template]]
+id = "crystal-web"
+name = "Crystal Kemal Web"
+language = "Crystal"
+aliases = ["crystal", "kemal"]
+tags = ["crystal", "backend", "web"]
+default_name = "crystal-web"
+requires = ["crystal", "shards"]
+description = "Crystal + Kemal 风格 HTTP 服务：路由、健康检查、Spec 测试、shards 依赖。"
+notes = ["cd {{project_name}}", "shards install", "crystal spec"]
+
+[template.files]
+"README.md" = '''
+# {{project_name}}
+
+{{description}}
+
+```bash
+shards install
+crystal spec
+crystal run src/app.cr
+```
+'''
+
+"shard.yml" = '''
+name: {{slug}}
+version: {{version}}
+authors:
+  - {{author}} <{{email}}>
+description: {{description}}
+license: {{license}}
+targets:
+  {{slug}}:
+    main: src/app.cr
+crystal: ">= 1.10.0"
+dependencies:
+  kemal:
+    github: kemalcr/kemal
+    version: ~> 1.5
+'''
+
+"src/app.cr" = '''
+require "kemal"
+require "./routes"
+
+module {{pascal}}
+  VERSION = "{{version}}"
+
+  def self.start
+    routes
+    Kemal.run
+  end
+end
+
+{{pascal}}.start
+'''
+
+"src/routes.cr" = '''
+module {{pascal}}
+  def self.routes
+    get "/health" do |env|
+      env.response.content_type = "application/json"
+      %({"status":"ok","app":"{{project_name}}"})
+    end
+
+    get "/" do |env|
+      env.response.content_type = "text/plain"
+      "{{project_name}} — Crystal scaffold"
+    end
+  end
+end
+'''
+
+"spec/spec_helper.cr" = '''
+require "spec"
+require "../src/routes"
+'''
+
+"spec/app_spec.cr" = '''
+require "./spec_helper"
+
+describe "{{pascal}}" do
+  it "has a version" do
+    {{pascal}}::VERSION.should_not be_empty
+  end
+end
+'''
+
+".gitignore" = '''
+lib/
+bin/
+.shards/
+*.dwarf
+'''
+
+[[template]]
+id = "odin-cli"
+name = "Odin 命令行"
+language = "Odin"
+aliases = ["odin", "odinlang"]
+tags = ["odin", "systems", "cli"]
+default_name = "odin-cli"
+requires = ["odin"]
+description = "Odin 命令行程序：core 库分层、显式构建脚本、-vet 严格检查。"
+notes = ["cd {{project_name}}", "odin build . -out:bin/{{slug}}.exe"]
+
+[template.files]
+"README.md" = '''
+# {{project_name}}
+
+{{description}}
+
+```bash
+odin build . -out:bin/{{slug}}.exe
+./bin/{{slug}}.exe
+```
+
+Odin 没有包管理器，依赖直接放 `vendor/`。
+'''
+
+"main.odin" = '''
+package main
+
+import "core:fmt"
+import "core:os"
+
+import "./core"
+
+main :: proc() {
+	fmt.println("{{project_name}} — Odin scaffold")
+	fmt.println(core.greet("world"))
+
+	if len(os.args) > 1 && os.args[1] == "--fail" {
+		os.exit(1)
+	}
+}
+'''
+
+"core/util.odin" = '''
+package core
+
+import "core:fmt"
+
+greet :: proc(who: string) -> string {
+	return fmt.aprintf("Hello, %s!", who)
+}
+
+add :: proc(a: int, b: int) -> int {
+	return a + b
+}
+'''
+
+"Makefile" = '''
+.PHONY: build run vet
+
+build:
+	odin build . -out:bin/{{slug}}.exe -vet
+
+run: build
+	./bin/{{slug}}.exe
+
+vet:
+	odin check . -vet
+'''
+
+".gitignore" = '''
+bin/
+*.exe
+'''
+
+[[template]]
+id = "vlang-cli"
+name = "V 语言 CLI"
+language = "V"
+aliases = ["vlang", "v", "v-lang"]
+tags = ["v", "systems", "cli"]
+default_name = "vlang-cli"
+requires = ["v"]
+description = "V 语言命令行：v.mod 模块声明、core 包、断言测试、v -prod 构建。"
+notes = ["cd {{project_name}}", "v run src/main.v", "v test src"]
+
+[template.files]
+"README.md" = '''
+# {{project_name}}
+
+{{description}}
+
+```bash
+v run src/main.v     # 直接跑
+v -prod .            # 生产构建
+v test src           # 测试
+```
+'''
+
+"v.mod" = '''
+Module {
+	name: '{{slug}}'
+	description: '{{description}}'
+	version: '{{version}}'
+	license: '{{license}}'
+	dependencies: []
+}
+'''
+
+"src/main.v" = '''
+module main
+
+import core
+
+fn main() {
+	println('{{project_name}} — V scaffold')
+	println(core.greet('world'))
+	assert core.add(1, 2) == 3
+}
+'''
+
+"src/core/util.v" = '''
+module core
+
+pub fn greet(who string) string {
+	return 'Hello, ${who}!'
+}
+
+pub fn add(a int, b int) int {
+	return a + b
+}
+'''
+
+"src/core/util_test.v" = '''
+import core
+
+fn test_add() {
+	assert core.add(2, 3) == 5
+}
+
+fn test_greet() {
+	assert core.greet('x') == 'Hello, x!'
+}
+'''
+
+".gitignore" = '''
+*.exe
+{{slug}}
+'''
+
+[[template]]
+id = "julia-script"
+name = "Julia 计算项目"
+language = "Julia"
+aliases = ["julia", "julialang"]
+tags = ["julia", "science", "data", "cli"]
+default_name = "julia-script"
+requires = ["julia"]
+description = "Julia 包式项目：Project.toml 依赖、src 模块、test/runtests.jl、脚本入口。"
+notes = ["cd {{project_name}}", "julia --project=. -e \"using Pkg; Pkg.instantiate()\"", "julia --project=. test/runtests.jl"]
+
+[template.files]
+"README.md" = '''
+# {{project_name}}
+
+{{description}}
+
+```bash
+julia --project=. -e "using Pkg; Pkg.instantiate()"
+julia --project=. test/runtests.jl
+julia --project=. scripts/run.jl
+```
+'''
+
+"Project.toml" = '''
+name = "{{pascal}}"
+uuid = "00000000-0000-0000-0000-000000000000"
+authors = ["{{author}} <{{email}}>"]
+version = "{{version}}"
+
+[deps]
+Statistics = "10745b16-79ce-11e8-11f9-7d13ad32a3b2"
+'''
+
+"src/{{pascal}}.jl" = '''
+module {{pascal}}
+
+export greet, mean_of
+
+greet(name::AbstractString) = "Hello, $(name)!"
+
+"""均值，空数组返回 NaN。"""
+function mean_of(xs::AbstractVector{<:Real})
+    isempty(xs) && return NaN
+    return sum(xs) / length(xs)
+end
+
+end # module
+'''
+
+"test/runtests.jl" = '''
+using Test
+using {{pascal}}
+
+@testset "{{pascal}}" begin
+    @test greet("x") == "Hello, x!"
+    @test mean_of([1, 2, 3]) == 2.0
+    @test isnan(mean_of(Float64[]))
+end
+'''
+
+"scripts/run.jl" = '''
+using {{pascal}}
+
+println("{{project_name}} — Julia scaffold")
+println(greet("world"))
+println("mean([1,2,3]) = ", mean_of([1, 2, 3]))
+'''
+
+".gitignore" = '''
+Manifest.toml
+*.cov
+.DS_Store
+'''
+
+[[template]]
+id = "perl-app"
+name = "Perl 应用"
+language = "Perl"
+aliases = ["perl", "cpanm"]
+tags = ["perl", "cli", "backend"]
+default_name = "perl-app"
+requires = ["perl"]
+description = "现代 Perl：cpanfile 依赖、lib 模块、bin 入口、Test::More 测试。"
+notes = ["cd {{project_name}}", "cpanm --installdeps .", "prove -l t"]
+
+[template.files]
+"README.md" = '''
+# {{project_name}}
+
+{{description}}
+
+```bash
+cpanm --installdeps .
+prove -l t
+perl -Ilib bin/{{slug}}.pl
+```
+'''
+
+"cpanfile" = '''
+requires 'perl', '5.036';
+requires 'JSON::PP';
+on 'test' => sub {
+    requires 'Test::More', '1.302';
+};
+'''
+
+"lib/{{pascal}}.pm" = '''
+package {{pascal}};
+
+use strict;
+use warnings;
+use Exporter 'import';
+
+our $VERSION = '{{version}}';
+our @EXPORT_OK = qw(greet add);
+
+sub greet {
+    my ($who) = @_;
+    return "Hello, $who!";
+}
+
+sub add {
+    my ($a, $b) = @_;
+    return $a + $b;
+}
+
+1;
+'''
+
+"bin/{{slug}}.pl" = '''
+#!/usr/bin/env perl
+use strict;
+use warnings;
+use FindBin qw($Bin);
+use lib "$Bin/../lib";
+use {{pascal}} qw(greet add);
+
+print "{{project_name}} — Perl scaffold\\n";
+print greet('world'), "\\n";
+print "1 + 2 = ", add(1, 2), "\\n";
+'''
+
+"t/basic.t" = '''
+use strict;
+use warnings;
+use Test::More tests => 3;
+use lib 'lib';
+use {{pascal}} qw(greet add);
+
+is(greet('x'), 'Hello, x!', 'greet');
+is(add(2, 3), 5, 'add');
+ok(defined ${{pascal}}::VERSION, 'version set');
+'''
+
+".gitignore" = '''
+blib/
+Makefile.old
+*.bak
+.local/
+'''
+
+[[template]]
+id = "prolog-app"
+name = "Prolog 规则库"
+language = "Prolog"
+aliases = ["prolog", "swipl"]
+tags = ["prolog", "logic", "ai"]
+default_name = "prolog-app"
+requires = ["swipl"]
+description = "SWI-Prolog 工程：规则模块、入口脚本、plunit 测试、Makefile 检查。"
+notes = ["cd {{project_name}}", "swipl -q -t halt -s main.pl", "swipl -q -t run_tests -s tests/test_main.pl"]
+
+[template.files]
+"README.md" = '''
+# {{project_name}}
+
+{{description}}
+
+```bash
+swipl -q -t halt -s main.pl
+swipl -q -t run_tests -s tests/test_main.pl
+```
+'''
+
+"main.pl" = '''
+:- module(main, [main/0]).
+:- use_module(src(rules)).
+
+main :-
+    format("{{project_name}} — Prolog scaffold~n", []),
+    (   ancestor(alice, C)
+    ->  format("alice 的后代: ~w~n", [C])
+    ;   true
+    ).
+'''
+
+"src/rules.pl" = '''
+:- module(rules, [parent/2, ancestor/2]).
+
+parent(alice, bob).
+parent(bob, carol).
+parent(carol, dave).
+
+ancestor(X, Y) :- parent(X, Y).
+ancestor(X, Y) :- parent(X, Z), ancestor(Z, Y).
+'''
+
+"tests/test_main.pl" = '''
+:- begin_tests(rules).
+:- use_module(src(rules)).
+
+test(parent_fact) :- parent(alice, bob).
+test(ancestor_chain) :- ancestor(alice, dave).
+test(no_self_ancestor, [fail]) :- ancestor(alice, alice).
+
+:- end_tests(rules).
+'''
+
+"Makefile" = '''
+.PHONY: run test
+
+run:
+	swipl -q -t halt -s main.pl
+
+test:
+	swipl -q -t run_tests -s tests/test_main.pl
+'''
+
+".gitignore" = '''
+*.qlf
+*.wam
+'''
+
+[[template]]
+id = "racket-app"
+name = "Racket 程序"
+language = "Racket"
+aliases = ["racket", "raco"]
+tags = ["racket", "functional", "cli"]
+default_name = "racket-app"
+requires = ["racket"]
+description = "Racket 包结构：info.rkt 元数据、模块分层、rackunit 测试。"
+notes = ["cd {{project_name}}", "raco pkg install --auto --skip-installed", "raco test tests"]
+
+[template.files]
+"README.md" = '''
+# {{project_name}}
+
+{{description}}
+
+```bash
+raco test tests
+racket main.rkt
+```
+'''
+
+"info.rkt" = '''
+#lang info
+(define collection "{{slug}}")
+(define deps '("base"))
+(define build-deps '("rackunit-lib"))
+(define pkg-desc "{{description}}")
+(define version "{{version}}")
+(define pkg-authors '({{author}}))
+'''
+
+"src/core.rkt" = '''
+#lang racket/base
+
+(provide greet add)
+
+(define (greet who)
+  (string-append "Hello, " who "!"))
+
+(define (add a b) (+ a b))
+'''
+
+"main.rkt" = '''
+#lang racket/base
+
+(require "src/core.rkt")
+
+(displayln "{{project_name}} — Racket scaffold")
+(displayln (greet "world"))
+(displayln (add 1 2))
+'''
+
+"tests/core-test.rkt" = '''
+#lang racket/base
+
+(require rackunit "../src/core.rkt")
+
+(check-equal? (greet "x") "Hello, x!")
+(check-equal? (add 2 3) 5)
+'''
+
+".gitignore" = '''
+compiled/
+*.zo
+*.dep
+'''
+
+[[template]]
+id = "tcl-app"
+name = "Tcl 脚本工具"
+language = "Tcl"
+aliases = ["tcl", "tclsh"]
+tags = ["tcl", "script", "automation"]
+default_name = "tcl-app"
+requires = ["tclsh"]
+description = "Tcl 工具脚本：包化 lib、入口 main.tcl、tcltest 用例、纯标准库。"
+notes = ["cd {{project_name}}", "tclsh tests/run-tests.tcl", "tclsh main.tcl"]
+
+[template.files]
+"README.md" = '''
+# {{project_name}}
+
+{{description}}
+
+```bash
+tclsh tests/run-tests.tcl
+tclsh main.tcl
+```
+'''
+
+"lib/util.tcl" = '''
+package provide {{slug}} 1.0
+
+namespace eval {{snake}} {}
+
+proc {{snake}}::greet {who} {
+    return "Hello, $who!"
+}
+
+proc {{snake}}::add {a b} {
+    return [expr {$a + $b}]
+}
+
+proc {{snake}}::read_lines {path} {
+    set fh [open $path r]
+    set lines [split [read $fh] "\\n"]
+    close $fh
+    return $lines
+}
+'''
+
+"main.tcl" = '''
+#!/usr/bin/env tclsh
+lappend auto_path [file join [file dirname [info script]] lib]
+package require {{slug}}
+
+puts "{{project_name}} — Tcl scaffold"
+puts [{{snake}}::greet world]
+puts "1 + 2 = [{{snake}}::add 1 2]"
+'''
+
+"tests/run-tests.tcl" = '''
+package require tcltest
+lappend auto_path [file join [file dirname [info script]] .. lib]
+package require {{slug}}
+namespace import ::tcltest::*
+
+test greet-1 "greet" -body {
+    {{snake}}::greet x
+} -result "Hello, x!"
+
+test add-1 "add" -body {
+    {{snake}}::add 2 3
+} -result 5
+
+cleanupTests
+'''
+
+[[template]]
+id = "d-lang"
+name = "D 语言应用"
+language = "D"
+aliases = ["dlang", "d", "dub"]
+tags = ["d", "systems", "cli"]
+default_name = "d-lang"
+requires = ["dub"]
+description = "D 语言 + dub：source 分层、unittest 内建测试、-betterC 可选。"
+notes = ["cd {{project_name}}", "dub build", "dub test"]
+
+[template.files]
+"README.md" = '''
+# {{project_name}}
+
+{{description}}
+
+```bash
+dub build
+dub test
+dub run
+```
+'''
+
+"dub.json" = '''
+{
+  "name": "{{slug}}",
+  "description": "{{description}}",
+  "authors": ["{{author}}"],
+  "license": "{{license}}",
+  "copyright": "Copyright © {{year}}, {{author}}",
+  "targetType": "executable",
+  "targetPath": "bin",
+  "sourcePaths": ["source"],
+  "dependencies": {}
+}
+'''
+
+"source/app.d" = '''
+import std.stdio;
+import core.util : greet, add;
+
+void main()
+{
+    writeln("{{project_name}} — D scaffold");
+    writeln(greet("world"));
+    writeln("1 + 2 = ", add(1, 2));
+}
+'''
+
+"source/core/util.d" = '''
+module core.util;
+
+string greet(string who)
+{
+    return "Hello, " ~ who ~ "!";
+}
+
+int add(int a, int b)
+{
+    return a + b;
+}
+
+unittest
+{
+    assert(add(2, 3) == 5);
+    assert(greet("x") == "Hello, x!");
+}
+'''
+
+".gitignore" = '''
+bin/
+.dub/
+dub.selections.json
+*.obj
+'''
+
+[[template]]
+id = "scala-sbt"
+name = "Scala sbt 应用"
+language = "Scala"
+aliases = ["scala", "sbt"]
+tags = ["scala", "jvm", "backend"]
+default_name = "scala-sbt"
+requires = ["sbt", "java"]
+description = "sbt 工程：Scala 3、main/test 分层、ScalaTest、跨版本设置。"
+notes = ["cd {{project_name}}", "sbt update", "sbt test"]
+
+[template.files]
+"README.md" = '''
+# {{project_name}}
+
+{{description}}
+
+```bash
+sbt update
+sbt test
+sbt run
+```
+'''
+
+"build.sbt" = '''
+ThisBuild / scalaVersion := "3.3.3"
+ThisBuild / organization := "{{group}}"
+ThisBuild / version      := "{{version}}"
+
+lazy val root = (project in file("."))
+  .settings(
+    name := "{{slug}}",
+    libraryDependencies ++= Seq(
+      "org.scalatest" %% "scalatest" % "3.2.19" % Test
+    ),
+    scalacOptions ++= Seq("-deprecation", "-feature", "-unchecked")
+  )
+'''
+
+"project/build.properties" = '''
+sbt.version=1.10.1
+'''
+
+"src/main/scala/{{pascal}}/Main.scala" = '''
+package {{snake}}
+
+object Main:
+  def main(args: Array[String]): Unit =
+    println("{{project_name}} — Scala scaffold")
+    println(Core.greet("world"))
+    println(s"1 + 2 = ${Core.add(1, 2)}")
+'''
+
+"src/main/scala/{{pascal}}/Core.scala" = '''
+package {{snake}}
+
+object Core:
+  def greet(who: String): String = s"Hello, $who!"
+  def add(a: Int, b: Int): Int = a + b
+'''
+
+"src/test/scala/{{pascal}}/CoreSpec.scala" = '''
+package {{snake}}
+
+import org.scalatest.funsuite.AnyFunSuite
+
+class CoreSpec extends AnyFunSuite:
+  test("add") {
+    assert(Core.add(2, 3) == 5)
+  }
+  test("greet") {
+    assert(Core.greet("x") == "Hello, x!")
+  }
+'''
+
+".gitignore" = '''
+target/
+project/target/
+.bsp/
+'''
+
+[[template]]
+id = "groovy-app"
+name = "Groovy Gradle 应用"
+language = "Groovy"
+aliases = ["groovy", "gradle-groovy"]
+tags = ["groovy", "jvm", "gradle"]
+default_name = "groovy-app"
+requires = ["gradle", "java"]
+description = "Gradle + Groovy 应用：application 插件、Spock 风格测试位、Groovy 3 语法。"
+notes = ["cd {{project_name}}", "gradle build", "gradle test"]
+
+[template.files]
+"README.md" = '''
+# {{project_name}}
+
+{{description}}
+
+```bash
+gradle build
+gradle test
+gradle run
+```
+'''
+
+"settings.gradle" = '''
+rootProject.name = '{{slug}}'
+'''
+
+"build.gradle" = '''
+plugins {
+    id 'groovy'
+    id 'application'
+}
+
+group = '{{group}}'
+version = '{{version}}'
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    implementation 'org.apache.groovy:groovy:4.0.22'
+    testImplementation platform('org.junit:junit-bom:5.10.3')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+}
+
+application {
+    mainClass = '{{group}}.{{snake}}.App'
+}
+
+test {
+    useJUnitPlatform()
+}
+'''
+
+"src/main/groovy/{{snake}}/App.groovy" = '''
+package {{group}}.{{snake}}
+
+class App {
+    static void main(String[] args) {
+        println "{{project_name}} — Groovy scaffold"
+        println Core.greet('world')
+        println "1 + 2 = ${Core.add(1, 2)}"
+    }
+}
+
+class Core {
+    static String greet(String who) { "Hello, $who!" }
+    static int add(int a, int b) { a + b }
+}
+'''
+
+"src/test/groovy/{{snake}}/CoreTest.groovy" = '''
+package {{group}}.{{snake}}
+
+import org.junit.jupiter.api.Test
+import static org.junit.jupiter.api.Assertions.*
+
+class CoreTest {
+    @Test
+    void adds() {
+        assertEquals(5, Core.add(2, 3))
+    }
+
+    @Test
+    void greets() {
+        assertEquals('Hello, x!', Core.greet('x'))
+    }
+}
+'''
+
+".gitignore" = '''
+build/
+.gradle/
+gradle/
+gradlew
+gradlew.bat
+'''
+
+[[template]]
+id = "solidity-contract"
+name = "Solidity 合约（Foundry）"
+language = "Solidity"
+aliases = ["solidity", "foundry", "smart-contract"]
+tags = ["solidity", "web3", "blockchain"]
+default_name = "solidity-contract"
+requires = ["forge"]
+description = "Foundry 工程：src/test/script 三分层、forge-std、部署脚本、fuzz 测试示例。"
+notes = ["cd {{project_name}}", "forge build", "forge test"]
+
+[template.files]
+"README.md" = '''
+# {{project_name}}
+
+{{description}}
+
+```bash
+forge build
+forge test
+forge script script/Deploy.s.sol --rpc-url $RPC_URL --broadcast
+```
+'''
+
+"foundry.toml" = '''
+[profile.default]
+src = "src"
+out = "out"
+libs = ["lib"]
+solc = "0.8.24"
+optimizer = true
+optimizer_runs = 200
+fuzz = { runs = 256 }
+
+[fmt]
+line_length = 100
+tab_width = 4
+'''
+
+"src/Counter.sol" = '''
+// SPDX-License-Identifier: {{license}}
+pragma solidity ^0.8.24;
+
+/// @title Counter
+/// @notice {{description}}
+contract Counter {
+    uint256 public number;
+
+    event NumberChanged(uint256 indexed previous, uint256 indexed current);
+
+    error Unauthorized(address caller);
+
+    address public immutable owner;
+
+    constructor(uint256 start_) {
+        owner = msg.sender;
+        number = start_;
+    }
+
+    function setNumber(uint256 newNumber) external {
+        if (msg.sender != owner) revert Unauthorized(msg.sender);
+        emit NumberChanged(number, newNumber);
+        number = newNumber;
+    }
+
+    function increment() external {
+        emit NumberChanged(number, number + 1);
+        number += 1;
+    }
+}
+'''
+
+"test/Counter.t.sol" = '''
+// SPDX-License-Identifier: {{license}}
+pragma solidity ^0.8.24;
+
+import {Test} from "forge-std/Test.sol";
+import {Counter} from "../src/Counter.sol";
+
+contract CounterTest is Test {
+    Counter internal counter;
+
+    function setUp() public {
+        counter = new Counter(0);
+    }
+
+    function test_Increment() public {
+        counter.increment();
+        assertEq(counter.number(), 1);
+    }
+
+    function testFuzz_SetNumber(uint256 x) public {
+        counter.setNumber(x);
+        assertEq(counter.number(), x);
+    }
+
+    function test_RevertWhen_NotOwner() public {
+        vm.prank(address(0xBEEF));
+        vm.expectRevert();
+        counter.setNumber(1);
+    }
+}
+'''
+
+"script/Deploy.s.sol" = '''
+// SPDX-License-Identifier: {{license}}
+pragma solidity ^0.8.24;
+
+import {Script, console2} from "forge-std/Script.sol";
+import {Counter} from "../src/Counter.sol";
+
+contract Deploy is Script {
+    function run() external returns (Counter counter) {
+        vm.startBroadcast();
+        counter = new Counter(0);
+        vm.stopBroadcast();
+        console2.log("Counter deployed at", address(counter));
+    }
+}
+'''
+
+".gitignore" = '''
+out/
+cache/
+broadcast/
+.env
+lib/
+'''
+
+[[template]]
+id = "asm-nasm"
+name = "x86-64 汇编（NASM）"
+language = "Assembly"
+aliases = ["asm", "nasm", "assembly", "x86-64"]
+tags = ["assembly", "systems", "low-level"]
+default_name = "asm-nasm"
+requires = ["nasm", "gcc"]
+description = "NASM x86-64 程序：Windows/Linux 双入口宏、库函数调用、Makefile 链接。"
+notes = ["cd {{project_name}}", "make", "make run"]
+
+[template.files]
+"README.md" = '''
+# {{project_name}}
+
+{{description}}
+
+```bash
+make        # nasm + gcc 链接到 bin/
+make run
+```
+
+- Windows：`nasm -f win64` + `gcc -o app.exe`
+- Linux：把 Makefile 的 `FORMAT` 改成 `elf64`
+'''
+
+"Makefile" = '''
+NASM    ?= nasm
+CC      ?= gcc
+FORMAT  ?= win64
+BIN     := bin/{{slug}}.exe
+OBJ     := build/main.o
+
+.PHONY: all run clean
+
+all: $(BIN)
+
+build:
+	mkdir -p build bin
+
+build/main.o: src/main.asm src/io.inc | build
+	$(NASM) -f $(FORMAT) -I src/ $< -o $@
+
+$(BIN): $(OBJ)
+	$(CC) $< -o $@
+
+run: $(BIN)
+	./$(BIN)
+
+clean:
+	rm -rf build bin
+'''
+
+"src/io.inc" = '''
+; 平台差异集中在这里：Windows 走 kernel32，Linux 走 syscall
+%ifdef WIN64
+    extern GetStdHandle
+    extern WriteFile
+    extern ExitProcess
+    %define STD_OUTPUT_HANDLE -11
+%else
+    %define SYS_WRITE 1
+    %define SYS_EXIT  60
+%endif
+'''
+
+"src/main.asm" = '''
+; {{project_name}} — x86-64 汇编骨架
+default rel
+global main
+extern printf
+
+section .data
+    msg     db "{{project_name}} — asm scaffold", 10, 0
+    fmt     db "1 + 2 = %d", 10, 0
+
+section .text
+main:
+    sub     rsp, 40
+
+    lea     rcx, [msg]
+    call    printf
+
+    mov     rdx, 3
+    lea     rcx, [fmt]
+    call    printf
+
+    xor     eax, eax
+    add     rsp, 40
+    ret
+'''
+
+".gitignore" = '''
+build/
+bin/
+*.obj
+*.o
+'''
+
+[[template]]
+id = "vala-gtk"
+name = "Vala GTK 应用"
+language = "Vala"
+aliases = ["vala", "gtk-vala"]
+tags = ["vala", "gtk", "desktop", "linux"]
+default_name = "vala-gtk"
+requires = ["vala", "meson", "ninja"]
+description = "Vala + GTK4 + Meson：Application/Window 分层、资源与翻译位、ninja 构建。"
+notes = ["cd {{project_name}}", "meson setup build", "ninja -C build"]
+
+[template.files]
+"README.md" = '''
+# {{project_name}}
+
+{{description}}
+
+```bash
+meson setup build
+ninja -C build
+./build/{{slug}}
+```
+
+需要 Vala、GTK4 开发包与 Meson。Windows 下建议 MSYS2。
+'''
+
+"meson.build" = '''
+project('{{slug}}', 'vala', 'c',
+  version: '{{version}}',
+  license: '{{license}}',
+  default_options: ['warning_level=2'])
+
+gtk = dependency('gtk4')
+
+sources = files(
+  'src/Application.vala',
+  'src/MainWindow.vala',
+)
+
+executable('{{slug}}', sources,
+  dependencies: [gtk],
+  install: true)
+'''
+
+"src/Application.vala" = '''
+namespace {{pascal}} {
+    public class Application : Gtk.Application {
+        public Application () {
+            Object (application_id: "{{group}}.{{snake}}",
+                    flags: ApplicationFlags.DEFAULT_FLAGS);
+        }
+
+        protected override void activate () {
+            var win = new MainWindow (this);
+            win.present ();
+        }
+
+        public static int main (string[] args) {
+            return new Application ().run (args);
+        }
+    }
+}
+'''
+
+"src/MainWindow.vala" = '''
+namespace {{pascal}} {
+    public class MainWindow : Gtk.ApplicationWindow {
+        public MainWindow (Gtk.Application app) {
+            Object (application: app, title: "{{project_name}}", default_width: 720, default_height: 480);
+
+            var label = new Gtk.Label ("{{project_name}} — Vala scaffold");
+            label.set_margin_top (24);
+            set_child (label);
+        }
+    }
+}
+'''
+
+".gitignore" = '''
+build/
+*.c
+*.h
+'''

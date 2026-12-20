@@ -158,7 +158,7 @@ fn run(cli: Cli, loaded: &config::Loaded, ui: &Ui, animate: bool) -> Result<i32>
         Some(Cmd::Sync(args)) => cmd_sync(cfg, &defaults, args, ui, animate),
         Some(Cmd::History(args)) => cmd_history(args, ui),
         Some(Cmd::Undo(args)) => cmd_undo(args, ui),
-        Some(Cmd::Doctor { json }) => cmd_doctor(cfg, json, ui),
+        Some(Cmd::Doctor { json, fix }) => cmd_doctor(cfg, json, fix, ui),
         Some(Cmd::Config(action)) => cmd_config(cfg, loaded, action, ui),
         Some(Cmd::Export { out, force }) => cmd_export(cfg, out, force, ui),
         Some(Cmd::Completions { shell }) => {
@@ -270,6 +270,8 @@ struct CreateOpts {
     run: bool,
     run_all: bool,
     no_run: bool,
+    auto_fix: bool,
+    wizard: bool,
 }
 
 fn cmd_new(cfg: &Config, defaults: &Defaults, args: NewArgs, ui: &Ui, animate: bool) -> Result<i32> {
@@ -291,6 +293,8 @@ fn cmd_new(cfg: &Config, defaults: &Defaults, args: NewArgs, ui: &Ui, animate: b
         run: args.run,
         run_all: args.run_all,
         no_run: args.no_run,
+        auto_fix: args.auto_fix,
+        wizard: args.wizard,
     };
     do_create(cfg, defaults, opts, ui, animate)
 }
@@ -352,6 +356,34 @@ fn do_create(cfg: &Config, defaults: &Defaults, mut opts: CreateOpts, ui: &Ui, a
         CreateSource::Tpl(r.tpl.clone())
     };
 
+    // 1.5) 向导：依次确认名称、包名前缀、作者、描述（都要按回车默认值可跳过）
+    if opts.wizard && !opts.json && std::io::stdin().is_terminal() && std::io::stdout().is_terminal() {
+        println!();
+        println!("  {}", ui.accent_bold("创建向导"));
+        println!("  {}", ui.dim("方括号里是默认值，回车即用；直接 Ctrl+C 可放弃"));
+        let dn = src.default_name();
+        let cur = opts.name.clone().unwrap_or_default();
+        let name_in = ask_text(ui, "工程名", if cur.is_empty() { &dn } else { &cur });
+        if !name_in.trim().is_empty() {
+            opts.name = Some(name_in.trim().to_string());
+        }
+        let group = ask_text(ui, "包名前缀 / 组织域名", &defaults.group);
+        let author = ask_text(ui, "作者", &defaults.author);
+        let desc = ask_text(ui, "一句话描述", "");
+        for (k, v) in [
+            ("group".to_string(), group),
+            ("author".to_string(), author),
+            ("description".to_string(), desc),
+        ] {
+            if v.trim().is_empty() {
+                continue;
+            }
+            if !opts.vars.iter().any(|(kk, _)| kk == &k) {
+                opts.vars.push((k, v.trim().to_string()));
+            }
+        }
+        println!();
+    }
     // 2) 工程名
     let default_name = src.default_name();
     let user_given = opts.name.as_ref().map(|s| !s.trim().is_empty()).unwrap_or(false);
@@ -567,7 +599,7 @@ fn do_create(cfg: &Config, defaults: &Defaults, mut opts: CreateOpts, ui: &Ui, a
     // 12) 下一步
     if !plan.notes.is_empty() {
         println!();
-        println!("  {}", ui.accent_bold("下一步"));
+        println!("  {} {}", ui.accent("▎"), ui.accent_bold("下一步"));
         for (i, n) in plan.notes.iter().enumerate() {
             println!("   {} {}", ui.dim(&format!("{}.", i + 1)), n);
         }
@@ -586,13 +618,14 @@ fn do_create(cfg: &Config, defaults: &Defaults, mut opts: CreateOpts, ui: &Ui, a
         };
         if go {
             println!();
-            println!("  {}", ui.accent_bold("执行后续步骤"));
+            println!("  {} {}", ui.accent("▎"), ui.accent_bold("执行后续步骤"));
             let o = runner::execute(
                 &plan.root,
                 &plan.notes,
                 &runner::Options {
                     include_dev: opts.run_all,
                     include_other: opts.run_all,
+                    auto_fix: opts.auto_fix,
                     retry: Some(format!("psqc run {}", plan.template_id)),
                 },
                 ui,
@@ -623,6 +656,27 @@ fn do_create(cfg: &Config, defaults: &Defaults, mut opts: CreateOpts, ui: &Ui, a
     Ok(code)
 }
 
+/// 一行输入，回车取默认值
+fn ask_text(ui: &Ui, label: &str, default: &str) -> String {
+    use std::io::{BufRead, Write};
+    let head = if default.is_empty() {
+        format!("{label}：")
+    } else {
+        format!("{label} [{default}]：")
+    };
+    print!("  {} {}", ui.accent("?"), ui.dim(&head));
+    let _ = std::io::stdout().flush();
+    let mut line = String::new();
+    if std::io::stdin().lock().read_line(&mut line).is_err() {
+        return default.to_string();
+    }
+    let v = line.trim();
+    if v.is_empty() {
+        default.to_string()
+    } else {
+        v.to_string()
+    }
+}
 /// 询问是否立刻执行「下一步」；默认回车 = 执行
 fn ask_execute(ui: &Ui, plan: &scaffold::Plan) -> bool {
     use std::io::{BufRead, Write};
@@ -679,6 +733,7 @@ fn cmd_run(cfg: &Config, _defaults: &Defaults, args: RunArgs, ui: &Ui) -> Result
         &runner::Options {
             include_dev: args.dev || args.all,
             include_other: args.all,
+            auto_fix: args.auto_fix,
             retry: Some(format!("psqc run {}", r.tpl.id)),
         },
         ui,
@@ -763,6 +818,7 @@ fn print_header(plan: &scaffold::Plan, src: &CreateSource, ui: &Ui, animate: boo
     if !meta.is_empty() {
         println!("   {} {}", ui.dim("参数"), ui.dim(&meta.join("  ·  ")));
     }
+    println!("  {}", ui.rule(72));
 }
 
 fn paint_tree_line(ui: &Ui, line: &str, is_root: bool) -> String {
@@ -840,6 +896,8 @@ fn cmd_ui(cfg: &Config, defaults: &Defaults, args: UiArgs, ui: &Ui, animate: boo
                 run: false,
                 run_all: false,
                 no_run: false,
+                auto_fix: false,
+                wizard: false,
             };
             let _ = user_given;
             do_create(cfg, defaults, opts, ui, animate)
@@ -1762,7 +1820,7 @@ fn probe_args(cmd: &str) -> &'static [&'static str] {
     }
 }
 
-fn cmd_doctor(cfg: &Config, json: bool, ui: &Ui) -> Result<i32> {
+fn cmd_doctor(cfg: &Config, json: bool, fix: bool, ui: &Ui) -> Result<i32> {
     let mut ready: Vec<(String, String)> = Vec::new();
     let mut missing: Vec<String> = Vec::new();
     let mut tool_rows: Vec<(String, String, Option<String>)> = Vec::new();
@@ -1862,6 +1920,30 @@ fn cmd_doctor(cfg: &Config, json: bool, ui: &Ui) -> Result<i32> {
         }
     }
     println!();
+
+    if fix && !json {
+        let rules = runner::load_rules();
+        let cwd = std::env::current_dir()?;
+        let mut done = 0usize;
+        for tool in &missing {
+            if runner::install_tool(tool, &rules, &cwd, ui) {
+                done += 1;
+            }
+        }
+        println!();
+        if done == 0 {
+            println!(
+                "  {}",
+                ui.dim("没有可自动安装的工具（或都失败了）；上面的安装页地址可以手动装")
+            );
+        } else {
+            println!(
+                "  {}",
+                ui.ok(&format!("已安装 {done} 个工具；新装的工具需要重开终端才能进 PATH"))
+            );
+        }
+        println!();
+    }
     Ok(0)
 }
 

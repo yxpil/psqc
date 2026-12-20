@@ -1,0 +1,178 @@
+# psqc 错误诊断库
+#
+# 作用：生成后的自动执行（psqc new --run / psqc run）失败时，用这里的规则解释原因、
+# 给出修复建议；带 --auto-fix 时会尝试执行第一条 fix，然后重试一次。
+#
+# 扩展：在 %APPDATA%\psqc\errors.toml、exe 同级 errors.toml 或当前目录 errors.toml
+# 里加 [[rules]] 即可追加规则（与内置规则合并，同 id 以你的为准）。
+#
+# 字段：
+#   match   命中关键词（大小写不敏感，任一命中即可）
+#   title   一句话结论
+#   causes  可能原因（展示用）
+#   fixes   修复命令（--auto-fix 会执行第一条）
+#   retry   修完是否自动重试该步骤（默认 false）
+#
+# [winget] 段用于「缺工具时自动安装」的包 ID（--auto-fix 生效）。
+
+[[rules]]
+id = "npm-404"
+match = ["404 Not Found", "E404", "is not in the npm registry", "No matching version found"]
+title = "依赖包在 npm registry 里找不到"
+causes = [
+  "包名或版本号写错（注意 @scope/name 与版本语义）",
+  "当前 registry 是只读镜像，没同步这个包",
+  "私有包需要先登录（npm login）",
+]
+fixes = ["npm config set registry https://registry.npmjs.org"]
+
+[[rules]]
+id = "npm-network"
+match = ["ETIMEDOUT", "ECONNREFUSED", "ENOTFOUND", "EAI_AGAIN", "network timeout", "socket hang up"]
+title = "网络或代理不通，依赖下载失败"
+causes = ["代理未配置或已失效", "公司网络限制 npmjs / 镜像站", "DNS 解析失败"]
+fixes = ["npm config set registry https://registry.npmmirror.com"]
+
+[[rules]]
+id = "npm-lock"
+match = ["npm ci can only install", "package-lock.json", "lock file's"]
+title = "lock 文件与 package.json 不一致"
+causes = ["package.json 被改过但没更新 lock", "lock 是别的版本 npm 生成的"]
+fixes = ["npm install --package-lock-only"]
+
+[[rules]]
+id = "npm-permission"
+match = ["EACCES", "EPERM", "permission denied"]
+title = "没有写权限（全局目录或工程目录）"
+causes = ["工程在受保护目录（Program Files 等）", "npm 全局前缀需要管理员权限"]
+fixes = ["npm config get prefix"]
+
+[[rules]]
+id = "pip-network"
+match = ["Could not find a version", "ConnectionError", "Read timed out", "ProxyError", "SSLError"]
+title = "pip 源不可达或没有对应版本"
+causes = ["默认 PyPI 被墙 / 代理异常", "Python 版本与该包不兼容", "包名写错"]
+fixes = ["python -m pip config set global.index-url https://pypi.tuna.tsinghua.edu.cn/simple"]
+
+[[rules]]
+id = "pip-venv"
+match = ["externally-managed-environment", "No module named pip", "is not a virtual environment"]
+title = "Python 环境问题（受管环境 / 缺 pip / 未建虚拟环境）"
+causes = ["系统 Python 被标记为 externally managed", "没建 venv 就装包", "pip 未安装"]
+fixes = ["python -m venv .venv"]
+
+[[rules]]
+id = "cargo-network"
+match = ["failed to download", "spurious network error", "failed to get", "Connection refused"]
+title = "crates.io 拉取失败"
+causes = ["网络 / 代理问题", "crates.io 索引不可达"]
+fixes = ["cargo fetch"]
+
+[[rules]]
+id = "cargo-edition"
+match = ["feature `edition2021` is required", "requires a newer version of Cargo", "rustc 1."]
+title = "Rust 工具链版本过旧"
+causes = ["rustc / cargo 不是最新稳定版", "项目用了新版 edition 或依赖"]
+fixes = ["rustup update stable"]
+
+[[rules]]
+id = "go-mod"
+match = ["missing go.sum entry", "no required module provides", "cannot find module"]
+title = "Go 模块依赖未就绪"
+causes = ["没跑 go mod tidy", "GOFLAGS / GOPROXY 配置异常", "模块路径写错"]
+fixes = ["go mod tidy"]
+
+[[rules]]
+id = "java-version"
+match = ["Unsupported class file major version", "invalid target release", "release version", "source option"]
+title = "JDK 版本与项目要求不匹配"
+causes = ["本机 JDK 低于模板要求（Java 17/21）", "JAVA_HOME 指向旧 JDK", "maven.compiler 配置与 JDK 不一致"]
+fixes = ["java -version"]
+
+[[rules]]
+id = "maven-missing"
+match = ["mvn: command not found", "'mvn' 不是内部或外部命令", "mvn : 无法将"]
+title = "没有 Maven"
+causes = ["未安装 Maven 或没进 PATH", "只有 IDE 内置的 Maven"]
+fixes = ["winget install Apache.Maven"]
+
+[[rules]]
+id = "port-in-use"
+match = ["EADDRINUSE", "address already in use", "端口已被占用", "bind: Only one usage"]
+title = "端口被占用"
+causes = ["上一次的 dev server 没关掉", "别的程序占了同一个端口"]
+fixes = ["netstat -ano | findstr :3000"]
+
+[[rules]]
+id = "docker-daemon"
+match = ["Cannot connect to the Docker daemon", "docker daemon is not running", "error during connect"]
+title = "Docker 守护进程没启动"
+causes = ["Docker Desktop 未启动", "WSL2 后端异常"]
+fixes = ["docker version"]
+
+[[rules]]
+id = "kubectl-context"
+match = ["current-context is not set", "no configuration has been provided", "Unable to connect to the server"]
+title = "kubectl 没有可用集群上下文"
+causes = ["没配置 kubeconfig", "集群不可达"]
+fixes = ["kubectl config get-contexts"]
+
+[[rules]]
+id = "cmake-generator"
+match = ["No CMAKE_CXX_COMPILER could be found", "CMake Error", "generator"]
+title = "CMake 找不到编译器或生成器"
+causes = ["没装 MSVC / MinGW", "生成器与本机工具链不匹配"]
+fixes = ["cmake --version"]
+
+[[rules]]
+id = "encoding"
+match = ["�", "code page", "UnicodeDecodeError", "illegal byte sequence"]
+title = "输出编码问题（中文乱码）"
+causes = ["终端代码页不是 UTF-8（chcp 65001）", "脚本按 GBK 读取了 UTF-8 文件"]
+fixes = ["chcp 65001"]
+
+# ---------------------------------------------------------------- 缺工具时的自动安装
+# --auto-fix 才会用到；没有 winget 或没有对应条目时只给提示。
+
+[winget]
+node = "OpenJS.NodeJS.LTS"
+npm = "OpenJS.NodeJS.LTS"
+pnpm = "pnpm.pnpm"
+yarn = "Yarn.Yarn"
+bun = "Oven-sh.Bun"
+deno = "DenoLand.Deno"
+python = "Python.Python.3.12"
+python3 = "Python.Python.3.12"
+pip = "Python.Python.3.12"
+uv = "astral-sh.uv"
+poetry = "Python.Poetry"
+cargo = "Rustlang.Rustup"
+rustup = "Rustlang.Rustup"
+go = "GoLang.Go"
+java = "EclipseAdoptium.Temurin.21.JDK"
+mvn = "Apache.Maven"
+gradle = "Gradle.Gradle"
+dotnet = "Microsoft.DotNet.SDK.8"
+php = "PHP.PHP"
+composer = "Composer.Composer"
+ruby = "RubyInstallerTeam.Ruby.3.3"
+docker = "Docker.DockerDesktop"
+kubectl = "Kubernetes.kubectl"
+helm = "Helm.Helm"
+terraform = "Hashicorp.Terraform"
+cmake = "Kitware.CMake"
+ninja = "Ninja-build.Ninja"
+make = "ezwinports.make"
+git = "Git.Git"
+zig = "zig.zig"
+lua = "DEVCOM.Lua"
+perl = "StrawberryPerl.StrawberryPerl"
+r = "RProject.R"
+julia = "JulienNeuhart.Julia"
+erlang = "Erlang.ErlangOTP"
+elixir = "Elixir.Elixir"
+haskell = "Well-Typed.Cabal"
+ghc = "Well-Typed.Cabal"
+dart = "Google.DartSDK"
+flutter = "Google.Flutter"
+godot = "GodotEngine.GodotEngine"

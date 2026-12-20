@@ -12,7 +12,7 @@ const SHAS = {
   "2.0.0": "1202447bb1432ce281ef8636be65cdaf21e2ad744aaab5f3c7218a064ee35850",
   "2.1.0": "2e01ffeee734f1d6bb65e8b2c48851fd50df615f8bea4bee6e67c1c519abccab",
   "2.2.0": "f46abfb32913687b815300b9c2a9504970e28ce094501b8d45c71d2397f7d2a8",
-  "2.4.0": "2d7f224d7fc69197c59fa6cb7e3c5614faa9b30f5e4d8fd607ef66cfa5e88d24",
+  "2.4.0": "f27954c4f9cef554f6835efc61a0756a43db70d8702cce969d5af49760062175",
 };
 
 const vendorDir = path.join(__dirname, "vendor");

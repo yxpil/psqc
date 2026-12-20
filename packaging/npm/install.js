@@ -16,6 +16,7 @@ const SHAS = {
   "2.4.0": "f27954c4f9cef554f6835efc61a0756a43db70d8702cce969d5af49760062175",
   "2.5.0": "6a16f5581dc96196981b7df997234cec54e7106d63e0e9ff2c9e26c37c470a52",
   "2.6.0": "29083a9a433f93c81155ff5ffdfb62a91370491dacc8514a9d14c5bdec6fd1d1",
+  "2.7.0": "816eab6a7881e40ce7b228e8f019aae8f619c1f0d45255443c01612e5a4145fb",
 };
 
 const vendorDir = path.join(__dirname, "vendor");

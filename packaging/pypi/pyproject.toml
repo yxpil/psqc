@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "psqc"
-version = "2.3.1"
+version = "2.4.0"
 description = "一条命令铺好规范工程目录：115 个内置模板（Java/React/Vue/Next/Node/Python/Rust/Go/PHP/Ruby/Swift/Docker/K8s…）"
 readme = "README.md"
 requires-python = ">=3.8"

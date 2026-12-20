@@ -1,0 +1,1623 @@
+# =====================================================================
+# 单片机 / 嵌入式：MicroPython、CircuitPython、ESP-IDF、STM32、
+# 树莓派 Pico SDK、Zephyr、Arduino 库、AVR 裸机、FPGA、Embassy
+#
+# 这些模板不依赖 IDE 生成工程，命令行即可编译 / 烧录。
+# =====================================================================
+
+[[template]]
+id = "micropython"
+name = "MicroPython 固件（ESP32 / RP2040）"
+language = "Python"
+aliases = ["mpy", "micropython", "esp32-mpy", "pico-mpy", "thonny"]
+tags = ["embedded", "mcu", "micropython", "esp32", "rp2040", "iot"]
+default_name = "mpy-firmware"
+requires = ["python", "mpremote"]
+description = "MicroPython 固件工程：config.py 板型/引脚配置、boot.py 上电初始化、main.py 非阻塞主循环、mpremote 一键部署脚本。"
+notes = ["cd {{project_name}}", "python tools/deploy.py --port COM3", "mpremote connect COM3 repl"]
+
+[template.files]
+"README.md" = '''
+# {{project_name}}
+
+{{description}}
+
+支持 ESP32 / ESP32-S3 / RP2040（Pico / Pico W）。改 `config.py` 里的 `BOARD` 与引脚即可换板。
+
+## 目录
+
+```
+boot.py            上电只执行一次：时钟、外设、网络
+main.py            主循环（非阻塞调度）
+config.py          板型 / 引脚 / 周期参数
+lib/               第三方驱动（复制 .py 或 .mpy 进来）
+tools/deploy.py    通过 mpremote 把固件推到板子
+```
+
+## 部署
+
+```bash
+pip install mpremote
+python tools/deploy.py --port COM3          # Windows
+python tools/deploy.py --port /dev/ttyACM0  # Linux
+python tools/deploy.py --port /dev/cu.usbmodem1101 --erase  # 先清空再传
+```
+
+不传 `--port` 时用 mpremote 自动发现的唯一设备。
+
+## 串口
+
+```bash
+mpremote connect COM3 repl
+mpremote connect COM3 run main.py
+```
+'''
+
+"config.py" = '''
+"""板级配置：换板只改这里。"""
+
+# esp32 / esp32s3 / rp2040 / pico_w
+BOARD = "esp32"
+
+# 板载 LED：ESP32 DevKit = 2，Pico = 25（Pico W 用 "LED"）
+LED_PIN = 2
+LED_ACTIVE_HIGH = True
+
+# 串口波特率与调度周期
+BAUD = 115200
+TICK_MS = 20
+BLINK_MS = 500
+TELEMETRY_MS = 2000
+
+# 可选：Wi-Fi（留空则跳过联网）
+WIFI_SSID = ""
+WIFI_PASSWORD = ""
+'''
+
+"boot.py" = '''
+"""上电执行一次：时钟、外设、可选联网。"""
+
+import gc
+import sys
+import time
+
+try:
+    import machine
+except ImportError:  # 在 PC 上跑单元测试时允许导入失败
+    machine = None
+
+import config
+
+
+def connect_wifi():
+    if not config.WIFI_SSID:
+        return None
+    import network
+
+    wlan = network.WLAN(network.STA_IF)
+    wlan.active(True)
+    if not wlan.isconnected():
+        wlan.connect(config.WIFI_SSID, config.WIFI_PASSWORD)
+        for _ in range(100):
+            if wlan.isconnected():
+                break
+            time.sleep_ms(100)
+    print("wifi:", wlan.ifconfig() if wlan.isconnected() else "offline")
+    return wlan
+
+
+def main():
+    print()
+    print("=" * 38)
+    print("  {{project_name}}")
+    print("  board :", config.BOARD)
+    print("  mpy   :", sys.implementation.version)
+    print("=" * 38)
+    gc.collect()
+    connect_wifi()
+
+
+main()
+'''
+
+"main.py" = '''
+"""主循环：非阻塞调度，方便继续加任务。"""
+
+import time
+
+import config
+from machine import Pin
+
+led = Pin(config.LED_PIN, Pin.OUT)
+led_on = False
+last_blink = time.ticks_ms()
+last_tick = time.ticks_ms()
+
+
+def blink(now):
+    global led_on, last_blink
+    if time.ticks_diff(now, last_blink) >= config.BLINK_MS:
+        last_blink = now
+        led_on = not led_on
+        led.value(1 if led_on == config.LED_ACTIVE_HIGH else 0)
+
+
+def telemetry(now):
+    global last_tick
+    if time.ticks_diff(now, last_tick) >= config.TELEMETRY_MS:
+        last_tick = now
+        print("[t]", now // 1000, "s free=", gc_free())
+
+
+def gc_free():
+    import gc
+
+    return gc.mem_free()
+
+
+print("[{{slug}}] main loop start")
+while True:
+    now = time.ticks_ms()
+    blink(now)
+    telemetry(now)
+    time.sleep_ms(config.TICK_MS)
+'''
+
+"lib/README.md" = '''
+把驱动文件（`.py` / `.mpy`）放在这里，`main.py` 里直接 `import 模块名`。
+
+常用来源：
+- micropython-lib：https://github.com/micropython/micropython-lib
+- Awesome MicroPython：https://github.com/mcauser/awesome-micropython
+'''
+
+"tools/deploy.py" = '''
+#!/usr/bin/env python3
+"""把工程推到板子上：python tools/deploy.py --port COM3"""
+
+import argparse
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+TARGETS = ["boot.py", "main.py", "config.py", "lib"]
+
+
+def mpremote(args, port=None):
+    cmd = [sys.executable, "-m", "mpremote"]
+    if port:
+        cmd += ["connect", port]
+    cmd += args
+    print("+", " ".join(cmd))
+    subprocess.run(cmd, check=True)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--port", help="COM3 / /dev/ttyACM0，留空自动发现")
+    ap.add_argument("--erase", action="store_true", help="先删除板上的同名文件")
+    args = ap.parse_args()
+
+    if shutil.which("mpremote") is None:
+        print("未找到 mpremote：pip install mpremote", file=sys.stderr)
+        return 1
+
+    if args.erase:
+        mpremote(["fs", "rm", "-r", ":/lib"], args.port)
+        for name in ("boot.py", "main.py", "config.py"):
+            mpremote(["fs", "rm", ":" + name], args.port)
+
+    for name in TARGETS:
+        src = ROOT / name
+        if not src.exists():
+            continue
+        if src.is_dir():
+            mpremote(["fs", "cp", "-r", str(src), ":/"], args.port)
+        else:
+            mpremote(["fs", "cp", str(src), ":/" + name], args.port)
+
+    mpremote(["reset"], args.port)
+    print("部署完成")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
+'''
+
+".gitignore" = '''
+__pycache__/
+*.mpy
+.mpremote/
+.venv/
+'''
+
+[[template]]
+id = "circuitpython"
+name = "CircuitPython 固件（Adafruit 开发板）"
+language = "Python"
+aliases = ["circuitpython", "cpy", "adafruit", "feather", "qtpy"]
+tags = ["embedded", "mcu", "circuitpython", "adafruit", "iot"]
+default_name = "cpy-firmware"
+requires = ["python"]
+description = "CircuitPython 工程：code.py 主程序、boot.py、settings.toml 配置、lib 依赖目录与串口说明。"
+notes = ["cd {{project_name}}", "python tools/check.py", "复制到 CIRCUITPY 盘符后自动运行"]
+
+[template.files]
+"README.md" = '''
+# {{project_name}}
+
+{{description}}
+
+## 使用
+
+1. 板子插上 USB，会出现名为 `CIRCUITPY` 的 U 盘。
+2. 把 `code.py`、`boot.py`、`settings.toml`、`lib/` 复制进去。
+3. 保存 `code.py` 即自动重启运行；串口 `print()` 走 USB CDC。
+
+`settings.toml` 里的变量用 `os.getenv("WIFI_SSID")` 读取，避免把密码写进代码。
+
+## 依赖
+
+用 circup 安装库到板子：
+
+```bash
+pip install circup
+circup install adafruit-blinka neopixel
+```
+'''
+
+"code.py" = '''
+"""CircuitPython 主程序：保存即运行。"""
+
+import os
+import time
+
+import board
+import digitalio
+
+LED_PIN = getattr(board, os.getenv("LED_PIN", "LED"))
+led = digitalio.DigitalInOut(LED_PIN)
+led.direction = digitalio.Direction.OUTPUT
+
+INTERVAL = float(os.getenv("BLINK_SECONDS", "0.5"))
+
+print("{{project_name}} 启动，LED =", LED_PIN)
+
+while True:
+    led.value = not led.value
+    time.sleep(INTERVAL)
+'''
+
+"boot.py" = '''
+"""上电执行一次：这里只做只读设置，保持精简。"""
+
+try:
+    import storage
+
+    # 需要电脑写文件时保持 True；部分板子不支持 remount，忽略即可
+    storage.remount("/", readonly=False)
+except Exception as exc:  # noqa: BLE001 - boot.py 不应因权限问题卡住
+    print("boot: remount skipped:", exc)
+
+print("boot ok")
+'''
+
+"settings.toml" = '''
+# CircuitPython 8+ 的配置：不要提交真实密码
+CIRCUITPY_WIFI_SSID = ""
+CIRCUITPY_WIFI_PASSWORD = ""
+LED_PIN = "LED"
+BLINK_SECONDS = "0.5"
+'''
+
+"lib/README.md" = '''
+从 CircuitPython 库包（adafruit-circuitpython-bundle-*.zip）里复制需要的库目录到这里。
+
+批量管理推荐 circup：
+
+```bash
+circup install neopixel
+circup update
+```
+'''
+
+"tools/check.py" = '''
+#!/usr/bin/env python3
+"""本地语法检查：板子不在手边也能先过一遍。"""
+
+import ast
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+bad = 0
+for path in sorted(ROOT.glob("*.py")):
+    try:
+        ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        print("ok  ", path.name)
+    except SyntaxError as exc:
+        bad += 1
+        print("fail", path.name, exc)
+sys.exit(1 if bad else 0)
+'''
+
+".gitignore" = '''
+__pycache__/
+*.mpy
+.DS_Store
+'''
+
+[[template]]
+id = "esp-idf"
+name = "ESP-IDF 固件（C / CMake）"
+language = "C"
+aliases = ["idf", "esp-idf", "espidf", "esp32-idf"]
+tags = ["embedded", "esp32", "esp-idf", "c", "freertos", "iot"]
+default_name = "esp-idf-app"
+requires = ["idf.py", "cmake"]
+description = "ESP-IDF 原生工程：顶层 CMake、main 组件、sdkconfig.defaults、LED 闪烁任务与芯片信息日志。"
+notes = ["cd {{project_name}}", "idf.py set-target esp32", "idf.py build", "idf.py -p COM3 flash monitor"]
+
+[template.files]
+"README.md" = '''
+# {{project_name}}
+
+{{description}}
+
+## 前置
+
+安装 ESP-IDF 并在当前终端执行 `export.sh` / `export.bat`，确保 `idf.py` 在 PATH。
+
+## 构建烧录
+
+```bash
+idf.py set-target esp32        # esp32 / esp32s3 / esp32c3
+idf.py menuconfig              # 可选
+idf.py build
+idf.py -p COM3 flash monitor   # Linux: -p /dev/ttyUSB0
+```
+
+## 结构
+
+```
+CMakeLists.txt          顶层工程
+main/CMakeLists.txt     组件注册
+main/main.c             应用入口
+sdkconfig.defaults      默认配置（可被 menuconfig 覆盖）
+```
+'''
+
+"CMakeLists.txt" = '''
+cmake_minimum_required(VERSION 3.16)
+
+include($ENV{IDF_PATH}/tools/cmake/project.cmake)
+project({{slug}})
+'''
+
+"main/CMakeLists.txt" = '''
+idf_component_register(
+    SRCS "main.c"
+    INCLUDE_DIRS "."
+)
+'''
+
+"main/main.c" = '''
+#include <stdio.h>
+#include <string.h>
+
+#include "driver/gpio.h"
+#include "esp_chip_info.h"
+#include "esp_flash.h"
+#include "esp_log.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+
+#define STATUS_LED_GPIO 2
+#define BLINK_MS 500
+
+static const char *TAG = "{{slug}}";
+
+static void log_chip_info(void)
+{
+    esp_chip_info_t chip;
+    esp_chip_info(&chip);
+    uint32_t flash_size = 0;
+    esp_flash_get_size(NULL, &flash_size);
+
+    ESP_LOGI(TAG, "cores=%d rev=%d.%d flash=%luMB", chip.cores,
+             chip.revision / 100, chip.revision % 100,
+             (unsigned long)(flash_size / (1024 * 1024)));
+}
+
+static void blink_task(void *arg)
+{
+    (void)arg;
+    gpio_config_t io = {
+        .pin_bit_mask = 1ULL << STATUS_LED_GPIO,
+        .mode = GPIO_MODE_OUTPUT,
+        .pull_up_en = GPIO_PULLUP_DISABLE,
+        .pull_down_en = GPIO_PULLDOWN_DISABLE,
+        .intr_type = GPIO_INTR_DISABLE,
+    };
+    gpio_config(&io);
+
+    bool on = false;
+    while (true) {
+        on = !on;
+        gpio_set_level(STATUS_LED_GPIO, on);
+        ESP_LOGD(TAG, "led=%d", on);
+        vTaskDelay(pdMS_TO_TICKS(BLINK_MS));
+    }
+}
+
+void app_main(void)
+{
+    ESP_LOGI(TAG, "{{project_name}} booting");
+    log_chip_info();
+    xTaskCreate(blink_task, "blink", 2048, NULL, 5, NULL);
+}
+'''
+
+"sdkconfig.defaults" = '''
+CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y
+CONFIG_FREERTOS_HZ=1000
+CONFIG_LOG_DEFAULT_LEVEL_INFO=y
+CONFIG_ESP_MAIN_TASK_STACK_SIZE=4096
+'''
+
+".gitignore" = '''
+build/
+sdkconfig
+sdkconfig.old
+managed_components/
+'''
+
+[[template]]
+id = "stm32-platformio"
+name = "STM32 固件（PlatformIO + HAL）"
+language = "C"
+aliases = ["stm32", "stm32f103", "bluepill", "stm32cube", "hal"]
+tags = ["embedded", "mcu", "stm32", "platformio", "c", "hal"]
+default_name = "stm32-firmware"
+requires = ["pio"]
+description = "STM32F103（Blue Pill）工程：PlatformIO + STM32Cube HAL、PC13 LED、串口重定向与 SysTick 心跳。"
+notes = ["cd {{project_name}}", "pio run", "pio run -t upload", "pio device monitor"]
+
+[template.files]
+"README.md" = '''
+# {{project_name}}
+
+{{description}}
+
+## 构建
+
+```bash
+pio run                 # 编译
+pio run -t upload       # ST-Link 烧录
+pio device monitor      # 115200 串口
+```
+
+## 换芯片
+
+改 `platformio.ini` 的 `board`：
+
+- `bluepill_f103c8`（STM32F103C8T6，64KB Flash）
+- `blackpill_f411ce`（STM32F411CEU6）
+- `nucleo_f446re`（官方 Nucleo 板）
+
+不同系列的 HAL 头文件由 PlatformIO 自动选择，应用代码里的 `stm32f1xx_hal.h` 需同步改成 `stm32f4xx_hal.h`。
+'''
+
+"platformio.ini" = '''
+[env:bluepill_f103c8]
+platform = ststm32
+board = bluepill_f103c8
+framework = stm32cube
+upload_protocol = stlink
+debug_tool = stlink
+monitor_speed = 115200
+build_flags =
+    -D PROJECT_NAME="{{slug}}"
+    -D USE_HAL_DRIVER
+    -Wall -Wextra
+'''
+
+"include/board.h" = '''
+#pragma once
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/* Blue Pill：PC13 板载 LED，低电平点亮 */
+#define LED_GPIO_PORT GPIOC
+#define LED_GPIO_PIN  GPIO_PIN_13
+#define LED_ON()      HAL_GPIO_WritePin(LED_GPIO_PORT, LED_GPIO_PIN, GPIO_PIN_RESET)
+#define LED_OFF()     HAL_GPIO_WritePin(LED_GPIO_PORT, LED_GPIO_PIN, GPIO_PIN_SET)
+#define LED_TOGGLE()  HAL_GPIO_TogglePin(LED_GPIO_PORT, LED_GPIO_PIN)
+
+void Error_Handler(void);
+
+#ifdef __cplusplus
+}
+#endif
+'''
+
+"src/main.c" = '''
+#include "stm32f1xx_hal.h"
+#include "board.h"
+
+#ifndef PROJECT_NAME
+#define PROJECT_NAME "{{slug}}"
+#endif
+
+static UART_HandleTypeDef huart1;
+static uint32_t last_blink = 0;
+
+static void SystemClock_Config(void);
+static void GPIO_Init(void);
+static void UART1_Init(void);
+
+int main(void)
+{
+    HAL_Init();
+    SystemClock_Config();
+    GPIO_Init();
+    UART1_Init();
+
+    printf("\r\n%s booting\r\n", PROJECT_NAME);
+    LED_OFF();
+
+    while (1) {
+        uint32_t now = HAL_GetTick();
+        if (now - last_blink >= 500) {
+            last_blink = now;
+            LED_TOGGLE();
+            printf("[tick] %lu ms\r\n", (unsigned long)now);
+        }
+        HAL_Delay(10);
+    }
+}
+
+static void GPIO_Init(void)
+{
+    __HAL_RCC_GPIOC_CLK_ENABLE();
+    GPIO_InitTypeDef gpio = {0};
+    gpio.Pin = LED_GPIO_PIN;
+    gpio.Mode = GPIO_MODE_OUTPUT_PP;
+    gpio.Pull = GPIO_NOPULL;
+    gpio.Speed = GPIO_SPEED_FREQ_LOW;
+    HAL_GPIO_Init(LED_GPIO_PORT, &gpio);
+}
+
+static void UART1_Init(void)
+{
+    __HAL_RCC_USART1_CLK_ENABLE();
+    __HAL_RCC_GPIOA_CLK_ENABLE();
+
+    GPIO_InitTypeDef gpio = {0};
+    gpio.Pin = GPIO_PIN_9 | GPIO_PIN_10;
+    gpio.Mode = GPIO_MODE_AF_PP;
+    gpio.Pull = GPIO_PULLUP;
+    gpio.Speed = GPIO_SPEED_FREQ_HIGH;
+    HAL_GPIO_Init(GPIOA, &gpio);
+
+    huart1.Instance = USART1;
+    huart1.Init.BaudRate = 115200;
+    huart1.Init.WordLength = UART_WORDLENGTH_8B;
+    huart1.Init.StopBits = UART_STOPBITS_1;
+    huart1.Init.Parity = UART_PARITY_NONE;
+    huart1.Init.Mode = UART_MODE_TX_RX;
+    huart1.Init.HwFlowCtl = UART_HWCONTROL_NONE;
+    huart1.Init.OverSampling = UART_OVERSAMPLING_16;
+    HAL_UART_Init(&huart1);
+}
+
+static void SystemClock_Config(void)
+{
+    RCC_OscInitTypeDef osc = {0};
+    RCC_ClkInitTypeDef clk = {0};
+
+    osc.OscillatorType = RCC_OSCILLATORTYPE_HSE;
+    osc.HSEState = RCC_HSE_ON;
+    osc.HSEPredivValue = RCC_HSE_PREDIV_DIV1;
+    osc.PLL.PLLState = RCC_PLL_ON;
+    osc.PLL.PLLSource = RCC_PLLSOURCE_HSE;
+    osc.PLL.PLLMUL = RCC_PLL_MUL9; /* 8MHz * 9 = 72MHz */
+    if (HAL_RCC_OscConfig(&osc) != HAL_OK) {
+        Error_Handler();
+    }
+
+    clk.ClockType = RCC_CLOCKTYPE_HCLK | RCC_CLOCKTYPE_SYSCLK |
+                    RCC_CLOCKTYPE_PCLK1 | RCC_CLOCKTYPE_PCLK2;
+    clk.SYSCLKSource = RCC_SYSCLKSOURCE_PLLCLK;
+    clk.AHBCLKDivider = RCC_SYSCLK_DIV1;
+    clk.APB1CLKDivider = RCC_HCLK_DIV2;
+    clk.APB2CLKDivider = RCC_HCLK_DIV1;
+    if (HAL_RCC_ClockConfig(&clk, FLASH_LATENCY_2) != HAL_OK) {
+        Error_Handler();
+    }
+}
+
+int _write(int fd, char *ptr, int len)
+{
+    (void)fd;
+    HAL_UART_Transmit(&huart1, (uint8_t *)ptr, (uint16_t)len, HAL_MAX_DELAY);
+    return len;
+}
+
+void Error_Handler(void)
+{
+    __disable_irq();
+    while (1) {
+    }
+}
+
+#ifdef USE_FULL_ASSERT
+void assert_failed(uint8_t *file, uint32_t line)
+{
+    printf("assert failed: %s:%lu\r\n", file, (unsigned long)line);
+    Error_Handler();
+}
+#endif
+'''
+
+".gitignore" = '''
+.pio/
+.vscode/
+compile_commands.json
+'''
+
+[[template]]
+id = "pico-sdk"
+name = "树莓派 Pico 固件（Pico SDK）"
+language = "C"
+aliases = ["pico", "pico-sdk", "rp2040", "pico-w", "raspberry-pi-pico"]
+tags = ["embedded", "mcu", "rp2040", "pico", "c", "cmake"]
+default_name = "pico-firmware"
+requires = ["cmake", "arm-none-eabi-gcc"]
+description = "RP2040 官方 Pico SDK 工程：CMake、板载 LED、USB 串口 stdio、按键轮询与 CMakePresets。"
+notes = ["cd {{project_name}}", "cmake -B build -DPICO_BOARD=pico", "cmake --build build -j", "把 build/{{slug}}.uf2 拖进 RPI-RP2 盘"]
+
+[template.files]
+"README.md" = '''
+# {{project_name}}
+
+{{description}}
+
+## 前置
+
+```bash
+git clone https://github.com/raspberrypi/pico-sdk.git
+export PICO_SDK_PATH=$PWD/pico-sdk   # Windows: set PICO_SDK_PATH=...
+```
+
+同时需要 `cmake`、`ninja`/`make` 与 `arm-none-eabi-gcc`（ARM GNU Toolchain）。
+
+## 构建
+
+```bash
+cmake -B build -DPICO_BOARD=pico -DCMAKE_BUILD_TYPE=Release
+cmake --build build -j
+```
+
+按住 BOOTSEL 插 USB，把 `build/{{slug}}.uf2` 拖进 `RPI-RP2` 盘。
+
+Pico W 用 `-DPICO_BOARD=pico_w`，Wi-Fi 需额外链接 `pico_cyw43_arch`。
+'''
+
+"CMakeLists.txt" = '''
+cmake_minimum_required(VERSION 3.13)
+
+# Pico SDK 通过环境变量定位；也可以在命令行传 -DPICO_SDK_PATH=...
+include($ENV{PICO_SDK_PATH}/external/pico_sdk_import.cmake)
+
+project({{slug}} C CXX ASM)
+set(CMAKE_C_STANDARD 11)
+set(CMAKE_CXX_STANDARD 17)
+
+pico_sdk_init()
+
+add_executable({{slug}}
+    src/main.c
+)
+
+target_link_libraries({{slug}}
+    pico_stdlib
+    hardware_gpio
+)
+
+# USB 串口 + UART 同时输出 printf
+pico_enable_stdio_usb({{slug}} 1)
+pico_enable_stdio_uart({{slug}} 1)
+pico_add_extra_outputs({{slug}})
+'''
+
+"src/main.c" = '''
+#include <stdio.h>
+
+#include "hardware/gpio.h"
+#include "pico/stdlib.h"
+
+#define LED_PIN 25       /* Pico 板载 LED；Pico W 为 CYW43_WL_GPIO_LED_PIN */
+#define BUTTON_PIN 15
+#define BLINK_MS 500
+
+int main(void)
+{
+    stdio_init_all();
+    gpio_init(LED_PIN);
+    gpio_set_dir(LED_PIN, GPIO_OUT);
+
+    gpio_init(BUTTON_PIN);
+    gpio_set_dir(BUTTON_PIN, GPIO_IN);
+    gpio_pull_up(BUTTON_PIN);
+
+    printf("\n{{project_name}} start\n");
+
+    bool led = false;
+    absolute_time_t next = make_timeout_time_ms(BLINK_MS);
+    while (true) {
+        if (time_reached(next)) {
+            led = !led;
+            gpio_put(LED_PIN, led);
+            next = make_timeout_time_ms(BLINK_MS);
+            printf("[led] %d\n", led);
+        }
+        if (!gpio_get(BUTTON_PIN)) {
+            printf("[button] pressed\n");
+            sleep_ms(200); /* 简易消抖 */
+        }
+        tight_loop_contents();
+    }
+}
+'''
+
+"CMakePresets.json" = '''
+{
+  "version": 3,
+  "configurePresets": [
+    {
+      "name": "pico",
+      "generator": "Ninja",
+      "binaryDir": "build",
+      "cacheVariables": {
+        "PICO_BOARD": "pico",
+        "CMAKE_BUILD_TYPE": "Release"
+      }
+    },
+    {
+      "name": "pico-w",
+      "inherits": "pico",
+      "binaryDir": "build-w",
+      "cacheVariables": { "PICO_BOARD": "pico_w" }
+    }
+  ]
+}
+'''
+
+".gitignore" = '''
+build/
+build-w/
+*.uf2
+*.elf
+*.bin
+'''
+
+[[template]]
+id = "zephyr-app"
+name = "Zephyr RTOS 应用"
+language = "C"
+aliases = ["zephyr", "west", "rtos", "nrf52", "nucleo"]
+tags = ["embedded", "rtos", "zephyr", "c", "cmake"]
+default_name = "zephyr-app"
+requires = ["west", "cmake"]
+description = "Zephyr 应用工程：CMake + prj.conf + devicetree LED 别名，支持 native_sim 与真实开发板。"
+notes = ["cd {{project_name}}", "west build -b native_sim", "west build -t run", "west build -b nucleo_f103rb"]
+
+[template.files]
+"README.md" = '''
+# {{project_name}}
+
+{{description}}
+
+## 前置
+
+```bash
+pip install west
+west init -l .          # 在当前目录建立 workspace（已有 zephyr 时可跳过）
+west update
+```
+
+或设置 `ZEPHYR_BASE` 指向已克隆的 zephyr 仓库。
+
+## 构建
+
+```bash
+west build -b native_sim .      # 在主机上直接跑，方便验证逻辑
+west build -t run
+
+west build -b nucleo_f103rb .   # 真实板子
+west flash
+```
+
+LED 使用 devicetree 别名 `led0`，换板不用改代码。
+'''
+
+"CMakeLists.txt" = '''
+cmake_minimum_required(VERSION 3.20.0)
+
+find_package(Zephyr REQUIRED HINTS $ENV{ZEPHYR_BASE})
+project({{slug}})
+
+target_sources(app PRIVATE src/main.c)
+'''
+
+"prj.conf" = '''
+CONFIG_GPIO=y
+CONFIG_PRINTK=y
+CONFIG_LOG=y
+CONFIG_LOG_DEFAULT_LEVEL=3
+CONFIG_MAIN_STACK_SIZE=2048
+'''
+
+"west.yml" = '''
+manifest:
+  remotes:
+    - name: zephyrproject-rtos
+      url-base: https://github.com/zephyrproject-rtos
+  projects:
+    - name: zephyr
+      remote: zephyrproject-rtos
+      revision: v4.0.0
+      import: true
+  self:
+    path: .
+'''
+
+"src/main.c" = '''
+#include <zephyr/device.h>
+#include <zephyr/drivers/gpio.h>
+#include <zephyr/kernel.h>
+#include <zephyr/logging/log.h>
+
+LOG_MODULE_REGISTER(app, LOG_LEVEL_INF);
+
+static const struct gpio_dt_spec led = GPIO_DT_SPEC_GET(DT_ALIAS(led0), gpios);
+
+int main(void)
+{
+    if (!gpio_is_ready_dt(&led)) {
+        LOG_ERR("led0 not ready");
+        return -1;
+    }
+
+    if (gpio_pin_configure_dt(&led, GPIO_OUTPUT_INACTIVE) < 0) {
+        LOG_ERR("led0 configure failed");
+        return -1;
+    }
+
+    LOG_INF("{{project_name}} start");
+
+    while (1) {
+        gpio_pin_toggle_dt(&led);
+        LOG_INF("tick %lld ms", k_uptime_get());
+        k_msleep(500);
+    }
+
+    return 0;
+}
+'''
+
+".gitignore" = '''
+build/
+.twister-out/
+*.bin
+*.elf
+'''
+
+[[template]]
+id = "arduino-lib"
+name = "Arduino 库（library.properties）"
+language = "C++"
+aliases = ["arduino-lib", "arduino-library", "library.properties"]
+tags = ["embedded", "arduino", "library", "cpp", "hardware"]
+default_name = "arduino-lib"
+requires = ["arduino-cli"]
+description = "标准 Arduino 库布局：library.properties、src 头/实现、examples/Blink、keywords.txt 与 arduino-cli 校验说明。"
+notes = ["cd {{project_name}}", "arduino-cli compile --fqbn arduino:avr:uno examples/Blink", "arduino-cli lib install --zip-path ."]
+
+[template.files]
+"README.md" = '''
+# {{project_name}}
+
+{{description}}
+
+## 布局
+
+```
+library.properties   库元数据（名字、版本、作者、分类）
+src/                 库源码，Arduino 会自动加入 include 路径
+examples/Blink/      示例，IDE 的「示例」菜单会读取
+keywords.txt         语法高亮关键字
+```
+
+## 校验
+
+```bash
+arduino-cli core install arduino:avr
+arduino-cli compile --fqbn arduino:avr:uno examples/Blink
+```
+
+## 发布
+
+把仓库打 zip（根目录必须直接包含 `library.properties`），在 Arduino IDE 里「Sketch → Include Library → Add .ZIP Library」安装。
+'''
+
+"library.properties" = '''
+name={{pascal}}
+version={{version}}
+author={{author}}
+maintainer={{author}} <{{email}}>
+sentence=A small Arduino library generated by psqc.
+paragraph={{description}}
+category=Device Control
+url=https://example.com/{{slug}}
+architectures=*
+includes={{pascal}}.h
+'''
+
+"src/{{pascal}}.h" = '''
+#pragma once
+
+#include <Arduino.h>
+
+class {{pascal}} {
+public:
+    explicit {{pascal}}(uint8_t pin = LED_BUILTIN, bool activeHigh = true);
+
+    void begin();
+    void on();
+    void off();
+    void toggle();
+    void set(bool enabled);
+
+    bool state() const { return state_; }
+    uint8_t pin() const { return pin_; }
+
+private:
+    uint8_t pin_;
+    bool activeHigh_;
+    bool state_;
+};
+
+'''
+
+"src/{{pascal}}.cpp" = '''
+#include "{{pascal}}.h"
+
+{{pascal}}::{{pascal}}(uint8_t pin, bool activeHigh)
+    : pin_(pin), activeHigh_(activeHigh), state_(false) {}
+
+void {{pascal}}::begin()
+{
+    pinMode(pin_, OUTPUT);
+    off();
+}
+
+void {{pascal}}::on()
+{
+    set(true);
+}
+
+void {{pascal}}::off()
+{
+    set(false);
+}
+
+void {{pascal}}::toggle()
+{
+    set(!state_);
+}
+
+void {{pascal}}::set(bool enabled)
+{
+    state_ = enabled;
+    const uint8_t level = enabled == activeHigh_ ? HIGH : LOW;
+    digitalWrite(pin_, level);
+}
+'''
+
+"examples/Blink/Blink.ino" = '''
+#include <{{pascal}}.h>
+
+{{pascal}} led(LED_BUILTIN);
+
+void setup()
+{
+    Serial.begin(115200);
+    led.begin();
+    Serial.println("{{project_name}} ready");
+}
+
+void loop()
+{
+    led.toggle();
+    Serial.print("led=");
+    Serial.println(led.state() ? "on" : "off");
+    delay(500);
+}
+'''
+
+"keywords.txt" = '''
+#######################################
+# Syntax Coloring Map For {{pascal}}
+#######################################
+
+# Class
+{{pascal}}	KEYWORD1
+
+# Methods
+begin	KEYWORD2
+on	KEYWORD2
+off	KEYWORD2
+toggle	KEYWORD2
+set	KEYWORD2
+'''
+
+".gitignore" = '''
+build/
+*.zip
+'''
+
+[[template]]
+id = "avr-bare"
+name = "AVR 裸机固件（ATmega328P）"
+language = "C"
+aliases = ["avr", "atmega", "atmega328p", "baremetal", "arduino-uno"]
+tags = ["embedded", "mcu", "avr", "baremetal", "c", "make"]
+default_name = "avr-firmware"
+requires = ["avr-gcc", "avr-objcopy", "avrdude", "make"]
+description = "ATmega328P 裸机工程：寄存器级 GPIO、Timer0 毫秒计时、Makefile 编译/烧录/fuse，无 Arduino 依赖。"
+notes = ["cd {{project_name}}", "make", "make flash PORT=COM3", "make size"]
+
+[template.files]
+"README.md" = '''
+# {{project_name}}
+
+{{description}}
+
+## 构建
+
+```bash
+make              # 生成 build/{{slug}}.hex
+make size         # 查看 Flash/RAM 占用
+make flash PORT=COM3
+make clean
+```
+
+默认目标：ATmega328P @ 16MHz（Arduino Uno 同款）。改 `Makefile` 顶部的 `MCU` / `F_CPU` 适配其他 AVR。
+
+烧录走 Uno 上的 USB 串口 bootloader（`-c arduino`）；用 USBasp 时改成 `PROGRAMMER = usbasp`。
+'''
+
+"Makefile" = '''
+MCU        ?= atmega328p
+F_CPU      ?= 16000000UL
+BAUD       ?= 115200
+PROGRAMMER ?= arduino
+PORT       ?= /dev/ttyUSB0
+
+CC      := avr-gcc
+OBJCOPY := avr-objcopy
+SIZE    := avr-size
+CFLAGS  := -mmcu=$(MCU) -DF_CPU=$(F_CPU) -Os -std=gnu11 -Wall -Wextra -ffunction-sections -fdata-sections
+LDFLAGS := -mmcu=$(MCU) -Wl,--gc-sections
+
+BUILD := build
+TARGET := $(BUILD)/{{slug}}
+
+.PHONY: all flash size clean
+
+all: $(TARGET).hex
+
+$(BUILD):
+	mkdir -p $(BUILD)
+
+$(TARGET).elf: src/main.c | $(BUILD)
+	$(CC) $(CFLAGS) $< -o $@ $(LDFLAGS)
+
+$(TARGET).hex: $(TARGET).elf
+	$(OBJCOPY) -O ihex -R .eeprom $< $@
+
+size: $(TARGET).elf
+	$(SIZE) --mcu=$(MCU) -C $<
+
+flash: $(TARGET).hex
+	avrdude -c $(PROGRAMMER) -p $(MCU) -P $(PORT) -b $(BAUD) -U flash:w:$<:i
+
+clean:
+	rm -rf $(BUILD)
+'''
+
+"src/main.c" = '''
+#include <avr/interrupt.h>
+#include <avr/io.h>
+#include <stdbool.h>
+#include <stdint.h>
+
+#define LED_BIT PB5 /* Arduino Uno 板载 LED */
+
+static volatile uint32_t g_ms = 0;
+
+ISR(TIMER0_COMPA_vect)
+{
+    g_ms++;
+}
+
+static void timer0_init(void)
+{
+    /* CTC 模式，1ms @16MHz：64 分频，比较值 249 */
+    TCCR0A = (1 << WGM01);
+    TCCR0B = (1 << CS01) | (1 << CS00);
+    OCR0A = 249;
+    TIMSK0 = (1 << OCIE0A);
+    sei();
+}
+
+static void led_init(void)
+{
+    DDRB |= (1 << LED_BIT);
+}
+
+int main(void)
+{
+    led_init();
+    timer0_init();
+
+    uint32_t last = 0;
+    bool on = false;
+
+    for (;;) {
+        if (g_ms - last >= 500) {
+            last = g_ms;
+            on = !on;
+            if (on) {
+                PORTB |= (1 << LED_BIT);
+            } else {
+                PORTB &= (uint8_t)~(1 << LED_BIT);
+            }
+        }
+    }
+}
+'''
+
+".gitignore" = '''
+build/
+*.hex
+*.elf
+'''
+
+[[template]]
+id = "fpga-verilog"
+name = "FPGA 工程（Verilog + iCE40）"
+language = "Verilog"
+aliases = ["fpga", "verilog", "ice40", "yosys", "nextpnr", "icestick"]
+tags = ["fpga", "verilog", "hardware", "yosys", "nextpnr"]
+default_name = "fpga-blink"
+requires = ["yosys", "nextpnr-ice40", "iverilog", "make"]
+description = "iCE40 FPGA 工程：可综合计数器、testbench、iCEBreaker 引脚约束、yosys/nextpnr/icepack 全流程 Makefile。"
+notes = ["cd {{project_name}}", "make sim", "make", "make flash"]
+
+[template.files]
+"README.md" = '''
+# {{project_name}}
+
+{{description}}
+
+## 工具链
+
+```bash
+# macOS
+brew install yosys nextpnr icestorm icarus-verilog
+# Ubuntu
+sudo apt install yosys nextpnr-ice40 fpga-icestorm iverilog
+```
+
+## 流程
+
+```bash
+make sim      # iverilog + vvp 仿真
+make          # 综合 + 布局布线 + 打包 build/top.bin
+make flash    # 用 iceprog 烧到 iCEBreaker
+make timing   # 查看时序报告
+```
+
+换板子只需替换 `constraints/*.pcf` 和 Makefile 里的 `DEVICE` / `PACKAGE`。
+'''
+
+"rtl/top.v" = '''
+`default_nettype none
+
+module top #(
+    parameter CLK_HZ = 12_000_000,
+    parameter BLINK_HZ = 2
+) (
+    input  wire clk,
+    input  wire rst_n,
+    output wire led
+);
+
+    localparam integer DIV = CLK_HZ / (BLINK_HZ * 2);
+
+    reg [31:0] counter;
+    reg        state;
+
+    always @(posedge clk or negedge rst_n) begin
+        if (!rst_n) begin
+            counter <= 32'd0;
+            state   <= 1'b0;
+        end else if (counter == DIV - 1) begin
+            counter <= 32'd0;
+            state   <= ~state;
+        end else begin
+            counter <= counter + 32'd1;
+        end
+    end
+
+    assign led = state;
+
+endmodule
+
+`default_nettype wire
+'''
+
+"sim/tb_top.v" = '''
+`timescale 1ns / 1ps
+
+module tb_top;
+
+    reg clk = 0;
+    reg rst_n = 0;
+    wire led;
+
+    top #(
+        .CLK_HZ(12_000_000),
+        .BLINK_HZ(2)
+    ) dut (
+        .clk(clk),
+        .rst_n(rst_n),
+        .led(led)
+    );
+
+    always #41.67 clk = ~clk; // ~12MHz
+
+    initial begin
+        $dumpfile("build/tb_top.vcd");
+        $dumpvars(0, tb_top);
+
+        #200 rst_n = 1;
+
+        // 观察若干个 LED 翻转周期
+        repeat (4) begin
+            @(posedge led);
+            $display("led rising at %0t", $time);
+        end
+
+        $display("simulation done");
+        $finish;
+    end
+
+endmodule
+'''
+
+"constraints/icebreaker.pcf" = '''
+set_io clk   35
+set_io rst_n 11
+set_io led   39
+'''
+
+"Makefile" = '''
+DEVICE  ?= up5k
+PACKAGE ?= sg48
+TOP     ?= top
+PCF     ?= constraints/icebreaker.pcf
+FREQ    ?= 12
+
+BUILD := build
+SRC   := rtl/top.v
+
+.PHONY: all sim timing flash clean
+
+all: $(BUILD)/$(TOP).bin
+
+$(BUILD):
+	mkdir -p $(BUILD)
+
+$(BUILD)/$(TOP).json: $(SRC) | $(BUILD)
+	yosys -p "synth_ice40 -top $(TOP) -json $@" $(SRC)
+
+$(BUILD)/$(TOP).asc: $(BUILD)/$(TOP).json $(PCF)
+	nextpnr-ice40 --$(DEVICE) --package $(PACKAGE) --json $< --pcf $(PCF) \
+		--asc $@ --freq $(FREQ)
+
+$(BUILD)/$(TOP).bin: $(BUILD)/$(TOP).asc
+	icepack $< $@
+	@echo "打包完成：$@"
+
+timing: $(BUILD)/$(TOP).asc
+	nextpnr-ice40 --$(DEVICE) --package $(PACKAGE) --json $(BUILD)/$(TOP).json \
+		--pcf $(PCF) --asc /dev/null --freq $(FREQ) --timing-allow-fail
+
+sim: | $(BUILD)
+	iverilog -g2012 -o $(BUILD)/tb_top sim/tb_top.v $(SRC)
+	vvp $(BUILD)/tb_top
+
+flash: $(BUILD)/$(TOP).bin
+	iceprog $<
+
+clean:
+	rm -rf $(BUILD)
+'''
+
+".gitignore" = '''
+build/
+*.vcd
+'''
+
+[[template]]
+id = "embassy-rust"
+name = "Rust 异步固件（Embassy / RP2040）"
+language = "Rust"
+aliases = ["embassy", "rust-embedded", "rp2040-rust", "async-embedded"]
+tags = ["embedded", "rust", "embassy", "rp2040", "async"]
+default_name = "embassy-firmware"
+requires = ["cargo", "probe-rs"]
+description = "Embassy 异步嵌入式工程：no_std、RP2040 GPIO、probe-rs 烧录、defmt 日志与 memory.x 链接脚本。"
+notes = ["cd {{project_name}}", "rustup target add thumbv6m-none-eabi", "cargo build --release", "cargo run --release"]
+
+[template.files]
+"README.md" = '''
+# {{project_name}}
+
+{{description}}
+
+## 前置
+
+```bash
+rustup target add thumbv6m-none-eabi
+cargo install probe-rs-tools --locked
+```
+
+## 运行
+
+```bash
+cargo run --release    # 通过 probe-rs 烧录并打印 defmt 日志
+```
+
+RP2040 也可以直接把 `target/thumbv6m-none-eabi/release/{{slug}}` 转成 UF2：
+
+```bash
+elf2uf2-rs target/thumbv6m-none-eabi/release/{{slug}} {{slug}}.uf2
+```
+
+换 STM32 / nRF 时替换 `embassy-rp` 为 `embassy-stm32` / `embassy-nrf`，并相应改 `.cargo/config.toml` 的 target 与 `memory.x`。
+'''
+
+"Cargo.toml" = '''
+[package]
+name = "{{slug}}"
+version = "{{version}}"
+edition = "2021"
+authors = ["{{author}} <{{email}}>"]
+license = "{{license}}"
+
+[dependencies]
+embassy-executor = { version = "0.7", features = ["arch-cortex-m", "executor-thread", "integrated-timers"] }
+embassy-rp = { version = "0.3", features = ["time-driver", "unstable-pac", "rt"] }
+embassy-time = { version = "0.4", features = ["tick-hz-1_000_000"] }
+cortex-m = "0.7"
+cortex-m-rt = "0.7"
+defmt = "0.3"
+defmt-rtt = "0.4"
+panic-probe = { version = "0.3", features = ["print-defmt"] }
+
+[profile.release]
+debug = 2
+lto = true
+opt-level = "s"
+
+[profile.dev]
+debug = 2
+opt-level = 1
+'''
+
+"src/main.rs" = '''
+#![no_std]
+#![no_main]
+
+use defmt::info;
+use embassy_executor::Spawner;
+use embassy_rp::gpio::{Level, Output};
+use embassy_time::Timer;
+use {defmt_rtt as _, panic_probe as _};
+
+#[embassy_executor::main]
+async fn main(_spawner: Spawner) {
+    let p = embassy_rp::init(Default::default());
+    let mut led = Output::new(p.PIN_25, Level::Low);
+
+    info!("{{project_name}} start");
+
+    let mut on = false;
+    loop {
+        on = !on;
+        led.set_level(if on { Level::High } else { Level::Low });
+        info!("led={}", on);
+        Timer::after_millis(500).await;
+    }
+}
+'''
+
+"build.rs" = '''
+use std::env;
+use std::fs::File;
+use std::io::Write;
+use std::path::PathBuf;
+
+fn main() {
+    let out = PathBuf::from(env::var("OUT_DIR").unwrap());
+    File::create(out.join("memory.x"))
+        .unwrap()
+        .write_all(include_bytes!("memory.x"))
+        .unwrap();
+
+    println!("cargo:rustc-link-search={}", out.display());
+    println!("cargo:rerun-if-changed=memory.x");
+    println!("cargo:rerun-if-changed=build.rs");
+}
+'''
+
+"memory.x" = '''
+MEMORY
+{
+    BOOT2 : ORIGIN = 0x10000000, LENGTH = 0x100
+    FLASH : ORIGIN = 0x10000100, LENGTH = 2048K
+    RAM   : ORIGIN = 0x20000000, LENGTH = 264K
+}
+'''
+
+".cargo/config.toml" = '''
+[target.thumbv6m-none-eabi]
+runner = "probe-rs run --chip RP2040"
+rustflags = [
+  "-C", "link-arg=-Tlink.x",
+  "-C", "link-arg=-Tdefmt.x",
+]
+
+[build]
+target = "thumbv6m-none-eabi"
+
+[env]
+DEFMT_LOG = "info"
+'''
+
+".gitignore" = '''
+/target/
+*.uf2
+'''
+
+[[template]]
+id = "8051-sdcc"
+name = "8051 单片机（SDCC / STC89C52）"
+language = "C"
+aliases = ["8051", "51", "stc89", "stc89c52", "sdcc", "mcu51"]
+tags = ["embedded", "mcu", "8051", "sdcc", "c", "stc"]
+default_name = "mcu8051"
+requires = ["sdcc", "stcgal", "make"]
+description = "51 单片机工程：SDCC 编译、STC89C52 端口闪烁、延时函数、stcgal 串口烧录与 Keil 迁移说明。"
+notes = ["cd {{project_name}}", "make", "make flash PORT=COM3", "make clean"]
+
+[template.files]
+"README.md" = '''
+# {{project_name}}
+
+{{description}}
+
+## 构建
+
+```bash
+make                 # 生成 build/{{slug}}.ihx
+make flash PORT=COM3 # stcgal 串口烧录
+make clean
+```
+
+需要 SDCC 与 stcgal：
+
+```bash
+winget install SDCC.SDCC
+pip install stcgal
+```
+
+## 说明
+
+- 目标芯片默认 STC89C52（8051 内核，11.0592MHz 或 12MHz 晶振）。
+- `P1_0` 接 LED 时注意共阳/共阴，代码默认低电平点亮。
+- 用 Keil C51 打开时，把 `src/main.c` 里的 `<8052.h>` 换成 `<reg52.h>` 即可。
+'''
+
+"Makefile" = '''
+CC      ?= sdcc
+PACKER  ?= stcgal
+CHIP    ?= stc89
+PORT    ?= COM3
+
+BUILD  := build
+TARGET := $(BUILD)/{{slug}}
+SRC    := src/main.c
+CFLAGS := -mmcs51 --model-small --std-c99 --opt-code-size
+
+.PHONY: all flash clean size
+
+all: $(TARGET).ihx
+
+$(BUILD):
+	mkdir -p $(BUILD)
+
+$(TARGET).ihx: $(SRC) | $(BUILD)
+	$(CC) $(CFLAGS) -o $@ $(SRC)
+
+flash: $(TARGET).ihx
+	$(PACKER) -P $(CHIP) -p $(PORT) $<
+
+size: $(TARGET).ihx
+	@echo "产物：$<"
+	@ls -l $<
+
+clean:
+	rm -rf $(BUILD)
+'''
+
+"src/main.c" = '''
+#include <8052.h>
+
+/* STC89C52：P1.0 接 LED，低电平点亮 */
+#define LED P1_0
+#define BLINK_MS 500
+
+static void delay_ms(unsigned int ms)
+{
+    unsigned int i;
+    unsigned int j;
+    for (i = 0; i < ms; i++) {
+        for (j = 0; j < 110; j++) {
+            __asm
+                nop
+            __endasm;
+        }
+    }
+}
+
+void main(void)
+{
+    P1 = 0xFF; /* 全部熄灭 */
+
+    while (1) {
+        LED = !LED;
+        delay_ms(BLINK_MS);
+    }
+}
+'''
+
+".gitignore" = '''
+build/
+*.ihx
+*.mem
+*.lst
+*.sym
+*.rel
+*.asm
+'''

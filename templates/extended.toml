@@ -1,0 +1,2154 @@
+# =====================================================================
+# 补齐主流但此前缺失的工程形态：CUDA、R、Clojure、Bash、PowerShell、
+# WordPress、Blender、Gradio、Helm、Ansible、LaTeX、Typst
+# =====================================================================
+
+[[template]]
+id = "cuda-project"
+name = "CUDA 计算工程（CMake）"
+language = "CUDA"
+aliases = ["cuda", "nvcc", "gpu", "cuda-cmake"]
+tags = ["cuda", "gpu", "hpc", "cpp", "cmake"]
+default_name = "cuda-app"
+requires = ["nvcc", "cmake"]
+description = "CUDA C++ 工程：CMake 原生 CUDA 语言支持、向量加法核函数、错误检查宏、可选 CPU 参考实现。"
+notes = ["cd {{project_name}}", "cmake -B build -DCMAKE_BUILD_TYPE=Release", "cmake --build build -j", "./build/{{slug}}"]
+
+[template.files]
+"README.md" = '''
+# {{project_name}}
+
+{{description}}
+
+## 构建
+
+```bash
+cmake -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build -j
+./build/{{slug}}
+```
+
+`CMakeLists.txt` 里 `CMAKE_CUDA_ARCHITECTURES` 默认 `75`（Turing）。按显卡调整：
+
+- RTX 20 系：75
+- RTX 30 系：86
+- RTX 40 系：89
+- 无独显 / 只看编译：`-DCMAKE_CUDA_ARCHITECTURES=75`
+
+## 结构
+
+```
+src/main.cu       主机代码 + 核函数
+src/kernels.cuh   核函数声明
+```
+'''
+
+"CMakeLists.txt" = '''
+cmake_minimum_required(VERSION 3.24)
+
+project({{slug}} LANGUAGES CXX CUDA)
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CUDA_STANDARD 17)
+set(CMAKE_CUDA_STANDARD_REQUIRED ON)
+
+if(NOT DEFINED CMAKE_CUDA_ARCHITECTURES)
+    set(CMAKE_CUDA_ARCHITECTURES 75)
+endif()
+
+add_executable({{slug}}
+    src/main.cu
+)
+
+target_include_directories({{slug}} PRIVATE src)
+
+if(MSVC)
+    target_compile_options({{slug}} PRIVATE /W4)
+else()
+    target_compile_options({{slug}} PRIVATE -Wall -Wextra)
+endif()
+'''
+
+"src/kernels.cuh" = '''
+#pragma once
+
+#include <cuda_runtime.h>
+
+__global__ void vector_add(const float *a, const float *b, float *out, int n);
+
+void vector_add_host(const float *a, const float *b, float *out, int n);
+'''
+
+"src/main.cu" = '''
+#include <cstdio>
+#include <cstdlib>
+#include <vector>
+
+#include "kernels.cuh"
+
+#define CUDA_CHECK(call)                                                     \
+    do {                                                                     \
+        cudaError_t err = (call);                                            \
+        if (err != cudaSuccess) {                                            \
+            std::fprintf(stderr, "%s:%d %s -> %s\n", __FILE__, __LINE__,     \
+                         #call, cudaGetErrorString(err));                    \
+            std::exit(EXIT_FAILURE);                                         \
+        }                                                                    \
+    } while (0)
+
+__global__ void vector_add(const float *a, const float *b, float *out, int n)
+{
+    int i = blockIdx.x * blockDim.x + threadIdx.x;
+    if (i < n) {
+        out[i] = a[i] + b[i];
+    }
+}
+
+void vector_add_host(const float *a, const float *b, float *out, int n)
+{
+    const int threads = 256;
+    const int blocks = (n + threads - 1) / threads;
+    vector_add<<<blocks, threads>>>(a, b, out, n);
+}
+
+int main()
+{
+    const int n = 1 << 20;
+    const size_t bytes = n * sizeof(float);
+
+    std::vector<float> h_a(n), h_b(n), h_out(n);
+    for (int i = 0; i < n; ++i) {
+        h_a[i] = static_cast<float>(i);
+        h_b[i] = static_cast<float>(i * 2);
+    }
+
+    float *d_a = nullptr, *d_b = nullptr, *d_out = nullptr;
+    CUDA_CHECK(cudaMalloc(&d_a, bytes));
+    CUDA_CHECK(cudaMalloc(&d_b, bytes));
+    CUDA_CHECK(cudaMalloc(&d_out, bytes));
+
+    CUDA_CHECK(cudaMemcpy(d_a, h_a.data(), bytes, cudaMemcpyHostToDevice));
+    CUDA_CHECK(cudaMemcpy(d_b, h_b.data(), bytes, cudaMemcpyHostToDevice));
+
+    vector_add_host(d_a, d_b, d_out, n);
+    CUDA_CHECK(cudaGetLastError());
+    CUDA_CHECK(cudaDeviceSynchronize());
+
+    CUDA_CHECK(cudaMemcpy(h_out.data(), d_out, bytes, cudaMemcpyDeviceToHost));
+
+    for (int i = 0; i < n; ++i) {
+        if (h_out[i] != h_a[i] + h_b[i]) {
+            std::fprintf(stderr, "mismatch at %d\n", i);
+            return EXIT_FAILURE;
+        }
+    }
+
+    std::printf("{{project_name}}: %d elements ok\n", n);
+
+    cudaFree(d_a);
+    cudaFree(d_b);
+    cudaFree(d_out);
+    return 0;
+}
+'''
+
+".gitignore" = '''
+build/
+*.o
+*.obj
+'''
+
+[[template]]
+id = "r-project"
+name = "R 包工程（testthat）"
+language = "R"
+aliases = ["r", "r-package", "rlang", "testthat", "ggplot"]
+tags = ["r", "statistics", "package", "data-science"]
+default_name = "r-package"
+requires = ["Rscript", "R"]
+description = "标准 R 包骨架：DESCRIPTION、NAMESPACE、R/ 源码、testthat 测试、roxygen 注释与 R CMD check 工作流。"
+notes = ["cd {{project_name}}", "Rscript -e 'devtools::load_all()'", "R CMD build .", "R CMD check --no-manual {{snake}}_{{version}}.tar.gz"]
+
+[template.files]
+"README.md" = '''
+# {{project_name}}
+
+{{description}}
+
+## 开发
+
+```r
+devtools::load_all()      # 载入当前包
+devtools::document()      # roxygen2 生成 man/ 与 NAMESPACE
+devtools::test()          # 跑 testthat
+devtools::check()         # 完整检查
+```
+
+## 安装
+
+```bash
+R CMD build .
+R CMD INSTALL {{snake}}_{{version}}.tar.gz
+```
+
+## 结构
+
+```
+R/                导出函数（roxygen 注释）
+tests/testthat/   单元测试
+DESCRIPTION       包元数据
+NAMESPACE         由 roxygen2 生成
+```
+'''
+
+"DESCRIPTION" = '''
+Package: {{snake}}
+Type: Package
+Title: {{project_name}}
+Version: {{version}}
+Authors@R: person("{{author_ascii}}", email = "{{email}}", role = c("aut", "cre"))
+Description: {{description}}
+License: {{license}}
+Encoding: UTF-8
+LazyData: true
+Roxygen: list(markdown = TRUE)
+RoxygenNote: 7.3.2
+Depends:
+    R (>= 4.1.0)
+Suggests:
+    testthat (>= 3.0.0),
+    devtools
+Config/testthat/edition: 3
+'''
+
+"NAMESPACE" = '''
+export(hello)
+'''
+
+"R/hello.R" = '''
+#' 问候函数
+#'
+#' @param name 名字，默认 "world"
+#' @return 一个字符向量
+#' @export
+#' @examples
+#' hello()
+#' hello("psqc")
+hello <- function(name = "world") {
+  stopifnot(is.character(name), length(name) == 1L)
+  paste0("Hello, ", name, "! -- {{project_name}}")
+}
+
+#' 向量化的平方
+#'
+#' @param x 数值向量
+#' @return 平方后的数值向量
+#' @export
+square <- function(x) {
+  if (!is.numeric(x)) {
+    stop("x must be numeric", call. = FALSE)
+  }
+  x * x
+}
+'''
+
+"tests/testthat.R" = '''
+library(testthat)
+library({{snake}})
+
+test_check("{{snake}}")
+'''
+
+"tests/testthat/test-hello.R" = '''
+test_that("hello() works", {
+  expect_equal(hello(), "Hello, world! -- {{project_name}}")
+  expect_equal(hello("R"), "Hello, R! -- {{project_name}}")
+})
+
+test_that("square() validates input", {
+  expect_equal(square(1:3), c(1, 4, 9))
+  expect_error(square("a"), "numeric")
+})
+'''
+
+".Rbuildignore" = '''
+^\.git$
+^\.github$
+^README\.md$
+^.*\.Rproj$
+^\.Rproj\.user$
+'''
+
+".gitignore" = '''
+.Rproj.user
+.Rhistory
+.RData
+*.tar.gz
+man/
+'''
+
+[[template]]
+id = "clojure-app"
+name = "Clojure 应用（deps.edn）"
+language = "Clojure"
+aliases = ["clojure", "clj", "deps.edn", "lein"]
+tags = ["clojure", "jvm", "functional", "cli"]
+default_name = "clojure-app"
+requires = ["clojure", "java"]
+description = "Clojure CLI 工程：deps.edn 依赖与 alias、-main 入口、cognitect test-runner 测试、uberjar 构建说明。"
+notes = ["cd {{project_name}}", "clojure -M -m {{snake}}.core", "clojure -X:test"]
+
+[template.files]
+"README.md" = '''
+# {{project_name}}
+
+{{description}}
+
+## 运行
+
+```bash
+clojure -M -m {{snake}}.core
+clojure -X:test
+clojure -T:build uber        # 需要 tools.build alias
+```
+
+需要 JDK 17+ 与 Clojure CLI（`brew install clojure/tools/clojure` 或官方安装脚本）。
+
+## 结构
+
+```
+deps.edn                     依赖与 alias
+src/{{snake}}/core.clj       入口
+test/{{snake}}/core_test.clj 测试
+build.clj                    tools.build 打包脚本
+```
+'''
+
+"deps.edn" = '''
+{:paths ["src" "resources"]
+ :deps {org.clojure/clojure {:mvn/version "1.12.0"}}
+ :aliases
+ {:test
+  {:extra-paths ["test"]
+   :extra-deps {io.github.cognitect-labs/test-runner
+                {:git/tag "v0.5.1" :git/sha "dfb30dd"}}
+   :main-opts ["-m" "cognitect.test-runner"]
+   :exec-fn cognitect.test-runner.api/test}
+  :build
+  {:deps {io.github.clojure/tools.build {:mvn/version "0.10.5"}}
+   :ns-default build}}}
+'''
+
+"src/{{snake}}/core.clj" = '''
+(ns {{snake}}.core
+  (:gen-class))
+
+(defn greet
+  "返回一句问候。"
+  [name]
+  (str "Hello, " name "! -- {{project_name}}"))
+
+(defn -main
+  [& args]
+  (let [name (or (first args) "world")]
+    (println (greet name))))
+'''
+
+"test/{{snake}}/core_test.clj" = '''
+(ns {{snake}}.core-test
+  (:require [clojure.test :refer [deftest is testing]]
+            [{{snake}}.core :as core]))
+
+(deftest greet-test
+  (testing "默认与自定义名字"
+    (is (= "Hello, world! -- {{project_name}}" (core/greet "world")))
+    (is (= "Hello, Clojure! -- {{project_name}}" (core/greet "Clojure")))))
+'''
+
+"build.clj" = '''
+(ns build
+  (:require [clojure.tools.build.api :as b]))
+
+(def lib '{{group}}/{{slug}})
+(def version "{{version}}")
+(def class-dir "target/classes")
+(def uber-file (format "target/%s-%s-standalone.jar" (name lib) version))
+
+(defn uber [_]
+  (b/delete {:path "target"})
+  (b/copy-dir {:src-dirs ["src" "resources"]
+               :target-dir class-dir})
+  (b/compile-clj {:basis (b/create-basis {:project "deps.edn"})
+                  :ns-compile '[{{snake}}.core]
+                  :class-dir class-dir})
+  (b/uber {:class-dir class-dir
+           :uber-file uber-file
+           :basis (b/create-basis {:project "deps.edn"})
+           :main '{{snake}}.core})
+  (println "built" uber-file))
+'''
+
+".gitignore" = '''
+target/
+.cpcache/
+.nrepl-port
+'''
+
+[[template]]
+id = "bash-cli"
+name = "Bash CLI 工具（bats 测试）"
+language = "Shell"
+aliases = ["bash", "shell", "sh", "script", "bats"]
+tags = ["bash", "cli", "shell", "devops", "bats"]
+default_name = "bash-cli"
+requires = ["bash", "bats"]
+description = "可发布的 Bash 命令行工具：严格模式、参数解析、日志分级、子命令、bats 测试与 make install。"
+notes = ["cd {{project_name}}", "make test", "./bin/{{slug}} --help", "make install PREFIX=$HOME/.local"]
+
+[template.files]
+"README.md" = '''
+# {{project_name}}
+
+{{description}}
+
+## 使用
+
+```bash
+./bin/{{slug}} --help
+./bin/{{slug}} hello world
+./bin/{{slug}} --verbose hello --upper world
+```
+
+## 测试
+
+```bash
+make test        # 需要 bats-core
+```
+
+## 安装
+
+```bash
+make install                    # 默认 /usr/local
+make install PREFIX=$HOME/.local
+```
+
+## 结构
+
+```
+bin/{{slug}}      入口（严格模式 + 参数解析）
+lib/log.sh        日志
+lib/args.sh       参数辅助
+tests/cli.bats    bats 测试
+```
+'''
+
+"bin/{{slug}}" = '''#!/usr/bin/env bash
+# {{project_name}} -- {{description}}
+set -Eeuo pipefail
+
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+ROOT_DIR="$(cd -- "$SCRIPT_DIR/.." && pwd)"
+
+# shellcheck source=../lib/log.sh
+source "$ROOT_DIR/lib/log.sh"
+# shellcheck source=../lib/args.sh
+source "$ROOT_DIR/lib/args.sh"
+
+VERSION="{{version}}"
+VERBOSE=0
+
+usage() {
+    cat <<'EOF'
+用法：{{slug}} [全局选项] <命令> [参数]
+
+命令：
+  hello [名字]      打招呼（默认 world）
+  version           打印版本
+  help              显示本帮助
+
+全局选项：
+  -v, --verbose     输出调试日志
+  -h, --help        显示帮助
+  -V, --version     显示版本
+EOF
+}
+
+cmd_hello() {
+    local name=""
+    local upper=0
+    while (($#)); do
+        case "$1" in
+            -u | --upper) upper=1 ;;
+            -*) die "未知参数：$1" ;;
+            *)
+                if [[ -n "$name" ]]; then
+                    die "多余参数：$1"
+                fi
+                name="$1"
+                ;;
+        esac
+        shift
+    done
+    name="${name:-world}"
+    if ((upper)); then
+        name="${name^^}"
+    fi
+    printf 'Hello, %s! -- {{project_name}}\n' "$name"
+}
+
+main() {
+    while (($#)); do
+        case "$1" in
+            -v | --verbose)
+                VERBOSE=1
+                export LOG_LEVEL=debug
+                ;;
+            -h | --help)
+                usage
+                return 0
+                ;;
+            -V | --version)
+                printf '%s %s\n' "{{slug}}" "$VERSION"
+                return 0
+                ;;
+            --)
+                shift
+                break
+                ;;
+            -*)
+                die "未知选项：$1（--help 查看用法）"
+                ;;
+            *)
+                break
+                ;;
+        esac
+        shift
+    done
+
+    local cmd="${1:-help}"
+    shift || true
+
+    case "$cmd" in
+        hello) cmd_hello "$@" ;;
+        version) printf '%s %s\n' "{{slug}}" "$VERSION" ;;
+        help) usage ;;
+        *) die "未知命令：$cmd（--help 查看用法）" ;;
+    esac
+}
+
+main "$@"
+'''
+
+"lib/log.sh" = '''
+# 简单日志：LOG_LEVEL=debug|info|warn|error
+: "${LOG_LEVEL:=info}"
+
+_log_level_num() {
+    case "${1:-info}" in
+        debug) echo 10 ;;
+        info) echo 20 ;;
+        warn) echo 30 ;;
+        error) echo 40 ;;
+        *) echo 20 ;;
+    esac
+}
+
+_log() {
+    local level="$1"
+    shift
+    if (($(_log_level_num "$level") >= $(_log_level_num "$LOG_LEVEL"))); then
+        printf '[%s] %s\n' "$level" "$*" >&2
+    fi
+}
+
+debug() { _log debug "$@"; }
+info() { _log info "$@"; }
+warn() { _log warn "$@"; }
+
+die() {
+    _log error "$@"
+    exit 1
+}
+'''
+
+"lib/args.sh" = '''
+# 参数辅助：需要值时取下一个参数
+require_value() {
+    local flag="$1"
+    local value="${2:-}"
+    if [[ -z "$value" || "$value" == -* ]]; then
+        die "$flag 需要一个值"
+    fi
+    printf '%s\n' "$value"
+}
+
+# 判断命令是否存在
+need_cmd() {
+    command -v "$1" >/dev/null 2>&1 || die "缺少命令：$1"
+}
+'''
+
+"tests/cli.bats" = '''
+#!/usr/bin/env bats
+
+setup() {
+    ROOT="$(cd "$BATS_TEST_DIRNAME/.." && pwd)"
+    CLI="$ROOT/bin/{{slug}}"
+}
+
+@test "prints version" {
+    run "$CLI" --version
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"{{slug}}"* ]]
+}
+
+@test "greets world by default" {
+    run "$CLI" hello
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"Hello, world!"* ]]
+}
+
+@test "greets with upper" {
+    run "$CLI" --verbose hello --upper psqc
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"Hello, PSQC!"* ]]
+}
+
+@test "rejects unknown command" {
+    run "$CLI" nope
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"未知命令"* ]]
+}
+'''
+
+"Makefile" = '''
+PREFIX ?= /usr/local
+BINDIR := $(PREFIX)/bin
+
+.PHONY: test lint install uninstall
+
+test:
+	bats tests
+
+lint:
+	@command -v shellcheck >/dev/null || { echo "需要 shellcheck"; exit 1; }
+	shellcheck -x bin/{{slug}} lib/*.sh
+
+install:
+	install -d $(DESTDIR)$(BINDIR)
+	install -m 0755 bin/{{slug}} $(DESTDIR)$(BINDIR)/{{slug}}
+
+uninstall:
+	rm -f $(DESTDIR)$(BINDIR)/{{slug}}
+'''
+
+".gitignore" = '''
+*.log
+.DS_Store
+'''
+
+[[template]]
+id = "powershell-module"
+name = "PowerShell 模块（Pester 测试）"
+language = "PowerShell"
+aliases = ["powershell", "pwsh", "psm1", "psd1", "pester"]
+tags = ["powershell", "module", "windows", "pester", "automation"]
+default_name = "PsModule"
+requires = ["pwsh"]
+description = "标准 PowerShell 模块：psd1 清单、psm1 加载器、Public/Private 分层、Pester 5 测试与打包脚本。"
+notes = ["cd {{project_name}}", "pwsh -NoProfile -Command \"Invoke-Pester\"", "pwsh -File build.ps1"]
+
+[template.files]
+"README.md" = '''
+# {{project_name}}
+
+{{description}}
+
+## 使用
+
+```powershell
+Import-Module ./{{pascal}}.psd1 -Force
+Get-{{pascal}}Info
+```
+
+## 测试
+
+```powershell
+Install-Module Pester -Scope CurrentUser -Force
+Invoke-Pester
+```
+
+## 发布到 PowerShell Gallery
+
+```powershell
+Publish-Module -Path . -NuGetApiKey $env:PSGALLERY_KEY
+```
+
+## 结构
+
+```
+{{pascal}}.psd1        模块清单
+{{pascal}}.psm1        加载器（dot-source Public/Private）
+Public/               导出函数
+Private/              内部函数
+Tests/                Pester 测试
+```
+'''
+
+"{{pascal}}.psd1" = '''
+@{
+    RootModule        = '{{pascal}}.psm1'
+    ModuleVersion     = '{{version}}'
+    GUID              = 'f3c1a2d4-5b6e-4c7d-9a8b-0e1f2a3b4c5d'
+    Author            = '{{author}}'
+    CompanyName       = 'Unknown'
+    Copyright         = '(c) {{year}} {{author}}. All rights reserved.'
+    Description       = '{{description}}'
+    PowerShellVersion = '5.1'
+    FunctionsToExport = @('Get-{{pascal}}Info')
+    CmdletsToExport   = @()
+    VariablesToExport = @()
+    AliasesToExport   = @()
+    PrivateData = @{
+        PSData = @{
+            Tags       = @('psqc', '{{slug}}')
+            LicenseUri = 'https://opensource.org/licenses/{{license}}'
+            ProjectUri = 'https://example.com/{{slug}}'
+        }
+    }
+}
+'''
+
+"{{pascal}}.psm1" = '''
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+
+$script:ModuleRoot = $PSScriptRoot
+
+foreach ($folder in @('Private', 'Public')) {
+    $path = Join-Path $PSScriptRoot $folder
+    if (-not (Test-Path $path)) { continue }
+    Get-ChildItem -Path $path -Filter '*.ps1' -Recurse | ForEach-Object {
+        . $_.FullName
+    }
+}
+
+Export-ModuleMember -Function @('Get-{{pascal}}Info')
+'''
+
+"Public/Get-{{pascal}}Info.ps1" = '''
+function Get-{{pascal}}Info {
+    <#
+    .SYNOPSIS
+        返回模块与主机信息。
+    .EXAMPLE
+        Get-{{pascal}}Info
+    #>
+    [CmdletBinding()]
+    param()
+
+    Write-Verbose 'collecting info'
+
+    [pscustomobject]@{
+        Module    = '{{pascal}}'
+        Version   = '{{version}}'
+        Host      = $PSVersionTable.PSEdition
+        OS        = [System.Runtime.InteropServices.RuntimeInformation]::OSDescription
+        User      = [Environment]::UserName
+        Timestamp = Get-Date
+    }
+}
+'''
+
+"Private/Write-Log.ps1" = '''
+function Write-Log {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string]$Message,
+        [ValidateSet('Debug', 'Info', 'Warning', 'Error')]
+        [string]$Level = 'Info'
+    )
+
+    $line = '{0:o} [{1}] {2}' -f (Get-Date), $Level, $Message
+    switch ($Level) {
+        'Error' { Write-Error $Message }
+        'Warning' { Write-Warning $Message }
+        default { Write-Verbose $line }
+    }
+}
+'''
+
+"Tests/{{pascal}}.Tests.ps1" = '''
+BeforeAll {
+    Import-Module (Join-Path $PSScriptRoot '..' '{{pascal}}.psd1') -Force
+}
+
+Describe 'Get-{{pascal}}Info' {
+    It 'returns module metadata' {
+        $info = Get-{{pascal}}Info
+        $info.Module | Should -Be '{{pascal}}'
+        $info.Version | Should -Be '{{version}}'
+    }
+
+    It 'has a timestamp' {
+        (Get-{{pascal}}Info).Timestamp | Should -BeOfType [datetime]
+    }
+}
+'''
+
+"build.ps1" = '''
+[CmdletBinding()]
+param(
+    [string]$OutputPath = (Join-Path $PSScriptRoot 'out')
+)
+
+$ErrorActionPreference = 'Stop'
+$manifest = Join-Path $PSScriptRoot '{{pascal}}.psd1'
+$data = Test-ModuleManifest -Path $manifest
+
+New-Item -ItemType Directory -Path $OutputPath -Force | Out-Null
+$zip = Join-Path $OutputPath ("{{pascal}}-{0}.zip" -f $data.Version)
+
+if (Test-Path $zip) { Remove-Item $zip -Force }
+Compress-Archive -Path $manifest,
+    (Join-Path $PSScriptRoot '{{pascal}}.psm1'),
+    (Join-Path $PSScriptRoot 'Public'),
+    (Join-Path $PSScriptRoot 'Private') `
+    -DestinationPath $zip
+
+Write-Host "打包完成：$zip"
+'''
+
+".gitignore" = '''
+out/
+*.nupkg
+'''
+
+[[template]]
+id = "wordpress-plugin"
+name = "WordPress 插件"
+language = "PHP"
+aliases = ["wordpress", "wp", "wp-plugin", "wordpress-plugin"]
+tags = ["php", "wordpress", "cms", "plugin", "web"]
+default_name = "wp-plugin"
+requires = ["php", "wp"]
+description = "WordPress 插件骨架：插件头、激活/停用钩子、设置页、短代码、后台资源加载、uninstall 与 readme.txt。"
+notes = ["cd {{project_name}}", "wp plugin activate {{slug}}", "wp server"]
+
+[template.files]
+"README.md" = '''
+# {{project_name}}
+
+{{description}}
+
+## 安装
+
+把整个目录复制到 `wp-content/plugins/{{slug}}`，然后在后台启用。
+
+或用 WP-CLI：
+
+```bash
+wp plugin activate {{slug}}
+```
+
+## 功能
+
+- 短代码 `[{{snake}}_hello name="world"]`
+- 设置页：设置 → {{project_name}}
+- 卸载时清理 option（`uninstall.php`）
+
+## 结构
+
+```
+{{slug}}.php             插件入口与钩子
+includes/class-plugin.php 主要逻辑
+admin/settings-page.php   设置页模板
+assets/                   前后台资源
+uninstall.php             卸载清理
+readme.txt                WordPress.org 发布用
+```
+'''
+
+"{{slug}}.php" = '''
+<?php
+/**
+ * Plugin Name:       {{project_name}}
+ * Plugin URI:        https://example.com/{{slug}}
+ * Description:       {{description}}
+ * Version:           {{version}}
+ * Requires at least: 6.2
+ * Requires PHP:      7.4
+ * Author:            {{author}}
+ * Author URI:        https://example.com
+ * License:           {{license}}
+ * Text Domain:       {{slug}}
+ * Domain Path:       /languages
+ */
+
+defined('ABSPATH') || exit;
+
+define('{{snake_upper}}_VERSION', '{{version}}');
+define('{{snake_upper}}_FILE', __FILE__);
+define('{{snake_upper}}_DIR', plugin_dir_path(__FILE__));
+define('{{snake_upper}}_URL', plugin_dir_url(__FILE__));
+
+require_once {{snake_upper}}_DIR . 'includes/class-plugin.php';
+
+register_activation_hook(__FILE__, array('{{pascal}}_Plugin', 'activate'));
+register_deactivation_hook(__FILE__, array('{{pascal}}_Plugin', 'deactivate'));
+
+add_action('plugins_loaded', function () {
+    {{pascal}}_Plugin::instance()->boot();
+});
+'''
+
+"includes/class-plugin.php" = '''
+<?php
+
+defined('ABSPATH') || exit;
+
+final class {{pascal}}_Plugin
+{
+    private static $instance = null;
+
+    public static function instance(): self
+    {
+        if (self::$instance === null) {
+            self::$instance = new self();
+        }
+        return self::$instance;
+    }
+
+    public static function activate(): void
+    {
+        if (get_option('{{snake}}_settings') === false) {
+            add_option('{{snake}}_settings', array(
+                'greeting' => 'Hello from {{project_name}}',
+            ));
+        }
+    }
+
+    public static function deactivate(): void
+    {
+        // 仅清理临时数据；用户数据留到 uninstall.php 处理
+        delete_transient('{{snake}}_cache');
+    }
+
+    public function boot(): void
+    {
+        add_action('admin_init', array($this, 'register_settings'));
+        add_action('admin_menu', array($this, 'register_menu'));
+        add_action('admin_enqueue_scripts', array($this, 'enqueue_admin'));
+        add_shortcode('{{snake}}_hello', array($this, 'render_shortcode'));
+    }
+
+    public function register_settings(): void
+    {
+        register_setting('{{snake}}_group', '{{snake}}_settings', array(
+            'type'              => 'array',
+            'sanitize_callback' => array($this, 'sanitize_settings'),
+            'default'           => array('greeting' => 'Hello from {{project_name}}'),
+        ));
+    }
+
+    public function sanitize_settings($input): array
+    {
+        return array(
+            'greeting' => sanitize_text_field($input['greeting'] ?? ''),
+        );
+    }
+
+    public function register_menu(): void
+    {
+        add_options_page(
+            '{{project_name}}',
+            '{{project_name}}',
+            'manage_options',
+            '{{slug}}',
+            array($this, 'render_settings_page')
+        );
+    }
+
+    public function render_settings_page(): void
+    {
+        if (!current_user_can('manage_options')) {
+            return;
+        }
+        require {{snake_upper}}_DIR . 'admin/settings-page.php';
+    }
+
+    public function enqueue_admin(string $hook): void
+    {
+        if ($hook !== 'settings_page_{{slug}}') {
+            return;
+        }
+        wp_enqueue_style(
+            '{{slug}}-admin',
+            {{snake_upper}}_URL . 'assets/admin.css',
+            array(),
+            {{snake_upper}}_VERSION
+        );
+    }
+
+    public function render_shortcode(array $atts): string
+    {
+        $atts = shortcode_atts(array('name' => 'world'), $atts, '{{snake}}_hello');
+        $settings = get_option('{{snake}}_settings', array());
+        $greeting = $settings['greeting'] ?? 'Hello';
+
+        return sprintf(
+            '<span class="{{slug}}-hello">%s, %s!</span>',
+            esc_html($greeting),
+            esc_html($atts['name'])
+        );
+    }
+}
+'''
+
+"admin/settings-page.php" = '''
+<?php
+defined('ABSPATH') || exit;
+
+$settings = get_option('{{snake}}_settings', array());
+?>
+<div class="wrap">
+    <h1><?php echo esc_html(get_admin_page_title()); ?></h1>
+    <form method="post" action="options.php">
+        <?php settings_fields('{{snake}}_group'); ?>
+        <table class="form-table" role="presentation">
+            <tr>
+                <th scope="row">
+                    <label for="{{snake}}-greeting">问候语</label>
+                </th>
+                <td>
+                    <input
+                        type="text"
+                        id="{{snake}}-greeting"
+                        name="{{snake}}_settings[greeting]"
+                        value="<?php echo esc_attr($settings['greeting'] ?? ''); ?>"
+                        class="regular-text"
+                    >
+                </td>
+            </tr>
+        </table>
+        <?php submit_button(); ?>
+    </form>
+</div>
+'''
+
+"assets/admin.css" = '''
+.{{slug}}-hello {
+    font-weight: 600;
+}
+'''
+
+"uninstall.php" = '''
+<?php
+defined('WP_UNINSTALL_PLUGIN') || exit;
+
+delete_option('{{snake}}_settings');
+delete_transient('{{snake}}_cache');
+'''
+
+"readme.txt" = '''
+=== {{project_name}} ===
+Contributors: {{author_slug}}
+Tags: psqc, plugin
+Requires at least: 6.2
+Tested up to: 6.7
+Requires PHP: 7.4
+Stable tag: {{version}}
+License: {{license}}
+
+{{description}}
+
+== Description ==
+
+由 psqc 生成的 WordPress 插件骨架，包含设置页与短代码示例。
+
+== Installation ==
+
+1. 上传插件目录到 `/wp-content/plugins/`。
+2. 在后台「插件」页启用。
+3. 在文章里插入 `[{{snake}}_hello name="world"]`。
+
+== Changelog ==
+
+= {{version}} =
+* 初始版本。
+'''
+
+".gitignore" = '''
+vendor/
+node_modules/
+*.log
+'''
+
+[[template]]
+id = "blender-addon"
+name = "Blender 插件（Python）"
+language = "Python"
+aliases = ["blender", "blender-addon", "bpy", "3d"]
+tags = ["blender", "python", "addon", "3d", "tool"]
+default_name = "blender-addon"
+requires = ["blender"]
+description = "Blender 4.x 插件：bl_info 元数据、Operator、Panel、属性组与打包 zip 脚本，可在偏好设置里直接安装。"
+notes = ["cd {{project_name}}", "python tools/package.py", "Blender → 编辑 → 偏好设置 → 插件 → 安装 {{slug}}.zip"]
+
+[template.files]
+"README.md" = '''
+# {{project_name}}
+
+{{description}}
+
+## 安装
+
+```bash
+python tools/package.py     # 生成 dist/{{slug}}.zip
+```
+
+Blender → 编辑 → 偏好设置 → 插件 → 从磁盘安装 → 选择 zip → 勾选启用。
+
+开发时也可以把本目录软链接到：
+
+```
+~/.config/blender/4.x/scripts/addons/{{slug}}
+```
+
+## 功能
+
+- 3D 视图侧栏面板 `{{pascal}}`
+- 操作符：在原点添加一个标记空物体
+- 可在面板里调整尺寸与名称前缀
+'''
+
+"__init__.py" = '''
+bl_info = {
+    "name": "{{project_name}}",
+    "author": "{{author}}",
+    "version": (0, 1, 0),
+    "blender": (4, 0, 0),
+    "location": "View3D > Sidebar > {{pascal}}",
+    "description": "{{description}}",
+    "category": "Object",
+}
+
+import bpy
+
+from . import operators, panel, properties
+
+
+def register():
+    properties.register()
+    operators.register()
+    panel.register()
+
+
+def unregister():
+    panel.unregister()
+    operators.unregister()
+    properties.unregister()
+
+
+if __name__ == "__main__":
+    register()
+'''
+
+"properties.py" = '''
+import bpy
+
+
+class {{pascal}}Settings(bpy.types.PropertyGroup):
+    size: bpy.props.FloatProperty(
+        name="尺寸",
+        description="标记物体的显示尺寸",
+        default=0.5,
+        min=0.01,
+        max=10.0,
+    )
+    prefix: bpy.props.StringProperty(
+        name="名称前缀",
+        default="{{slug}}",
+    )
+
+
+classes = ({{pascal}}Settings,)
+
+
+def register():
+    for cls in classes:
+        bpy.utils.register_class(cls)
+    bpy.types.Scene.{{snake}}_settings = bpy.props.PointerProperty(
+        type={{pascal}}Settings
+    )
+
+
+def unregister():
+    del bpy.types.Scene.{{snake}}_settings
+    for cls in reversed(classes):
+        bpy.utils.unregister_class(cls)
+'''
+
+"operators.py" = '''
+import bpy
+
+from .properties import {{pascal}}Settings
+
+
+class {{pascal}}AddMarker(bpy.types.Operator):
+    """在原点添加一个标记空物体"""
+
+    bl_idname = "object.{{snake}}_add_marker"
+    bl_label = "添加标记"
+    bl_options = {"REGISTER", "UNDO"}
+
+    def execute(self, context):
+        settings: {{pascal}}Settings = context.scene.{{snake}}_settings
+
+        bpy.ops.object.empty_add(type="PLAIN_AXES", location=(0.0, 0.0, 0.0))
+        obj = context.active_object
+        obj.name = f"{settings.prefix}_marker"
+        obj.empty_display_size = settings.size
+
+        self.report({"INFO"}, f"已添加 {obj.name}")
+        return {"FINISHED"}
+
+
+classes = ({{pascal}}AddMarker,)
+
+
+def register():
+    for cls in classes:
+        bpy.utils.register_class(cls)
+
+
+def unregister():
+    for cls in reversed(classes):
+        bpy.utils.unregister_class(cls)
+'''
+
+"panel.py" = '''
+import bpy
+
+
+class {{pascal}}Panel(bpy.types.Panel):
+    bl_label = "{{project_name}}"
+    bl_idname = "VIEW3D_PT_{{snake}}"
+    bl_space_type = "VIEW_3D"
+    bl_region_type = "UI"
+    bl_category = "{{pascal}}"
+
+    def draw(self, context):
+        layout = self.layout
+        settings = context.scene.{{snake}}_settings
+
+        col = layout.column(align=True)
+        col.prop(settings, "prefix")
+        col.prop(settings, "size")
+
+        layout.separator()
+        layout.operator("object.{{snake}}_add_marker", icon="EMPTY_AXIS")
+
+
+classes = ({{pascal}}Panel,)
+
+
+def register():
+    for cls in classes:
+        bpy.utils.register_class(cls)
+
+
+def unregister():
+    for cls in reversed(classes):
+        bpy.utils.unregister_class(cls)
+'''
+
+"tools/package.py" = '''
+#!/usr/bin/env python3
+"""把插件目录打成 Blender 可安装的 zip。"""
+
+import zipfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+DIST = ROOT / "dist"
+ZIP = DIST / "{{slug}}.zip"
+INCLUDE = ["__init__.py", "operators.py", "panel.py", "properties.py"]
+SKIP_DIRS = {"dist", "__pycache__", ".git", "tools"}
+
+
+def main():
+    DIST.mkdir(exist_ok=True)
+    if ZIP.exists():
+        ZIP.unlink()
+
+    with zipfile.ZipFile(ZIP, "w", zipfile.ZIP_DEFLATED) as zf:
+        for name in INCLUDE:
+            path = ROOT / name
+            if path.exists():
+                zf.write(path, Path("{{slug}}") / name)
+
+        for path in ROOT.rglob("*.py"):
+            rel = path.relative_to(ROOT)
+            if rel.parts[0] in SKIP_DIRS or rel.name == "__init__.py":
+                continue
+            zf.write(path, Path("{{slug}}") / rel)
+
+    print("打包完成：", ZIP)
+
+
+if __name__ == "__main__":
+    main()
+'''
+
+".gitignore" = '''
+dist/
+__pycache__/
+*.pyc
+'''
+
+[[template]]
+id = "gradio-app"
+name = "Gradio 应用（Python）"
+language = "Python"
+aliases = ["gradio", "gradio-app", "ml-demo", "huggingface-space"]
+tags = ["python", "gradio", "ml", "demo", "web"]
+default_name = "gradio-app"
+requires = ["python"]
+description = "Gradio 机器学习演示：Blocks 布局、输入校验、队列、主题定制与 Hugging Face Space 部署说明。"
+notes = ["cd {{project_name}}", "python -m venv .venv", "pip install -r requirements.txt", "python app.py"]
+
+[template.files]
+"README.md" = '''
+# {{project_name}}
+
+{{description}}
+
+## 运行
+
+```bash
+python -m venv .venv
+source .venv/bin/activate        # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+python app.py
+```
+
+默认地址 http://127.0.0.1:7860 。
+
+## 部署到 Hugging Face Space
+
+1. 新建 Space，SDK 选 Gradio。
+2. 上传 `app.py` 与 `requirements.txt`。
+3. `app.py` 里的 `demo.launch()` 不需要改，Space 会自动注入端口。
+
+## 接入真实模型
+
+把 `predict()` 换成你的推理调用即可；模型加载放模块级，避免每次请求重复加载。
+'''
+
+"app.py" = '''
+"""{{project_name}} -- Gradio 演示。"""
+
+from __future__ import annotations
+
+import gradio as gr
+
+APP_TITLE = "{{project_name}}"
+DEFAULT_PROMPT = "用三句话解释什么是依赖注入"
+
+
+def predict(prompt: str, temperature: float, top_k: int) -> tuple[str, str]:
+    """占位推理：替换成真实模型调用。"""
+    if not prompt.strip():
+        raise gr.Error("请输入内容")
+
+    temperature = min(max(float(temperature), 0.0), 2.0)
+    top_k = int(top_k)
+
+    result = (
+        f"[demo] 收到：{prompt}\n"
+        f"temperature={temperature:.2f}, top_k={top_k}\n"
+        "把 predict() 换成你的模型即可。"
+    )
+    meta = f"字符数={len(prompt)} | 模型=mock | 版本={{version}}"
+    return result, meta
+
+
+def build() -> gr.Blocks:
+    with gr.Blocks(title=APP_TITLE, theme=gr.themes.Soft()) as demo:
+        gr.Markdown(f"# {APP_TITLE}\n{{description}}")
+
+        with gr.Row():
+            with gr.Column(scale=2):
+                prompt = gr.Textbox(
+                    label="输入",
+                    lines=5,
+                    value=DEFAULT_PROMPT,
+                )
+                with gr.Accordion("参数", open=False):
+                    temperature = gr.Slider(0.0, 2.0, value=0.7, step=0.05, label="temperature")
+                    top_k = gr.Slider(1, 100, value=40, step=1, label="top_k")
+                run = gr.Button("生成", variant="primary")
+
+            with gr.Column(scale=3):
+                output = gr.Textbox(label="输出", lines=8)
+                meta = gr.Markdown()
+
+        run.click(predict, [prompt, temperature, top_k], [output, meta])
+        prompt.submit(predict, [prompt, temperature, top_k], [output, meta])
+
+        gr.Examples(
+            examples=[["写一个 Python 快排"], ["解释 CAP 定理"]],
+            inputs=[prompt],
+        )
+
+    return demo
+
+
+if __name__ == "__main__":
+    build().queue().launch()
+'''
+
+"requirements.txt" = '''
+gradio>=5.0,<6.0
+'''
+
+".gitignore" = '''
+.venv/
+__pycache__/
+*.pyc
+.gradio/
+'''
+
+[[template]]
+id = "helm-chart"
+name = "Helm Chart（Kubernetes）"
+language = "YAML"
+aliases = ["helm", "chart", "k8s-helm", "helm-chart"]
+tags = ["helm", "kubernetes", "devops", "yaml", "deploy"]
+default_name = "helm-chart"
+requires = ["helm"]
+description = "Helm v3 Chart：values 可配置、Deployment/Service/Ingress、helpers、NOTES 与 helm lint 说明。"
+notes = ["cd {{project_name}}", "helm lint .", "helm template demo .", "helm install demo . --namespace default"]
+
+[template.files]
+"README.md" = '''
+# {{project_name}}
+
+{{description}}
+
+## 校验
+
+```bash
+helm lint .
+helm template demo . | less
+helm install demo . --namespace {{slug}} --create-namespace
+```
+
+## 常用覆盖
+
+```bash
+helm upgrade --install demo . \
+  --set image.tag=1.2.3 \
+  --set ingress.enabled=true \
+  --set ingress.hosts[0].host=demo.example.com
+```
+
+模板里的 `{{ .Values.* }}` 是 Helm 语法，psqc 生成时会原样保留。
+'''
+
+"Chart.yaml" = '''
+apiVersion: v2
+name: {{slug}}
+description: {{description}}
+type: application
+version: 0.1.0
+appVersion: "{{version}}"
+keywords:
+  - {{slug}}
+maintainers:
+  - name: {{author}}
+    email: {{email}}
+'''
+
+"values.yaml" = '''
+replicaCount: 2
+
+image:
+  repository: nginx
+  tag: "1.27-alpine"
+  pullPolicy: IfNotPresent
+
+service:
+  type: ClusterIP
+  port: 80
+
+ingress:
+  enabled: false
+  className: nginx
+  hosts:
+    - host: chart-example.local
+      paths:
+        - path: /
+          pathType: Prefix
+  tls: []
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 64Mi
+  limits:
+    cpu: 500m
+    memory: 256Mi
+
+nodeSelector: {}
+tolerations: []
+affinity: {}
+'''
+
+"templates/_helpers.tpl" = '''
+{{/*
+展开为 chart 名称。
+*/}}
+{{- define "app.name" -}}
+{{- default .Chart.Name .Values.nameOverride | trunc 63 | trimSuffix "-" -}}
+{{- end -}}
+
+{{/*
+完整名称：release-chart。
+*/}}
+{{- define "app.fullname" -}}
+{{- if .Values.fullnameOverride -}}
+{{- .Values.fullnameOverride | trunc 63 | trimSuffix "-" -}}
+{{- else -}}
+{{- $name := default .Chart.Name .Values.nameOverride -}}
+{{- if contains $name .Release.Name -}}
+{{- .Release.Name | trunc 63 | trimSuffix "-" -}}
+{{- else -}}
+{{- printf "%s-%s" .Release.Name $name | trunc 63 | trimSuffix "-" -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+
+{{- define "app.labels" -}}
+helm.sh/chart: {{ printf "%s-%s" .Chart.Name .Chart.Version | replace "+" "_" }}
+app.kubernetes.io/name: {{ include "app.name" . }}
+app.kubernetes.io/instance: {{ .Release.Name }}
+app.kubernetes.io/version: {{ .Chart.AppVersion | quote }}
+app.kubernetes.io/managed-by: {{ .Release.Service }}
+{{- end -}}
+
+{{- define "app.selectorLabels" -}}
+app.kubernetes.io/name: {{ include "app.name" . }}
+app.kubernetes.io/instance: {{ .Release.Name }}
+{{- end -}}
+'''
+
+"templates/deployment.yaml" = '''
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "app.fullname" . }}
+  labels:
+    {{- include "app.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.replicaCount }}
+  selector:
+    matchLabels:
+      {{- include "app.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "app.selectorLabels" . | nindent 8 }}
+    spec:
+      containers:
+        - name: {{ .Chart.Name }}
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          ports:
+            - name: http
+              containerPort: 80
+              protocol: TCP
+          livenessProbe:
+            httpGet:
+              path: /
+              port: http
+          readinessProbe:
+            httpGet:
+              path: /
+              port: http
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+'''
+
+"templates/service.yaml" = '''
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "app.fullname" . }}
+  labels:
+    {{- include "app.labels" . | nindent 4 }}
+spec:
+  type: {{ .Values.service.type }}
+  ports:
+    - port: {{ .Values.service.port }}
+      targetPort: http
+      protocol: TCP
+      name: http
+  selector:
+    {{- include "app.selectorLabels" . | nindent 4 }}
+'''
+
+"templates/ingress.yaml" = '''
+{{- if .Values.ingress.enabled }}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ include "app.fullname" . }}
+  labels:
+    {{- include "app.labels" . | nindent 4 }}
+spec:
+  ingressClassName: {{ .Values.ingress.className }}
+  {{- with .Values.ingress.tls }}
+  tls:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  rules:
+    {{- range .Values.ingress.hosts }}
+    - host: {{ .host | quote }}
+      http:
+        paths:
+          {{- range .paths }}
+          - path: {{ .path }}
+            pathType: {{ .pathType }}
+            backend:
+              service:
+                name: {{ include "app.fullname" $ }}
+                port:
+                  number: {{ $.Values.service.port }}
+          {{- end }}
+    {{- end }}
+{{- end }}
+'''
+
+"templates/NOTES.txt" = '''
+{{ .Chart.Name }} 已部署。
+
+查看 Pod：
+  kubectl get pods -l app.kubernetes.io/instance={{ .Release.Name }}
+
+端口转发：
+  kubectl port-forward svc/{{ include "app.fullname" . }} 8080:{{ .Values.service.port }}
+
+{{- if .Values.ingress.enabled }}
+访问地址：
+  http{{ if .Values.ingress.tls }}s{{ end }}://{{ (first .Values.ingress.hosts).host }}
+{{- end }}
+'''
+
+".helmignore" = '''
+.DS_Store
+.git/
+.gitignore
+*.tmproj
+.vscode/
+'''
+
+[[template]]
+id = "ansible-role"
+name = "Ansible Role"
+language = "YAML"
+aliases = ["ansible", "ansible-role", "playbook", "devops"]
+tags = ["ansible", "devops", "automation", "yaml", "linux"]
+default_name = "ansible-role"
+requires = ["ansible-playbook"]
+description = "标准 Ansible Role 布局：tasks/handlers/defaults/vars/meta/templates，附测试 playbook 与 ansible-lint 配置。"
+notes = ["cd {{project_name}}", "ansible-playbook tests/test.yml --check", "ansible-lint"]
+
+[template.files]
+"README.md" = '''
+# {{project_name}}
+
+{{description}}
+
+## 目录
+
+```
+tasks/main.yml          任务入口
+handlers/main.yml       处理器
+defaults/main.yml       默认变量（优先级最低）
+vars/main.yml           角色变量
+meta/main.yml           依赖与平台
+templates/app.conf.j2   配置模板
+tests/test.yml          本地测试 playbook
+```
+
+## 用法
+
+```yaml
+- hosts: all
+  become: true
+  roles:
+    - role: {{slug}}
+      vars:
+        app_port: 8080
+```
+
+测试：
+
+```bash
+ansible-playbook tests/test.yml --check
+ansible-lint
+```
+'''
+
+"tasks/main.yml" = '''
+---
+- name: 安装依赖包
+  ansible.builtin.package:
+    name: "{{ app_packages }}"
+    state: present
+
+- name: 创建应用用户
+  ansible.builtin.user:
+    name: "{{ app_user }}"
+    system: true
+    shell: /usr/sbin/nologin
+    create_home: false
+
+- name: 创建配置目录
+  ansible.builtin.file:
+    path: "{{ app_config_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: 渲染配置文件
+  ansible.builtin.template:
+    src: app.conf.j2
+    dest: "{{ app_config_dir }}/app.conf"
+    owner: root
+    group: root
+    mode: "0644"
+  notify: restart app
+
+- name: 部署 systemd 单元
+  ansible.builtin.template:
+    src: app.service.j2
+    dest: "/etc/systemd/system/{{ app_service }}.service"
+    mode: "0644"
+  notify: restart app
+
+- name: 确保服务启动
+  ansible.builtin.systemd:
+    name: "{{ app_service }}"
+    enabled: true
+    state: started
+    daemon_reload: true
+'''
+
+"handlers/main.yml" = '''
+---
+- name: restart app
+  ansible.builtin.systemd:
+    name: "{{ app_service }}"
+    state: restarted
+    daemon_reload: true
+'''
+
+"defaults/main.yml" = '''
+---
+app_user: "{{ slug }}"
+app_service: "{{ slug }}"
+app_config_dir: /etc/{{ slug }}
+app_port: 8080
+app_packages:
+  - ca-certificates
+  - curl
+'''
+
+"vars/main.yml" = '''
+---
+app_release_dir: /opt/{{ slug }}
+'''
+
+"meta/main.yml" = '''
+---
+galaxy_info:
+  role_name: {{ slug }}
+  author: {{author}}
+  description: {{description}}
+  license: {{license}}
+  min_ansible_version: "2.15"
+  platforms:
+    - name: Debian
+      versions:
+        - bookworm
+    - name: Ubuntu
+      versions:
+        - jammy
+        - noble
+  galaxy_tags:
+    - psqc
+dependencies: []
+'''
+
+"templates/app.conf.j2" = '''
+# {{ ansible_managed }}
+listen_port = {{ app_port }}
+user = {{ app_user }}
+config_dir = {{ app_config_dir }}
+'''
+
+"templates/app.service.j2" = '''
+[Unit]
+Description={{project_name}}
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User={{ app_user }}
+ExecStart=/usr/bin/env true
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
+'''
+
+"tests/test.yml" = '''
+---
+- name: 在 localhost 上冒烟测试 role
+  hosts: localhost
+  connection: local
+  become: false
+  roles:
+    - role: ..
+  vars:
+    app_port: 18080
+'''
+
+".ansible-lint" = '''
+exclude_paths:
+  - .cache/
+warn_list:
+  - experimental
+'''
+
+[[template]]
+id = "latex-paper"
+name = "LaTeX 论文（XeLaTeX）"
+language = "LaTeX"
+aliases = ["latex", "tex", "paper", "xelatex", "ctex"]
+tags = ["latex", "docs", "paper", "academic", "typesetting"]
+default_name = "latex-paper"
+requires = ["latexmk", "xelatex"]
+description = "中文论文骨架：ctexart、封面信息、分章文件、bib 参考文献、latexmk 一键编译与清理规则。"
+notes = ["cd {{project_name}}", "make", "make clean"]
+
+[template.files]
+"README.md" = '''
+# {{project_name}}
+
+{{description}}
+
+## 编译
+
+```bash
+make            # latexmk，自动跑 bibtex 与多轮编译
+make clean      # 清理中间文件
+```
+
+需要 TeX Live / MacTeX（含 `xelatex`、`latexmk`、`biber`）。中文用 `ctexart`，请勿改成 `pdflatex`。
+
+## 结构
+
+```
+main.tex              主文件
+sections/*.tex        各章节
+refs.bib              参考文献
+Makefile              编译入口
+```
+'''
+
+"main.tex" = '''
+\documentclass[UTF8,12pt,a4paper]{ctexart}
+
+\usepackage{geometry}
+\geometry{margin=2.5cm}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{hyperref}
+\usepackage[backend=biber,style=numeric]{biblatex}
+\addbibresource{refs.bib}
+
+\title{ {{project_name}} }
+\author{ {{author}} }
+\date{ {{date}} }
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+{{description}}
+\end{abstract}
+
+\tableofcontents
+\newpage
+
+\input{sections/intro}
+\input{sections/method}
+\input{sections/experiment}
+\input{sections/conclusion}
+
+\printbibliography
+
+\end{document}
+'''
+
+"sections/intro.tex" = '''
+\section{引言}
+\label{sec:intro}
+
+在这里说明研究背景、问题定义与本文贡献。引用示例：\cite{knuth1984}。
+
+本文的主要贡献如下：
+\begin{enumerate}
+    \item 第一点；
+    \item 第二点。
+\end{enumerate}
+'''
+
+"sections/method.tex" = '''
+\section{方法}
+\label{sec:method}
+
+\subsection{问题建模}
+
+设输入为 $x \in \mathbb{R}^{d}$，模型输出为
+\begin{equation}
+    y = f(x; \theta) = \sigma(Wx + b),
+    \label{eq:model}
+\end{equation}
+其中 $\theta = \{W, b\}$ 为可学习参数。
+
+\subsection{训练目标}
+
+\begin{equation}
+    \mathcal{L}(\theta) = \frac{1}{N} \sum_{i=1}^{N} \ell(y_i, \hat{y}_i).
+\end{equation}
+'''
+
+"sections/experiment.tex" = '''
+\section{实验}
+\label{sec:exp}
+
+\subsection{实验设置}
+
+数据集、硬件与超参数在此说明。
+
+\subsection{结果}
+
+\begin{table}[htbp]
+    \centering
+    \caption{主要结果}
+    \label{tab:main}
+    \begin{tabular}{lcc}
+        \toprule
+        方法 & 准确率 & 耗时 \\
+        \midrule
+        基线 & 0.812 & 12.4s \\
+        本文 & \textbf{0.874} & 9.8s \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+如表~\ref{tab:main} 所示，本文方法在准确率与耗时上均优于基线。
+'''
+
+"sections/conclusion.tex" = '''
+\section{结论}
+\label{sec:conclusion}
+
+总结工作，并给出局限与后续方向。
+'''
+
+"refs.bib" = '''
+@article{knuth1984,
+  author  = {Knuth, Donald E.},
+  title   = {Literate Programming},
+  journal = {The Computer Journal},
+  year    = {1984},
+  volume  = {27},
+  number  = {2},
+  pages   = {97--111}
+}
+'''
+
+"Makefile" = '''
+LATEXMK ?= latexmk
+MAIN    := main.tex
+
+.PHONY: all clean watch
+
+all: $(MAIN)
+	$(LATEXMK) -xelatex -interaction=nonstopmode -halt-on-error $(MAIN)
+
+watch:
+	$(LATEXMK) -xelatex -pvc $(MAIN)
+
+clean:
+	$(LATEXMK) -C $(MAIN)
+'''
+
+".gitignore" = '''
+*.aux
+*.bbl
+*.bcf
+*.blg
+*.fdb_latexmk
+*.fls
+*.log
+*.out
+*.run.xml
+*.toc
+*.synctex.gz
+'''
+
+[[template]]
+id = "typst-doc"
+name = "Typst 文档"
+language = "Typst"
+aliases = ["typst", "typ", "modern-tex"]
+tags = ["typst", "docs", "typesetting", "academic"]
+default_name = "typst-doc"
+requires = ["typst"]
+description = "Typst 文档工程：模板函数、封面、章节、代码块、参考文献与 typst watch 预览流程。"
+notes = ["cd {{project_name}}", "typst compile main.typ", "typst watch main.typ"]
+
+[template.files]
+"README.md" = '''
+# {{project_name}}
+
+{{description}}
+
+## 编译
+
+```bash
+typst compile main.typ          # 输出 main.pdf
+typst watch main.typ            # 保存即刷新
+```
+
+需要 Typst 0.12+：`winget install Typst.Typst` / `brew install typst` / `cargo install typst-cli`。
+
+## 结构
+
+```
+main.typ        正文
+template.typ    版式与组件
+refs.bib        参考文献
+```
+'''
+
+"main.typ" = '''
+#import "template.typ": report
+
+#show: report.with(
+  title: "{{project_name}}",
+  author: "{{author}}",
+  date: "{{date}}",
+)
+
+= 引言
+
+Typst 用标记语法排版，编译速度比 LaTeX 快一个数量级。行内公式如 $a^2 + b^2 = c^2$。
+
+= 方法
+
+== 模型
+
+训练目标：
+
+$ L(theta) = 1/N sum_(i=1)^N ell(y_i, hat(y)_i) $
+
+== 代码
+
+```rust
+fn main() {
+    println!("hello from {{slug}}");
+}
+```
+
+= 结果
+
+#table(
+  columns: (auto, auto, auto),
+  align: (left, center, center),
+  [方法], [准确率], [耗时],
+  [基线], [0.812], [12.4s],
+  [本文], [*0.874*], [9.8s],
+)
+
+= 结论
+
+总结与展望。
+
+#bibliography("refs.bib")
+'''
+
+"template.typ" = '''
+#let report(title: "", author: "", date: "", body) = {
+  set page(
+    paper: "a4",
+    margin: (x: 2.5cm, y: 2.5cm),
+    numbering: "1",
+  )
+  set text(font: ("New Computer Modern", "Noto Serif CJK SC"), size: 11pt)
+  set par(justify: true, leading: 0.75em)
+  set heading(numbering: "1.1")
+
+  align(center)[
+    #text(size: 20pt, weight: "bold")[#title]
+    #v(0.6em)
+    #text(size: 12pt)[#author]
+    #v(0.2em)
+    #text(size: 10pt, fill: gray)[#date]
+  ]
+
+  v(2em)
+  body
+}
+'''
+
+"refs.bib" = '''
+@article{knuth1984,
+  author  = {Knuth, Donald E.},
+  title   = {Literate Programming},
+  journal = {The Computer Journal},
+  year    = {1984},
+  volume  = {27},
+  number  = {2},
+  pages   = {97--111}
+}
+'''
+
+".gitignore" = '''
+*.pdf
+'''

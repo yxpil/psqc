@@ -18,8 +18,8 @@ arch="$(uname -m)"
 case "$os" in
   Linux)
     case "$arch" in
-      x86_64|amd64) target="x86_64-unknown-linux-gnu" ;;
-      aarch64|arm64) target="aarch64-unknown-linux-gnu" ;;
+      x86_64|amd64) target="x86_64-unknown-linux-musl" ;;
+      aarch64|arm64) target="aarch64-unknown-linux-musl" ;;
       *) echo "不支持的架构：$arch" >&2; exit 1 ;;
     esac
     ;;

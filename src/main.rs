@@ -68,6 +68,18 @@ const SUBCOMMANDS: &[&str] = &[
 ];
 
 fn main() {
+    // Unix：把 SIGPIPE 恢复成默认行为，`psqc list | head` 这类管道才不会被 Rust 的
+    // EPIPE panic 打断（不引入 libc 依赖，直接声明 signal）
+    #[cfg(unix)]
+    {
+        extern "C" {
+            fn signal(sig: i32, handler: usize) -> usize;
+        }
+        unsafe {
+            signal(13, 0); // SIGPIPE = 13, SIG_DFL = 0
+        }
+    }
+
     let raw: Vec<OsString> = std::env::args_os().collect();
     let cfg_arg = scan_config_arg(&raw);
 

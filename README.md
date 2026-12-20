@@ -27,7 +27,7 @@ psqc undo                        # 撤销上一次生成（只删 psqc 创建的
 | Windows x64 | `psqc-x86_64-pc-windows-msvc.zip` |
 | macOS Apple Silicon | `psqc-aarch64-apple-darwin.tar.gz` |
 | macOS Intel | `psqc-x86_64-apple-darwin.tar.gz` |
-| Linux x64 | `psqc-x86_64-unknown-linux-gnu.tar.gz` |
+| Linux x64 | `psqc-x86_64-unknown-linux-musl.tar.gz` |
 
 下载页：<https://github.com/yxpil/psqc/releases/latest>
 
@@ -235,7 +235,7 @@ psqc update --force      # 忽略缓存
 psqc update --download   # 下载当前平台压缩包到当前目录
 ```
 
-Release 资产按平台命名（`psqc-x86_64-pc-windows-msvc.zip`、`psqc-aarch64-apple-darwin.tar.gz`、`psqc-x86_64-unknown-linux-gnu.tar.gz` …），macOS / Linux 也可以直接：
+Release 资产按平台命名（`psqc-x86_64-pc-windows-msvc.zip`、`psqc-aarch64-apple-darwin.tar.gz`、`psqc-x86_64-unknown-linux-musl.tar.gz` …），macOS / Linux 也可以直接：
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/yxpil/psqc/main/scripts/install.sh | bash

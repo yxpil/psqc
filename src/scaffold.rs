@@ -181,6 +181,11 @@ pub fn normalize_rel(raw: &str) -> Result<String> {
     if s.starts_with('/') {
         bail!("不允许绝对路径：{raw}");
     }
+    // 在任何平台上都拒绝盘符（C:/x）与 NTFS 数据流（a.txt:stream）：
+    // Unix 上冒号虽然合法，但跨平台模板里出现基本都不是本意
+    if s.contains(':') {
+        bail!("路径中不允许出现冒号（盘符 / 数据流）：{raw}");
+    }
     let p = Path::new(&s);
     for c in p.components() {
         match c {

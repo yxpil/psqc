@@ -1115,51 +1115,65 @@ fn cmd_ui(
     }
     let cwd = std::env::current_dir()?;
     let base = resolve_base(args.dir, defaults, &cwd);
-    let outcome = tui::run(
-        cfg,
-        defaults,
-        args.template.as_deref(),
-        base.clone(),
-        args.git_init || defaults.git_init,
-        config_source,
-    )?;
-    match outcome {
-        tui::UiOutcome::Quit => Ok(0),
-        tui::UiOutcome::Create {
-            choice,
-            name,
-            git,
-            options,
-        } => {
-            let key = match choice {
-                tui::Choice::Template(id) => id,
-                tui::Choice::Folder(p) => p.display().to_string(),
-            };
-            // 名字已由交互界面确认，不再询问
-            let user_given = !name.is_empty();
-            let opts = CreateOpts {
-                key,
-                name: Some(name),
-                base,
-                force: false,
-                dry_run: false,
+    // TUI 只借用 Config；导入新模板后需要把配置换成带新模板的副本再重进列表
+    let mut cfg = cfg.clone();
+    let mut preselect = args.template.clone();
+    let mut notice: Option<String> = None;
+    loop {
+        let outcome = tui::run(
+            &cfg,
+            defaults,
+            preselect.as_deref(),
+            base.clone(),
+            args.git_init || defaults.git_init,
+            config_source.clone(),
+            notice.take(),
+        )?;
+        match outcome {
+            tui::UiOutcome::Quit => return Ok(0),
+            tui::UiOutcome::Imported {
+                template, message, ..
+            } => {
+                preselect = Some(template.id.clone());
+                cfg.templates.push(*template);
+                notice = Some(message);
+            }
+            tui::UiOutcome::Create {
+                choice,
+                name,
                 git,
-                yes: true,
-                vars: Vec::new(),
-                desc: None,
-                no_smart: false,
-                excludes: Vec::new(),
-                no_tree: false,
-                json: false,
-                run: false,
-                run_all: false,
-                no_run: false,
-                auto_fix: false,
-                wizard: false,
                 options,
-            };
-            let _ = user_given;
-            do_create(cfg, defaults, opts, ui, animate)
+            } => {
+                let key = match choice {
+                    tui::Choice::Template(id) => id,
+                    tui::Choice::Folder(p) => p.display().to_string(),
+                };
+                // 名字已由交互界面确认，不再询问
+                let user_given = !name.is_empty();
+                let opts = CreateOpts {
+                    key,
+                    name: Some(name),
+                    base: base.clone(),
+                    force: false,
+                    dry_run: false,
+                    git,
+                    yes: true,
+                    vars: Vec::new(),
+                    desc: None,
+                    no_smart: false,
+                    excludes: Vec::new(),
+                    no_tree: false,
+                    json: false,
+                    run: false,
+                    run_all: false,
+                    no_run: false,
+                    auto_fix: false,
+                    wizard: false,
+                    options,
+                };
+                let _ = user_given;
+                return do_create(&cfg, defaults, opts, ui, animate);
+            }
         }
     }
 }

@@ -41,6 +41,11 @@ pub enum UiOutcome {
         git: bool,
         options: Vec<String>,
     },
+    /// 已把当前目录注册成用户模板；main 会把它并入配置并重新进入列表
+    Imported {
+        template: Box<Template>,
+        message: String,
+    },
     Quit,
 }
 
@@ -50,6 +55,7 @@ enum Stage {
     Options,
     Name,
     Folder,
+    Import,
 }
 
 /// 列表模式：← → 切换
@@ -193,6 +199,10 @@ struct State<'a> {
     recent: Vec<String>,
     name_input: Input,
     folder_input: Input,
+    /// 导入当前目录：来源、模板名、是否打包二进制
+    import_path: PathBuf,
+    import_name: Input,
+    import_binary: bool,
     choice: Option<Choice>,
     default_name: String,
     git: bool,
@@ -304,6 +314,63 @@ fn default_name_for(t: &Template) -> String {
         .unwrap_or_else(|| format!("{}-app", t.id))
 }
 
+/// 与 folder::register_template 一致的文件名归一化，用于检测磁盘上的同名模板
+fn id_safe(id: &str) -> String {
+    id.chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
+                c
+            } else {
+                '-'
+            }
+        })
+        .collect()
+}
+
+fn id_file_stem(id: &str) -> String {
+    id_safe(id).to_ascii_lowercase()
+}
+
+fn template_id_taken(id: &str, cfg: &Config) -> bool {
+    if cfg.templates.iter().any(|t| t.id.eq_ignore_ascii_case(id)) {
+        return true;
+    }
+    crate::config::user_template_dir()
+        .map(|d| d.join(format!("{}.toml", id_file_stem(id))).exists())
+        .unwrap_or(false)
+}
+
+/// 从模板名派生 ASCII id；重名时追加 -2、-3……
+fn unique_template_id(name: &str, folder: &Path, cfg: &Config) -> String {
+    let folder_name = folder
+        .file_name()
+        .map(|s| s.to_string_lossy().to_string())
+        .unwrap_or_default();
+    let mut base = crate::vars::slugify(name);
+    if base.is_empty() {
+        base = crate::vars::slugify(&folder_name);
+    }
+    if base.is_empty() {
+        base = "custom-template".to_string();
+    }
+    let base = id_safe(&base);
+    let base = if base.is_empty() {
+        "custom-template".to_string()
+    } else {
+        base
+    };
+    if !template_id_taken(&base, cfg) {
+        return base;
+    }
+    for n in 2..10_000 {
+        let cand = format!("{base}-{n}");
+        if !template_id_taken(&cand, cfg) {
+            return cand;
+        }
+    }
+    format!("{base}-{}", std::process::id())
+}
+
 /// 启动交互界面；返回用户的选择（Quit 表示取消）
 pub fn run(
     cfg: &Config,
@@ -312,30 +379,45 @@ pub fn run(
     base_dir: PathBuf,
     git: bool,
     config_source: Option<PathBuf>,
+    notice: Option<String>,
 ) -> Result<UiOutcome> {
     let mut terminal = ratatui::init();
     let res = run_inner(
         &mut terminal,
+        Start {
+            cfg,
+            defaults,
+            preselect,
+            base_dir,
+            git,
+            config_source,
+            notice,
+        },
+    );
+    ratatui::restore();
+    res
+}
+
+struct Start<'a> {
+    cfg: &'a Config,
+    defaults: &'a Defaults,
+    preselect: Option<&'a str>,
+    base_dir: PathBuf,
+    git: bool,
+    config_source: Option<PathBuf>,
+    notice: Option<String>,
+}
+
+fn run_inner(terminal: &mut ratatui::DefaultTerminal, start: Start<'_>) -> Result<UiOutcome> {
+    let Start {
         cfg,
         defaults,
         preselect,
         base_dir,
         git,
         config_source,
-    );
-    ratatui::restore();
-    res
-}
-
-fn run_inner(
-    terminal: &mut ratatui::DefaultTerminal,
-    cfg: &Config,
-    defaults: &Defaults,
-    preselect: Option<&str>,
-    base_dir: PathBuf,
-    git: bool,
-    config_source: Option<PathBuf>,
-) -> Result<UiOutcome> {
+        notice,
+    } = start;
     let mut st = State {
         cfg,
         defaults,
@@ -350,10 +432,13 @@ fn run_inner(
         recent: load_recent(),
         name_input: Input::new(),
         folder_input: Input::new(),
+        import_path: std::env::current_dir().unwrap_or_default(),
+        import_name: Input::new(),
+        import_binary: true,
         choice: None,
         default_name: String::new(),
         git,
-        status: None,
+        status: notice,
         tree_cache: None,
         config_source,
         selected_options: Vec::new(),
@@ -398,6 +483,11 @@ fn run_inner(
                 }
             }
             Stage::Folder => handle_folder_key(&mut st, key),
+            Stage::Import => {
+                if let Some(out) = handle_import_key(&mut st, key) {
+                    return Ok(out);
+                }
+            }
         }
     }
 }
@@ -450,6 +540,26 @@ fn handle_list_key(st: &mut State, key: KeyEvent) -> Option<UiOutcome> {
         KeyCode::F(2) => {
             st.stage = Stage::Folder;
             st.folder_input = Input::new();
+            st.status = None;
+        }
+        KeyCode::F(3) => {
+            let p = std::env::current_dir().unwrap_or_else(|_| st.base_dir.clone());
+            let stem = p
+                .file_name()
+                .map(|s| s.to_string_lossy().to_string())
+                .unwrap_or_else(|| "template".to_string());
+            let def = folder::read_meta(&p)
+                .ok()
+                .and_then(|m| m.name)
+                .filter(|s| !s.trim().is_empty())
+                .unwrap_or(stem);
+            st.import_path = p;
+            st.import_name = Input::new();
+            for c in def.chars() {
+                st.import_name.insert(c);
+            }
+            st.import_binary = true;
+            st.stage = Stage::Import;
             st.status = None;
         }
         KeyCode::Backspace => {
@@ -661,6 +771,87 @@ fn handle_name_key(st: &mut State, key: KeyEvent) -> Option<UiOutcome> {
     None
 }
 
+fn handle_import_key(st: &mut State, key: KeyEvent) -> Option<UiOutcome> {
+    let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
+    if ctrl && key.code == KeyCode::Char('l') {
+        st.cycle_lang();
+        return None;
+    }
+    if ctrl && key.code == KeyCode::Char('b') {
+        st.import_binary = !st.import_binary;
+        st.status = None;
+        return None;
+    }
+    match key.code {
+        KeyCode::Esc => {
+            st.stage = Stage::List;
+            st.status = None;
+        }
+        KeyCode::Enter => {
+            let name = st.import_name.text.trim().to_string();
+            if name.is_empty() {
+                st.status = Some(t("tui.import_empty").to_string());
+                return None;
+            }
+            if !st.import_path.is_dir() {
+                st.status = Some(tf(
+                    "tui.folder_missing",
+                    &[("p", st.import_path.display().to_string())],
+                ));
+                return None;
+            }
+            let id = unique_template_id(&name, &st.import_path, st.cfg);
+            let packed = folder::pack_folder(
+                &st.import_path,
+                Some(&id),
+                Some(&name),
+                false,
+                st.import_binary,
+                &[],
+            );
+            let report = match packed {
+                Ok(r) => r,
+                Err(e) => {
+                    st.status = Some(tf("tui.import_failed", &[("e", format!("{e:#}"))]));
+                    return None;
+                }
+            };
+            let files = report.file_count;
+            let template = report.template;
+            if let Err(e) =
+                folder::register_template(&template, &st.import_path.display().to_string())
+            {
+                st.status = Some(tf("tui.import_failed", &[("e", format!("{e:#}"))]));
+                return None;
+            }
+            let message = tf(
+                "tui.import_ok",
+                &[
+                    ("name", name),
+                    ("id", template.id.clone()),
+                    ("n", files.to_string()),
+                ],
+            );
+            return Some(UiOutcome::Imported {
+                template: Box::new(template),
+                message,
+            });
+        }
+        KeyCode::Backspace => st.import_name.backspace(),
+        KeyCode::Delete => st.import_name.delete(),
+        KeyCode::Left => st.import_name.left(),
+        KeyCode::Right => st.import_name.right(),
+        KeyCode::Home => st.import_name.pos = 0,
+        KeyCode::End => st.import_name.pos = st.import_name.text.chars().count(),
+        KeyCode::Char('u') if ctrl => st.import_name.clear(),
+        KeyCode::Char(c) if !ctrl && !c.is_control() => {
+            st.import_name.insert(c);
+        }
+        _ => {}
+    }
+    None
+}
+
 // ---------------------------------------------------------------- 绘制
 
 fn draw(frame: &mut Frame, st: &mut State, phase: f64) {
@@ -696,6 +887,7 @@ fn draw(frame: &mut Frame, st: &mut State, phase: f64) {
         Stage::Options => draw_options(frame, area, st, phase),
         Stage::Name => draw_name(frame, area, st, phase),
         Stage::Folder => draw_folder(frame, area, st, phase),
+        Stage::Import => draw_import(frame, area, st, phase),
     }
 }
 
@@ -860,6 +1052,8 @@ fn draw_list(frame: &mut Frame, area: Rect, st: &mut State, phase: f64) {
         styled(format!("{}  ", t("tui.create")), MUTED),
         styled("F2 ", ACCENT_C),
         styled(format!("{}  ", t("tui.folder")), MUTED),
+        styled("F3 ", ACCENT_C),
+        styled(format!("{}  ", t("tui.import")), MUTED),
         styled("Ctrl+S ", ACCENT_C),
         styled(format!("{}  ", t("tui.fav")), MUTED),
         styled("Ctrl+L ", ACCENT_C),
@@ -1547,6 +1741,118 @@ fn draw_name(frame: &mut Frame, area: Rect, st: &State, phase: f64) {
     frame.render_widget(Paragraph::new(Text::from(lines)), chunks[0]);
 }
 
+fn draw_import(frame: &mut Frame, area: Rect, st: &State, phase: f64) {
+    let mut lines: Vec<Line<'static>> = vec![
+        header_line(
+            area.width,
+            t("tui.import").to_string(),
+            phase,
+            t("tui.project_generator"),
+        ),
+        Line::from(""),
+        Line::from(""),
+    ];
+    lines.push(Line::from(vec![
+        Span::raw("  "),
+        bold_styled(
+            clip(t("tui.import_title"), area.width.saturating_sub(4) as usize),
+            TEXT,
+        ),
+    ]));
+    for l in wrap_plain(t("tui.import_hint"), area.width.saturating_sub(4) as usize)
+        .into_iter()
+        .take(3)
+    {
+        lines.push(Line::from(vec![
+            styled("  ", MUTED),
+            styled(l, Color::Rgb(176, 200, 205)),
+        ]));
+    }
+    lines.push(Line::from(""));
+    lines.push(Line::from(vec![
+        Span::raw("  "),
+        bold_styled(format!("{}  ", t("tui.import_source")), ACCENT_C),
+        styled(
+            clip(
+                &st.import_path.display().to_string(),
+                area.width.saturating_sub(18) as usize,
+            ),
+            BLUE,
+        ),
+    ]));
+    lines.push(Line::from(""));
+    lines.push(Line::from(""));
+
+    let before: String = st
+        .import_name
+        .text
+        .chars()
+        .take(st.import_name.pos)
+        .collect();
+    let after: String = st
+        .import_name
+        .text
+        .chars()
+        .skip(st.import_name.pos)
+        .collect();
+    lines.push(Line::from(vec![
+        Span::raw("  "),
+        bold_styled(format!("{}  ", t("tui.import_name")), ACCENT_C),
+        Span::styled(
+            before,
+            Style::default().fg(TEXT).add_modifier(Modifier::BOLD),
+        ),
+        styled("▌", ACCENT_LIGHT_C),
+        Span::styled(after, Style::default().fg(TEXT)),
+    ]));
+    let name = st.import_name.text.trim();
+    let preview_id = unique_template_id(name, &st.import_path, st.cfg);
+    lines.push(Line::from(vec![
+        styled("          id  ", MUTED),
+        styled(
+            clip(&preview_id, area.width.saturating_sub(16) as usize),
+            DIM_ACCENT_C,
+        ),
+    ]));
+    lines.push(Line::from(""));
+    lines.push(Line::from(vec![
+        Span::raw("  "),
+        bold_styled("Ctrl+B", ACCENT_C),
+        styled(format!(" {}  ", t("tui.import_binary")), MUTED),
+        if st.import_binary {
+            Span::styled(
+                t("tui.on"),
+                Style::default().fg(GREEN).add_modifier(Modifier::BOLD),
+            )
+        } else {
+            styled(t("tui.off"), MUTED)
+        },
+    ]));
+    if let Some(s) = &st.status {
+        lines.push(Line::from(""));
+        lines.push(Line::from(vec![
+            Span::raw("  "),
+            Span::styled("! ", Style::default().fg(YELLOW)),
+            styled(s.clone(), YELLOW),
+        ]));
+    }
+    lines.push(Line::from(""));
+    lines.push(Line::from(""));
+    lines.push(Line::from(vec![
+        Span::raw("  "),
+        bold_styled("Enter", ACCENT_C),
+        styled(format!(" {}   ", t("tui.import_save")), MUTED),
+        bold_styled("Esc", ACCENT_C),
+        styled(format!(" {}   ", t("tui.back")), MUTED),
+        styled(t("tui.quit_hint"), MUTED),
+    ]));
+    let chunks = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([Constraint::Min(lines.len() as u16), Constraint::Length(1)])
+        .split(area);
+    frame.render_widget(Paragraph::new(Text::from(lines)), chunks[0]);
+}
+
 fn draw_folder(frame: &mut Frame, area: Rect, st: &State, phase: f64) {
     let mut lines: Vec<Line<'static>> = vec![
         header_line(
@@ -1661,6 +1967,84 @@ mod tests {
     }
 
     #[test]
+    fn import_id_is_sanitized_and_unique() {
+        assert_eq!(id_file_stem("My.App+One"), "my-app-one");
+        let base = format!("psqc-tui-test-{}", std::process::id());
+        let mut cfg = Config::default();
+        cfg.templates.push(Template {
+            id: base.clone(),
+            ..Default::default()
+        });
+        let got = unique_template_id(&base, Path::new("."), &cfg);
+        assert_ne!(got, base);
+        assert!(got.starts_with(&format!("{base}-")), "未追加后缀：{got}");
+    }
+
+    #[test]
+    fn import_current_folder_registers_template() {
+        let root = std::env::temp_dir().join(format!("psqc-import-test-{}", std::process::id()));
+        let src = root.join("demo-src");
+        let dest = root.join("templates");
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&src).unwrap();
+        std::fs::create_dir_all(&dest).unwrap();
+        std::fs::write(src.join("README.md"), "# hello\n").unwrap();
+
+        let prev = std::env::var_os("PSQC_TEMPLATES_DIR");
+        std::env::set_var("PSQC_TEMPLATES_DIR", &dest);
+
+        let cfg = Config::default();
+        let defaults = Defaults::from(&cfg.settings);
+        let mut st = State {
+            cfg: &cfg,
+            defaults: &defaults,
+            base_dir: root.clone(),
+            query: String::new(),
+            hits: Vec::new(),
+            selected: 0,
+            offset: 0,
+            stage: Stage::Import,
+            view: View::All,
+            favorites: Vec::new(),
+            recent: Vec::new(),
+            name_input: Input::new(),
+            folder_input: Input::new(),
+            import_path: src,
+            import_name: Input::new(),
+            import_binary: false,
+            choice: None,
+            default_name: String::new(),
+            git: false,
+            status: None,
+            tree_cache: None,
+            config_source: None,
+            selected_options: Vec::new(),
+            option_index: 0,
+            options_touched: false,
+        };
+        for c in "我的模板".chars() {
+            st.import_name.insert(c);
+        }
+        let out = handle_import_key(&mut st, KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE))
+            .expect("应返回导入结果");
+        match out {
+            UiOutcome::Imported { template, message } => {
+                assert_eq!(template.id, "wo-de-mo-ban");
+                assert_eq!(template.name.as_deref(), Some("我的模板"));
+                assert!(message.contains("wo-de-mo-ban"));
+                assert!(dest.join("wo-de-mo-ban.toml").is_file());
+            }
+            other => panic!("意外的结果：{other:?}"),
+        }
+
+        match prev {
+            Some(v) => std::env::set_var("PSQC_TEMPLATES_DIR", v),
+            None => std::env::remove_var("PSQC_TEMPLATES_DIR"),
+        }
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
     fn renders_in_selected_language() {
         use ratatui::backend::TestBackend;
         use ratatui::Terminal;
@@ -1690,6 +2074,9 @@ mod tests {
             recent: Vec::new(),
             name_input: Input::new(),
             folder_input: Input::new(),
+            import_path: PathBuf::from("."),
+            import_name: Input::new(),
+            import_binary: true,
             choice: None,
             default_name: String::new(),
             git: false,
@@ -1727,6 +2114,21 @@ mod tests {
         let ja = render(&mut st);
         assert!(ja.contains("テンプレート"), "日文页签缺失：{ja}");
         assert!(ja.contains("プロジェクト生成"), "日文标题缺失：{ja}");
+
+        i18n::set(i18n::Lang::Zh);
+        st.stage = Stage::Import;
+        for c in "demo".chars() {
+            st.import_name.insert(c);
+        }
+        let import = render(&mut st);
+        assert!(
+            import.contains("把当前目录加入快速创建模板"),
+            "导入页标题缺失：{import}"
+        );
+        assert!(
+            import.contains("Ctrl+B"),
+            "导入页二进制开关提示缺失：{import}"
+        );
 
         i18n::set(i18n::Lang::Zh);
     }

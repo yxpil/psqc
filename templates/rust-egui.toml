@@ -1,0 +1,206 @@
+# =====================================================================
+# Rust 桌面 GUI（egui / eframe，纯 Rust 立即模式）
+# =====================================================================
+
+[[template]]
+id = "rust-egui"
+name = "Rust 桌面应用（egui）"
+language = "Rust"
+aliases = ["egui", "eframe", "rust-gui"]
+tags = ["rust", "desktop", "gui"]
+default_name = "egui-app"
+requires = ["cargo"]
+description = "eframe/egui 桌面程序：状态结构体 + update 循环、菜单、计数器示例、原生窗口配置。"
+notes = [
+  "cd {{project_name}}",
+  "cargo run",
+]
+dirs = [
+  "assets",
+]
+
+[template.files]
+"Cargo.toml" = '''
+[package]
+name = "{{snake}}"
+version = "{{version}}"
+edition = "2021"
+rust-version = "1.76"
+description = "{{project_name}}"
+authors = ["{{author}} <{{email}}>"]
+license = "{{license}}"
+
+[[bin]]
+name = "{{slug}}"
+path = "src/main.rs"
+
+[dependencies]
+eframe = { version = "0.28", default-features = false, features = [
+    "accesskit",
+    "default_fonts",
+    "glow",
+    "wayland",
+    "x11",
+] }
+egui = "0.28"
+env_logger = "0.11"
+log = "0.4"
+'''
+
+"src/main.rs" = '''
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod app;
+
+use app::App;
+
+fn main() -> eframe::Result<()> {
+    env_logger::init();
+
+    let options = eframe::NativeOptions {
+        viewport: egui::ViewportBuilder::default()
+            .with_inner_size([880.0, 600.0])
+            .with_min_inner_size([560.0, 400.0])
+            .with_title("{{project_name}}"),
+        ..Default::default()
+    };
+
+    eframe::run_native(
+        "{{project_name}}",
+        options,
+        Box::new(|cc| Ok(Box::new(App::new(cc)))),
+    )
+}
+'''
+
+"src/app.rs" = '''
+use eframe::egui;
+
+pub struct App {
+    count: i64,
+    name: String,
+    log: Vec<String>,
+}
+
+impl Default for App {
+    fn default() -> Self {
+        Self {
+            count: 0,
+            name: String::new(),
+            log: vec!["应用已启动".to_string()],
+        }
+    }
+}
+
+impl App {
+    pub fn new(cc: &eframe::CreationContext<'_>) -> Self {
+        // 在这里装字体、主题、图标等
+        let mut style = (*cc.egui_ctx.style()).clone();
+        style.spacing.item_spacing = egui::vec2(8.0, 8.0);
+        cc.egui_ctx.set_style(style);
+        Self::default()
+    }
+
+    fn push_log(&mut self, message: impl Into<String>) {
+        self.log.push(message.into());
+        if self.log.len() > 100 {
+            self.log.remove(0);
+        }
+    }
+}
+
+impl eframe::App for App {
+    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        egui::TopBottomPanel::top("menu").show(ctx, |ui| {
+            egui::menu::bar(ui, |ui| {
+                ui.menu_button("文件", |ui| {
+                    if ui.button("退出").clicked() {
+                        ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                    }
+                });
+                ui.menu_button("帮助", |ui| {
+                    ui.label("{{project_name}}");
+                    ui.label("版本 {{version}}");
+                    ui.label("作者 {{author}}");
+                });
+            });
+        });
+
+        egui::CentralPanel::default().show(ctx, |ui| {
+            ui.heading("{{project_name}}");
+            ui.label("egui：立即模式 GUI，状态变化后每帧重绘。");
+            ui.separator();
+
+            ui.horizontal(|ui| {
+                ui.label("名字：");
+                ui.text_edit_singleline(&mut self.name);
+                if ui.button("问候").clicked() {
+                    let target = if self.name.trim().is_empty() {
+                        "世界"
+                    } else {
+                        self.name.trim()
+                    };
+                    let message = format!("你好，{target}！");
+                    self.push_log(message);
+                }
+            });
+
+            ui.separator();
+            ui.horizontal(|ui| {
+                if ui.button("-1").clicked() {
+                    self.count -= 1;
+                }
+                ui.label(format!("计数：{}", self.count));
+                if ui.button("+1").clicked() {
+                    self.count += 1;
+                }
+                if ui.button("重置").clicked() {
+                    self.count = 0;
+                    self.log.clear();
+                }
+            });
+
+            ui.separator();
+            ui.label("日志：");
+            egui::ScrollArea::vertical()
+                .auto_shrink([false, false])
+                .stick_to_bottom(true)
+                .show(ui, |ui| {
+                    for line in &self.log {
+                        ui.monospace(line);
+                    }
+                });
+        });
+    }
+}
+'''
+
+"README.md" = '''
+# {{project_name}}
+
+Rust 桌面应用（eframe/egui），由 psqc 生成。
+
+```bash
+cargo run           # 开发运行
+cargo build --release
+```
+
+- `src/app.rs` 应用状态与 `update` 绘制逻辑
+- `src/main.rs` 原生窗口配置（尺寸、标题、图标）
+- 纯 Rust、无 WebView、无 Node 依赖；跨 Windows/macOS/Linux
+
+想要更精致的界面可换 `egui` 的 `custom_fonts` 加中文字体，或改用 `slint` / `iced`。
+
+作者：{{author}} · 生成于 {{date}}
+'''
+
+".gitignore" = '''
+/target
+.env
+*.log
+'''
+
+"rustfmt.toml" = '''
+edition = "2021"
+max_width = 100
+'''

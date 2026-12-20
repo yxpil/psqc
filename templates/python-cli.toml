@@ -1,0 +1,236 @@
+# =====================================================================
+# Python CLI（Typer + Rich，src 布局）
+# =====================================================================
+
+[[template]]
+id = "python-cli"
+name = "Python CLI（Typer）"
+language = "Python"
+aliases = ["py-cli", "typer", "python-cli"]
+tags = ["cli", "python", "tool"]
+default_name = "py-cli"
+requires = ["python"]
+description = "Typer 命令行工具：子命令、参数校验、Rich 输出、src 布局、pytest 测试、ruff + mypy 配置。"
+notes = [
+  "cd {{project_name}}",
+  "python -m venv .venv",
+  "pip install -e .[dev]",
+  "{{slug}} hello 世界",
+]
+dirs = [
+  "tests",
+]
+
+[template.files]
+"pyproject.toml" = '''
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "{{slug}}"
+version = "{{version}}"
+description = "{{project_name}}"
+authors = [{ name = "{{author}}", email = "{{email}}" }]
+license = { text = "{{license}}" }
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "typer>=0.12.5",
+    "rich>=13.7.1",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.3",
+    "pytest-cov>=5.0",
+    "ruff>=0.6.5",
+    "mypy>=1.11",
+]
+
+[project.scripts]
+{{slug}} = "{{snake}}.cli:app"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/{{snake}}"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+
+[tool.mypy]
+python_version = "3.10"
+strict = true
+files = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+'''
+
+"src/{{snake}}/__init__.py" = '''
+"""{{project_name}}"""
+
+__version__ = "{{version}}"
+'''
+
+"src/{{snake}}/__main__.py" = '''
+from .cli import app
+
+if __name__ == "__main__":
+    app()
+'''
+
+"src/{{snake}}/core.py" = '''
+"""与命令行无关的纯逻辑，方便单测。"""
+
+from __future__ import annotations
+
+
+def greet(name: str, *, greeting: str = "你好") -> str:
+    """返回一句问候语。"""
+    name = name.strip()
+    if not name:
+        raise ValueError("name 不能为空")
+    return f"{greeting}，{name}！"
+
+
+def word_count(text: str) -> int:
+    """按空白切分的词数，中英文都适用（中文按字计数）。"""
+    return len([w for w in text.split() if w])
+'''
+
+"src/{{snake}}/cli.py" = '''
+"""命令行入口：typer 负责解析，core 负责逻辑。"""
+
+from __future__ import annotations
+
+from typing import Annotated
+
+import typer
+from rich.console import Console
+
+from . import __version__
+from .core import greet
+
+app = typer.Typer(
+    help="{{project_name}} - 由 psqc 生成的命令行工具",
+    add_completion=False,
+    no_args_is_help=True,
+)
+console = Console()
+
+
+@app.command()
+def hello(
+    name: Annotated[str, typer.Argument(help="问候对象")] = "世界",
+    upper: Annotated[bool, typer.Option("--upper", "-u", help="输出大写")] = False,
+) -> None:
+    """打印一句问候。"""
+    try:
+        text = greet(name)
+    except ValueError as exc:
+        console.print(f"[red]{exc}[/red]")
+        raise typer.Exit(code=1) from exc
+    console.print(text.upper() if upper else text)
+
+
+@app.command()
+def version() -> None:
+    """显示版本号。"""
+    console.print(f"{{slug}} {__version__}")
+
+
+if __name__ == "__main__":
+    app()
+'''
+
+"tests/test_core.py" = '''
+import pytest
+
+from {{snake}}.core import greet, word_count
+
+
+def test_greet() -> None:
+    assert greet("世界") == "你好，世界！"
+
+
+def test_greet_custom() -> None:
+    assert greet(" psqc ", greeting="Hello") == "Hello，psqc！"
+
+
+def test_greet_empty() -> None:
+    with pytest.raises(ValueError):
+        greet("   ")
+
+
+def test_word_count() -> None:
+    assert word_count("hello world") == 2
+'''
+
+"tests/test_cli.py" = '''
+from typer.testing import CliRunner
+
+from {{snake}}.cli import app
+
+runner = CliRunner()
+
+
+def test_hello() -> None:
+    result = runner.invoke(app, ["hello", "psqc"])
+    assert result.exit_code == 0
+    assert "psqc" in result.stdout
+
+
+def test_hello_empty_fails() -> None:
+    result = runner.invoke(app, ["hello", " "])
+    assert result.exit_code == 1
+
+
+def test_version() -> None:
+    result = runner.invoke(app, ["version"])
+    assert "{{version}}" in result.stdout
+'''
+
+"README.md" = '''
+# {{project_name}}
+
+Python 命令行工具（Typer + Rich），由 psqc 生成。
+
+```bash
+python -m venv .venv
+.venv\Scripts\activate        # macOS/Linux: source .venv/bin/activate
+pip install -e .[dev]
+
+{{slug}} hello 世界
+{{slug}} version
+pytest
+ruff check .
+mypy
+```
+
+## 结构
+
+- `src/{{snake}}/core.py` 纯逻辑（无 IO，易于测试）
+- `src/{{snake}}/cli.py` typer 命令与输出
+- `tests/` pytest，含 CliRunner 端的 CLI 测试
+
+作者：{{author}} · 生成于 {{date}}
+'''
+
+".gitignore" = '''
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+*.egg-info/
+dist/
+build/
+.env
+'''

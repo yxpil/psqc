@@ -1,0 +1,337 @@
+# =====================================================================
+# Angular 18（standalone 组件 + 路由）
+# =====================================================================
+
+[[template]]
+id = "angular-app"
+name = "Angular 18（Standalone）"
+language = "TypeScript"
+aliases = ["angular", "ng"]
+tags = ["frontend", "angular", "spa"]
+default_name = "angular-app"
+requires = ["node", "npm"]
+description = "Angular 18 应用：standalone 组件、路由、HttpClient 服务、SCSS，CLI 构建。"
+notes = [
+  "cd {{project_name}}",
+  "npm install",
+  "npm start",
+]
+dirs = [
+  "public",
+]
+
+[template.files]
+"package.json" = '''
+{
+  "name": "{{slug}}",
+  "version": "{{version}}",
+  "private": true,
+  "description": "{{project_name}}",
+  "author": "{{author}}",
+  "license": "{{license}}",
+  "scripts": {
+    "start": "ng serve",
+    "build": "ng build",
+    "watch": "ng build --watch --configuration development",
+    "test": "ng test"
+  },
+  "dependencies": {
+    "@angular/common": "^18.2.0",
+    "@angular/compiler": "^18.2.0",
+    "@angular/core": "^18.2.0",
+    "@angular/forms": "^18.2.0",
+    "@angular/platform-browser": "^18.2.0",
+    "@angular/platform-browser-dynamic": "^18.2.0",
+    "@angular/router": "^18.2.0",
+    "rxjs": "~7.8.1",
+    "tslib": "^2.7.0",
+    "zone.js": "~0.14.10"
+  },
+  "devDependencies": {
+    "@angular-devkit/build-angular": "^18.2.0",
+    "@angular/cli": "^18.2.0",
+    "@angular/compiler-cli": "^18.2.0",
+    "typescript": "~5.5.4"
+  }
+}
+'''
+
+"angular.json" = '''
+{
+  "$schema": "./node_modules/@angular/cli/lib/config/schema.json",
+  "version": 1,
+  "newProjectRoot": "projects",
+  "projects": {
+    "{{slug}}": {
+      "projectType": "application",
+      "root": "",
+      "sourceRoot": "src",
+      "prefix": "app",
+      "architect": {
+        "build": {
+          "builder": "@angular-devkit/build-angular:browser",
+          "options": {
+            "outputPath": "dist/{{slug}}",
+            "index": "src/index.html",
+            "main": "src/main.ts",
+            "polyfills": ["zone.js"],
+            "tsConfig": "tsconfig.app.json",
+            "assets": [{ "glob": "**/*", "input": "public" }],
+            "styles": ["src/styles.css"]
+          },
+          "configurations": {
+            "production": {
+              "budgets": [
+                { "type": "initial", "maximumWarning": "500kB", "maximumError": "1MB" },
+                { "type": "anyComponentStyle", "maximumWarning": "4kB", "maximumError": "8kB" }
+              ],
+              "outputHashing": "all"
+            },
+            "development": {
+              "optimization": false,
+              "extractLicenses": false,
+              "sourceMap": true
+            }
+          },
+          "defaultConfiguration": "production"
+        },
+        "serve": {
+          "builder": "@angular-devkit/build-angular:dev-server",
+          "configurations": {
+            "production": { "buildTarget": "{{slug}}:build:production" },
+            "development": { "buildTarget": "{{slug}}:build:development" }
+          },
+          "defaultConfiguration": "development"
+        }
+      }
+    }
+  }
+}
+'''
+
+"tsconfig.json" = '''
+{
+  "compileOnSave": false,
+  "compilerOptions": {
+    "outDir": "./dist/out-tsc",
+    "strict": true,
+    "noImplicitOverride": true,
+    "noPropertyAccessFromIndexSignature": true,
+    "noImplicitReturns": true,
+    "noFallthroughCasesInSwitch": true,
+    "skipLibCheck": true,
+    "esModuleInterop": true,
+    "sourceMap": true,
+    "declaration": false,
+    "experimentalDecorators": true,
+    "moduleResolution": "bundler",
+    "importHelpers": true,
+    "target": "ES2022",
+    "module": "ES2022",
+    "lib": ["ES2022", "dom"]
+  },
+  "angularCompilerOptions": {
+    "enableI18nLegacyMessageIdFormat": false,
+    "strictInjectionParameters": true,
+    "strictInputAccessModifiers": true,
+    "strictTemplates": true
+  }
+}
+'''
+
+"tsconfig.app.json" = '''
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "outDir": "./out-tsc/app",
+    "types": []
+  },
+  "files": ["src/main.ts"],
+  "include": ["src/**/*.d.ts"]
+}
+'''
+
+"src/index.html" = '''
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <title>{{project_name}}</title>
+    <base href="/" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" type="image/x-icon" href="favicon.ico" />
+  </head>
+  <body>
+    <app-root></app-root>
+  </body>
+</html>
+'''
+
+"src/main.ts" = '''
+import { bootstrapApplication } from '@angular/platform-browser';
+import { appConfig } from './app/app.config';
+import { AppComponent } from './app/app.component';
+
+bootstrapApplication(AppComponent, appConfig).catch((err) => console.error(err));
+'''
+
+"src/styles.css" = '''
+:root {
+  font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+  color-scheme: light dark;
+}
+
+body {
+  margin: 0;
+}
+
+button {
+  padding: 6px 14px;
+  cursor: pointer;
+}
+'''
+
+"src/app/app.config.ts" = '''
+import { ApplicationConfig, provideZoneChangeDetection } from '@angular/core';
+import { provideRouter } from '@angular/router';
+import { provideHttpClient, withFetch } from '@angular/common/http';
+
+import { routes } from './app.routes';
+
+export const appConfig: ApplicationConfig = {
+  providers: [
+    provideZoneChangeDetection({ eventCoalescing: true }),
+    provideRouter(routes),
+    provideHttpClient(withFetch()),
+  ],
+};
+'''
+
+"src/app/app.routes.ts" = '''
+import { Routes } from '@angular/router';
+
+export const routes: Routes = [
+  { path: '', loadComponent: () => import('./home/home.component').then((m) => m.HomeComponent) },
+  {
+    path: 'about',
+    loadComponent: () => import('./about/about.component').then((m) => m.AboutComponent),
+  },
+  { path: '**', redirectTo: '' },
+];
+'''
+
+"src/app/app.component.ts" = '''
+import { Component } from '@angular/core';
+import { RouterLink, RouterOutlet } from '@angular/router';
+
+@Component({
+  selector: 'app-root',
+  standalone: true,
+  imports: [RouterOutlet, RouterLink],
+  template: `
+    <header>
+      <strong>{{project_name}}</strong>
+      <nav>
+        <a routerLink="/">首页</a>
+        <a routerLink="/about">关于</a>
+      </nav>
+    </header>
+    <main>
+      <router-outlet />
+    </main>
+  `,
+  styles: [
+    `
+      header {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        padding: 14px 24px;
+        border-bottom: 1px solid #e5e7eb;
+      }
+      nav {
+        display: flex;
+        gap: 12px;
+      }
+      main {
+        max-width: 760px;
+        margin: 0 auto;
+        padding: 24px;
+      }
+    `,
+  ],
+})
+export class AppComponent {
+  title = '{{project_name}}';
+}
+'''
+
+"src/app/home/home.component.ts" = '''
+import { Component, OnInit, inject, signal } from '@angular/core';
+import { HttpClient } from '@angular/common/http';
+
+@Component({
+  selector: 'app-home',
+  standalone: true,
+  template: `
+    <h1>{{project_name}}</h1>
+    <p>计数：{{ count() }}</p>
+    <button (click)="inc()">+1</button>
+  `,
+  styles: ['h1 { margin-bottom: 8px; }'],
+})
+export class HomeComponent implements OnInit {
+  private readonly http = inject(HttpClient);
+  readonly count = signal(0);
+
+  ngOnInit(): void {
+    // 接后端时替换成真实请求，例如 this.http.get('/api/health').subscribe(console.log)
+    void this.http;
+  }
+
+  inc(): void {
+    this.count.update((n) => n + 1);
+  }
+}
+'''
+
+"src/app/about/about.component.ts" = '''
+import { Component } from '@angular/core';
+
+@Component({
+  selector: 'app-about',
+  standalone: true,
+  template: `
+    <h1>关于</h1>
+    <p>创建于 {{date}}，作者 {{author}}。</p>
+  `,
+})
+export class AboutComponent {}
+'''
+
+"README.md" = '''
+# {{project_name}}
+
+Angular 18（standalone 组件），由 psqc 生成。
+
+```bash
+npm install
+npm start     # http://localhost:4200
+npm run build # 输出到 dist/{{slug}}
+```
+
+- `src/app/app.routes.ts` 路由表，页面用 `loadComponent` 懒加载
+- `src/app/app.config.ts` 全局 provider（路由、HttpClient）
+- 组件全部 standalone，不再需要 NgModule
+
+作者：{{author}} · 生成于 {{date}}
+'''
+
+".gitignore" = '''
+node_modules
+dist
+.angular
+.env
+*.log
+.DS_Store
+'''

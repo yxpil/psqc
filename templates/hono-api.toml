@@ -1,0 +1,235 @@
+# =====================================================================
+# Hono 边缘函数 API（Cloudflare Workers / 任意运行时）
+# =====================================================================
+
+[[template]]
+id = "hono-api"
+name = "Hono API（边缘运行时）"
+language = "TypeScript"
+aliases = ["hono", "workers", "hono-edge"]
+tags = ["backend", "edge", "typescript", "serverless"]
+default_name = "hono-app"
+requires = ["node", "npm"]
+description = "Hono 4：路由分组、中间件（logger/cors）、类型化绑定、wrangler 本地开发与部署、vitest 测试。"
+notes = [
+  "cd {{project_name}}",
+  "npm install",
+  "npm run dev",
+]
+dirs = [
+  "src/lib",
+]
+
+[template.files]
+"package.json" = '''
+{
+  "name": "{{slug}}",
+  "version": "{{version}}",
+  "private": true,
+  "type": "module",
+  "description": "{{project_name}}",
+  "author": "{{author}}",
+  "license": "{{license}}",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "hono": "^4.6.3"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20240925.0",
+    "typescript": "^5.6.2",
+    "vitest": "^2.1.1",
+    "wrangler": "^3.78.12"
+  }
+}
+'''
+
+"wrangler.toml" = '''
+name = "{{slug}}"
+main = "src/index.ts"
+compatibility_date = "2024-09-23"
+workers_dev = true
+
+[observability]
+enabled = true
+
+# 需要 KV / D1 / R2 时在这里加绑定，例如：
+# [[kv_namespaces]]
+# binding = "TODO_KV"
+# id = "<你的 namespace id>"
+'''
+
+"tsconfig.json" = '''
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "lib": ["ES2022"],
+    "types": ["@cloudflare/workers-types", "vitest/globals"],
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "skipLibCheck": true,
+    "noEmit": true
+  },
+  "include": ["src/**/*.ts", "test/**/*.ts"]
+}
+'''
+
+"src/lib/types.ts" = '''
+export interface Env {
+  /** 可选：绑定 KV 后指向具体 namespace */
+  TODO_KV?: KVNamespace;
+  APP_NAME: string;
+}
+
+export interface Todo {
+  id: number;
+  title: string;
+  done: boolean;
+}
+'''
+
+"src/index.ts" = '''
+import { Hono } from 'hono';
+import { cors } from 'hono/cors';
+import { logger } from 'hono/logger';
+import { todoRoutes } from './routes/todos';
+import type { Env } from './lib/types';
+
+const app = new Hono<{ Bindings: Env }>();
+
+app.use('*', logger());
+app.use('/api/*', cors());
+
+app.get('/', (c) =>
+  c.json({
+    name: '{{project_name}}',
+    version: '{{version}}',
+    runtime: c.req.header('user-agent') ?? 'unknown',
+    time: new Date().toISOString(),
+  }),
+);
+
+app.get('/health', (c) => c.json({ status: 'ok' }));
+
+app.route('/api/todos', todoRoutes);
+
+app.notFound((c) => c.json({ error: 'Not Found', path: c.req.path }, 404));
+
+app.onError((err, c) => {
+  console.error(err);
+  return c.json({ error: 'Internal Server Error' }, 500);
+});
+
+export default app;
+'''
+
+"src/routes/todos.ts" = '''
+import { Hono } from 'hono';
+import type { Env, Todo } from '../lib/types';
+
+// 演示用内存存储：Worker 实例回收后清空，真实项目换成 KV / D1
+const todos: Todo[] = [{ id: 1, title: '把内存换成 D1', done: false }];
+let seq = 2;
+
+export const todoRoutes = new Hono<{ Bindings: Env }>();
+
+todoRoutes.get('/', (c) => c.json(todos));
+
+todoRoutes.post('/', async (c) => {
+  const body = await c.req.json<{ title?: string }>().catch(() => ({}) as { title?: string });
+  if (!body.title?.trim()) {
+    return c.json({ error: 'title 不能为空' }, 400);
+  }
+  const todo: Todo = { id: seq++, title: body.title.trim(), done: false };
+  todos.push(todo);
+  return c.json(todo, 201);
+});
+
+todoRoutes.patch('/:id', async (c) => {
+  const id = Number(c.req.param('id'));
+  const todo = todos.find((t) => t.id === id);
+  if (!todo) return c.json({ error: `todo ${id} 不存在` }, 404);
+
+  const body = await c.req.json<{ done?: boolean; title?: string }>().catch(() => ({}));
+  if (typeof body.done === 'boolean') todo.done = body.done;
+  if (body.title?.trim()) todo.title = body.title.trim();
+  return c.json(todo);
+});
+
+todoRoutes.delete('/:id', (c) => {
+  const id = Number(c.req.param('id'));
+  const index = todos.findIndex((t) => t.id === id);
+  if (index === -1) return c.json({ error: `todo ${id} 不存在` }, 404);
+  const [removed] = todos.splice(index, 1);
+  return c.json(removed);
+});
+'''
+
+"test/todos.test.ts" = '''
+import { describe, expect, it } from 'vitest';
+import app from '../src/index';
+
+describe('Hono API', () => {
+  it('健康检查', async () => {
+    const res = await app.request('/health');
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ status: 'ok' });
+  });
+
+  it('创建 todo', async () => {
+    const res = await app.request('/api/todos', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ title: '写测试' }),
+    });
+    expect(res.status).toBe(201);
+    const todo = await res.json();
+    expect(todo.title).toBe('写测试');
+  });
+
+  it('空标题被拒绝', async () => {
+    const res = await app.request('/api/todos', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ title: '  ' }),
+    });
+    expect(res.status).toBe(400);
+  });
+});
+'''
+
+"README.md" = '''
+# {{project_name}}
+
+Hono 4 边缘 API，由 psqc 生成。
+
+```bash
+npm install
+npm run dev       # wrangler dev，本地 http://localhost:8787
+npm run test
+npm run deploy    # 发布到 Cloudflare Workers
+```
+
+- `src/index.ts` 应用入口与全局中间件
+- `src/routes/` 路由分组，`app.route('/api/todos', todoRoutes)`
+- `src/lib/types.ts` 环境绑定与领域类型
+- Hono 也能跑在 Node / Bun / Deno：换 `serve` 适配器即可
+
+作者：{{author}} · 生成于 {{date}}
+'''
+
+".gitignore" = '''
+node_modules
+.wrangler
+dist
+.dev.vars
+.env
+*.log
+.DS_Store
+'''

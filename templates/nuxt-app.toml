@@ -1,0 +1,255 @@
+# =====================================================================
+# Nuxt 3 全栈应用（Vue 3 + Nitro 服务端）
+# =====================================================================
+
+[[template]]
+id = "nuxt-app"
+name = "Nuxt 3（Vue 全栈 SSR）"
+language = "TypeScript"
+aliases = ["nuxt", "nuxt3", "vue-ssr"]
+tags = ["frontend", "vue", "ssr", "fullstack"]
+default_name = "nuxt-app"
+requires = ["node", "npm"]
+description = "Nuxt 3 应用：约定式路由、布局、composable、Nitro 服务端 API、类型检查与 eslint。"
+notes = [
+  "cd {{project_name}}",
+  "npm install",
+  "npm run dev",
+]
+dirs = [
+  "public",
+  "server/middleware",
+]
+
+[template.files]
+"package.json" = '''
+{
+  "name": "{{slug}}",
+  "private": true,
+  "type": "module",
+  "version": "{{version}}",
+  "description": "{{project_name}}",
+  "author": "{{author}}",
+  "license": "{{license}}",
+  "scripts": {
+    "dev": "nuxt dev",
+    "build": "nuxt build",
+    "preview": "nuxt preview",
+    "postinstall": "nuxt prepare",
+    "typecheck": "nuxt typecheck",
+    "lint": "eslint ."
+  },
+  "dependencies": {
+    "nuxt": "^3.13.2",
+    "vue": "^3.5.10",
+    "vue-router": "^4.4.5"
+  },
+  "devDependencies": {
+    "@nuxt/eslint": "^0.5.7",
+    "eslint": "^9.11.1",
+    "typescript": "^5.6.2",
+    "vue-tsc": "^2.1.6"
+  }
+}
+'''
+
+"nuxt.config.ts" = '''
+export default defineNuxtConfig({
+  compatibilityDate: '2024-09-19',
+  devtools: { enabled: true },
+  modules: ['@nuxt/eslint'],
+  app: {
+    head: {
+      title: '{{project_name}}',
+      htmlAttrs: { lang: 'zh-CN' },
+      meta: [{ name: 'viewport', content: 'width=device-width, initial-scale=1' }],
+    },
+  },
+  runtimeConfig: {
+    public: {
+      apiBase: '/api',
+    },
+  },
+});
+'''
+
+"tsconfig.json" = '''
+{
+  "extends": "./.nuxt/tsconfig.json"
+}
+'''
+
+"eslint.config.mjs" = '''
+import withNuxt from './.nuxt/eslint.config.mjs';
+
+export default withNuxt();
+'''
+
+"app.vue" = '''
+<template>
+  <div class="app">
+    <AppHeader />
+    <main>
+      <NuxtPage />
+    </main>
+  </div>
+</template>
+
+<style>
+:root {
+  color-scheme: light dark;
+  font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+body {
+  margin: 0;
+}
+.app {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 24px;
+}
+</style>
+'''
+
+"components/AppHeader.vue" = '''
+<script setup lang="ts">
+const nav = [
+  { to: '/', label: '首页' },
+  { to: '/about', label: '关于' },
+];
+</script>
+
+<template>
+  <header class="header">
+    <strong>{{project_name}}</strong>
+    <nav>
+      <NuxtLink v-for="item in nav" :key="item.to" :to="item.to">{{ item.label }}</NuxtLink>
+    </nav>
+  </header>
+</template>
+
+<style scoped>
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid color-mix(in srgb, currentColor 15%, transparent);
+}
+.header nav {
+  display: flex;
+  gap: 12px;
+}
+.header a {
+  color: inherit;
+  text-decoration: none;
+  opacity: 0.7;
+}
+.header a.router-link-active {
+  opacity: 1;
+  font-weight: 600;
+}
+</style>
+'''
+
+"pages/index.vue" = '''
+<script setup lang="ts">
+const { count, inc, reset } = useCounter(0);
+</script>
+
+<template>
+  <section>
+    <h1>{{project_name}}</h1>
+    <p>Nuxt 3 + Nitro，页面在服务端渲染，API 直接写在 server/api 下。</p>
+    <p>计数：{{ count }}</p>
+    <button @click="inc">+1</button>
+    <button @click="reset">重置</button>
+  </section>
+</template>
+
+<style scoped>
+h1 {
+  margin-bottom: 8px;
+}
+button {
+  margin-right: 8px;
+  padding: 6px 14px;
+  cursor: pointer;
+}
+</style>
+'''
+
+"pages/about.vue" = '''
+<template>
+  <section>
+    <h1>关于</h1>
+    <p>创建于 {{date}}，作者 {{author}}。</p>
+  </section>
+</template>
+'''
+
+"composables/useCounter.ts" = '''
+export function useCounter(initial = 0) {
+  const count = ref(initial);
+  const inc = () => count.value++;
+  const reset = () => {
+    count.value = initial;
+  };
+  return { count, inc, reset };
+}
+'''
+
+"server/api/health.get.ts" = '''
+export default defineEventHandler(() => ({
+  status: 'ok',
+  name: '{{slug}}',
+  version: '{{version}}',
+  time: new Date().toISOString(),
+}));
+'''
+
+"server/api/echo.post.ts" = '''
+export default defineEventHandler(async (event) => {
+  const body = await readBody<{ message?: string }>(event);
+  if (!body?.message) {
+    throw createError({ statusCode: 400, statusMessage: 'message 不能为空' });
+  }
+  return { echo: body.message, at: Date.now() };
+});
+'''
+
+"README.md" = '''
+# {{project_name}}
+
+Nuxt 3（Vue 3 + Nitro）应用，由 psqc 生成。
+
+## 命令
+
+```bash
+npm install
+npm run dev       # 开发服务器 http://localhost:3000
+npm run build     # 生产构建
+npm run preview   # 预览构建产物
+npm run typecheck # vue-tsc 类型检查
+```
+
+## 结构
+
+- `pages/` 文件即路由
+- `components/` 自动导入的组件
+- `composables/` 自动导入的组合式函数
+- `server/api/` Nitro 服务端接口（`health.get.ts` → `GET /api/health`）
+
+作者：{{author}} · 生成于 {{date}}
+'''
+
+".gitignore" = '''
+node_modules
+.nuxt
+.output
+dist
+.env
+*.log
+.DS_Store
+'''

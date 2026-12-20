@@ -1,0 +1,762 @@
+# =====================================================================
+# 基础设施：Docker Compose、Terraform、Kustomize
+# =====================================================================
+
+[[template]]
+id = "docker-stack"
+name = "Docker Compose 全栈"
+language = "Docker"
+aliases = ["docker", "docker-compose", "stack"]
+tags = ["devops", "docker", "infra"]
+default_name = "docker-stack"
+requires = ["docker"]
+description = "Compose 全栈：Node 应用 + PostgreSQL + Redis + Nginx 反代，健康检查、数据卷、开发/生产两套配置。"
+notes = ["cd {{project_name}}", "docker compose up -d", "docker compose logs -f app"]
+
+[template.files]
+"docker-compose.yml" = '''
+# 开发用：源码挂载 + 热更新
+name: {{slug}}
+
+services:
+  app:
+    build:
+      context: .
+      target: dev
+    container_name: {{slug}}-app
+    environment:
+      NODE_ENV: development
+      DATABASE_URL: postgres://{{snake}}:{{snake}}@db:5432/{{snake}}
+      REDIS_URL: redis://cache:6379
+    ports:
+      - "3000:3000"
+    volumes:
+      - .:/app
+      - /app/node_modules
+    depends_on:
+      db:
+        condition: service_healthy
+      cache:
+        condition: service_healthy
+    restart: unless-stopped
+
+  db:
+    image: postgres:16-alpine
+    container_name: {{slug}}-db
+    environment:
+      POSTGRES_USER: {{snake}}
+      POSTGRES_PASSWORD: {{snake}}
+      POSTGRES_DB: {{snake}}
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./infra/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U {{snake}} -d {{snake}}"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  cache:
+    image: redis:7-alpine
+    container_name: {{slug}}-cache
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "6379:6379"
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  proxy:
+    image: nginx:1.27-alpine
+    container_name: {{slug}}-proxy
+    ports:
+      - "8080:80"
+    volumes:
+      - ./infra/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      - app
+
+volumes:
+  pgdata:
+  redisdata:
+'''
+
+"docker-compose.prod.yml" = '''
+# 生产覆盖：只跑构建产物，不挂源码
+name: {{slug}}
+
+services:
+  app:
+    build:
+      context: .
+      target: prod
+    environment:
+      NODE_ENV: production
+    volumes: []
+    restart: always
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 512M
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  db:
+    ports: []
+    restart: always
+
+  cache:
+    ports: []
+    restart: always
+'''
+
+"Dockerfile" = '''
+# syntax=docker/dockerfile:1
+
+FROM node:22-alpine AS deps
+WORKDIR /app
+COPY package*.json ./
+RUN npm ci
+
+FROM node:22-alpine AS dev
+WORKDIR /app
+ENV NODE_ENV=development
+COPY --from=deps /app/node_modules ./node_modules
+COPY . .
+EXPOSE 3000
+CMD ["npm", "run", "dev"]
+
+FROM node:22-alpine AS build
+WORKDIR /app
+COPY --from=deps /app/node_modules ./node_modules
+COPY . .
+RUN npm run build
+
+FROM node:22-alpine AS prod
+WORKDIR /app
+ENV NODE_ENV=production
+COPY package*.json ./
+RUN npm ci --omit=dev && npm cache clean --force
+COPY --from=build /app/dist ./dist
+USER node
+EXPOSE 3000
+HEALTHCHECK --interval=30s --timeout=3s --retries=3 \
+  CMD node -e "fetch('http://127.0.0.1:3000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+CMD ["node", "dist/index.js"]
+'''
+
+".dockerignore" = '''
+node_modules
+dist
+.git
+.env
+*.log
+coverage
+'''
+
+"package.json" = '''
+{
+  "name": "{{slug}}",
+  "version": "{{version}}",
+  "private": true,
+  "type": "module",
+  "description": "{{description}}",
+  "scripts": {
+    "dev": "node --watch src/index.js",
+    "build": "node --check src/index.js",
+    "start": "node src/index.js"
+  },
+  "dependencies": {
+    "express": "^4.19.2"
+  }
+}
+'''
+
+"src/index.js" = '''
+import express from "express";
+
+const app = express();
+const port = Number(process.env.PORT ?? 3000);
+
+app.get("/health", (_req, res) => {
+  res.json({ status: "ok", uptime: process.uptime() });
+});
+
+app.get("/", (_req, res) => {
+  res.json({ name: "{{project_name}}", version: "{{version}}" });
+});
+
+app.listen(port, () => {
+  console.log(`{{project_name}} 监听 ${port}`);
+});
+'''
+
+"infra/nginx.conf" = '''
+upstream app_upstream {
+    server app:3000;
+}
+
+server {
+    listen 80;
+    server_name _;
+
+    client_max_body_size 10m;
+
+    location /health {
+        proxy_pass http://app_upstream/health;
+        access_log off;
+    }
+
+    location / {
+        proxy_pass http://app_upstream;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 60s;
+    }
+}
+'''
+
+"infra/init/01-schema.sql" = '''
+-- 容器首次启动时自动执行
+CREATE TABLE IF NOT EXISTS notes (
+    id BIGSERIAL PRIMARY KEY,
+    title TEXT NOT NULL,
+    body TEXT NOT NULL DEFAULT '',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+INSERT INTO notes (title, body) VALUES
+    ('第一条', 'psqc 生成的示例数据'),
+    ('第二条', 'docker compose up 就能看到');
+'''
+
+"Makefile" = '''
+.PHONY: up down logs ps clean prod
+
+up:
+\tdocker compose up -d --build
+
+down:
+\tdocker compose down
+
+logs:
+\tdocker compose logs -f app
+
+ps:
+\tdocker compose ps
+
+prod:
+\tdocker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+
+clean:
+\tdocker compose down -v
+'''
+
+"README.md" = '''
+# {{project_name}}
+
+Docker Compose 全栈骨架（Node + PostgreSQL + Redis + Nginx），由 psqc 生成。
+
+```bash
+docker compose up -d --build
+# 应用  http://localhost:3000
+# 反代  http://localhost:8080
+docker compose logs -f app
+docker compose down -v      # 连数据卷一起删
+```
+
+| 服务 | 端口 | 说明 |
+| --- | --- | --- |
+| app | 3000 | Node 应用，dev 阶段挂载源码热更新 |
+| db | 5432 | PostgreSQL 16，`infra/init` 里的 SQL 首次启动自动执行 |
+| cache | 6379 | Redis 7，AOF 持久化 |
+| proxy | 8080 | Nginx 反代，转发到 app |
+
+- 生产：`make prod`，用 `docker-compose.prod.yml` 覆盖成只跑构建产物、加资源限制与日志轮转
+- `Dockerfile` 分 deps / dev / build / prod 四阶段，prod 用非 root 的 `node` 用户
+- 健康检查齐全，`depends_on` 用 `condition: service_healthy` 等数据库真正就绪
+
+作者：{{author}} · 生成于 {{date}}
+'''
+
+".gitignore" = '''
+node_modules/
+dist/
+.env
+*.log
+'''
+
+[[template]]
+id = "terraform"
+name = "Terraform 基础设施"
+language = "HCL"
+aliases = ["tf", "iac", "infra"]
+tags = ["devops", "terraform", "infra"]
+default_name = "terraform-infra"
+requires = ["terraform"]
+description = "Terraform 1.6+：provider 版本锁定、变量与校验、S3 私有桶示例、输出、fmt/validate 的 Makefile。"
+notes = ["cd {{project_name}}", "terraform init", "terraform plan", "terraform apply"]
+
+[template.files]
+"versions.tf" = '''
+terraform {
+  required_version = ">= 1.6.0"
+
+  required_providers {
+    aws = {
+      source  = "hashicorp/aws"
+      version = "~> 5.60"
+    }
+    random = {
+      source  = "hashicorp/random"
+      version = "~> 3.6"
+    }
+  }
+
+  # 远端状态：把 bucket / key 换成你自己的
+  # backend "s3" {
+  #   bucket         = "my-tfstate"
+  #   key            = "{{slug}}/terraform.tfstate"
+  #   region         = "us-east-1"
+  #   dynamodb_table = "tfstate-lock"
+  #   encrypt        = true
+  # }
+}
+'''
+
+"providers.tf" = '''
+provider "aws" {
+  region  = var.region
+  profile = var.aws_profile
+
+  default_tags {
+    tags = local.tags
+  }
+}
+'''
+
+"variables.tf" = '''
+variable "region" {
+  description = "主区域"
+  type        = string
+  default     = "us-east-1"
+
+  validation {
+    condition     = can(regex("^[a-z]{2}-[a-z]+-\d$", var.region))
+    error_message = "区域格式应形如 us-east-1。"
+  }
+}
+
+variable "aws_profile" {
+  description = "本地 AWS profile，留空用默认凭据链"
+  type        = string
+  default     = ""
+}
+
+variable "project" {
+  description = "项目名，用作资源前缀"
+  type        = string
+  default     = "{{slug}}"
+
+  validation {
+    condition     = can(regex("^[a-z0-9-]{3,32}$", var.project))
+    error_message = "只能小写字母、数字、连字符，长度 3-32。"
+  }
+}
+
+variable "environment" {
+  description = "环境名"
+  type        = string
+  default     = "dev"
+
+  validation {
+    condition     = contains(["dev", "staging", "prod"], var.environment)
+    error_message = "只能是 dev / staging / prod。"
+  }
+}
+'''
+
+"locals.tf" = '''
+locals {
+  name_suffix = "${var.project}-${var.environment}"
+
+  tags = {
+    Project     = var.project
+    Environment = var.environment
+    ManagedBy   = "terraform"
+    Generator   = "psqc"
+  }
+}
+'''
+
+"main.tf" = '''
+resource "random_id" "suffix" {
+  byte_length = 4
+}
+
+resource "aws_s3_bucket" "assets" {
+  bucket = "${local.name_suffix}-${random_id.suffix.hex}"
+}
+
+resource "aws_s3_bucket_public_access_block" "assets" {
+  bucket = aws_s3_bucket.assets.id
+
+  block_public_acls       = true
+  block_public_policy     = true
+  ignore_public_acls      = true
+  restrict_public_buckets = true
+}
+
+resource "aws_s3_bucket_versioning" "assets" {
+  bucket = aws_s3_bucket.assets.id
+
+  versioning_configuration {
+    status = "Enabled"
+  }
+}
+
+resource "aws_s3_bucket_server_side_encryption_configuration" "assets" {
+  bucket = aws_s3_bucket.assets.id
+
+  rule {
+    apply_server_side_encryption_by_default {
+      sse_algorithm = "AES256"
+    }
+  }
+}
+'''
+
+"outputs.tf" = '''
+output "bucket_name" {
+  description = "新建的私有桶"
+  value       = aws_s3_bucket.assets.bucket
+}
+
+output "bucket_arn" {
+  description = "桶 ARN，便于在其他 stack 里引用"
+  value       = aws_s3_bucket.assets.arn
+}
+'''
+
+"terraform.tfvars.example" = '''
+region      = "us-east-1"
+project     = "{{slug}}"
+environment = "dev"
+'''
+
+"Makefile" = '''
+.PHONY: init fmt validate plan apply destroy
+
+init:
+\tterraform init
+
+fmt:
+\tterraform fmt -recursive
+
+validate:
+\tterraform validate
+
+plan:
+\tterraform plan -out=tfplan
+
+apply:
+\tterraform apply tfplan
+
+destroy:
+\tterraform destroy
+'''
+
+"README.md" = '''
+# {{project_name}}
+
+Terraform 基础设施骨架，由 psqc 生成。
+
+```bash
+cp terraform.tfvars.example terraform.tfvars   # 按需改
+make init && make fmt && make validate
+make plan && make apply
+make destroy                                    # 清理
+```
+
+## 结构
+
+- `versions.tf` 锁 Terraform 与 provider 版本，注释里给了 S3 + DynamoDB 的远端状态配置
+- `variables.tf` 每个变量都带 `validation`，拼错值在 plan 前就报错
+- `locals.tf` 统一资源前缀与默认标签（`default_tags` 自动打到所有 AWS 资源）
+- `main.tf` 示例：私有 S3 桶 + 版本控制 + 默认加密
+- 状态文件不要进版本库（`.gitignore` 已排除）
+
+> 真实项目建议先 `terraform workspace new prod`，把环境拆成独立 state。
+
+作者：{{author}} · 生成于 {{date}}
+'''
+
+".gitignore" = '''
+.terraform/
+*.tfstate
+*.tfstate.*
+crash.log
+tfplan
+terraform.tfvars
+override.tf
+.terraformrc
+'''
+
+[[template]]
+id = "k8s-kustomize"
+name = "Kubernetes Kustomize"
+language = "YAML"
+aliases = ["k8s", "kubernetes", "kustomize"]
+tags = ["devops", "kubernetes", "infra"]
+default_name = "k8s-app"
+requires = ["kubectl"]
+description = "Kustomize 多环境：base 部署/服务，overlays 分 dev/prod 打补丁，探针、资源限制、滚动更新齐备。"
+notes = ["cd {{project_name}}", "kubectl apply -k overlays/dev", "kubectl -n {{slug}} get pods -w"]
+
+[template.files]
+"base/kustomization.yaml" = '''
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: {{slug}}
+
+resources:
+  - deployment.yaml
+  - service.yaml
+  - configmap.yaml
+  - hpa.yaml
+
+commonLabels:
+  app.kubernetes.io/name: {{slug}}
+  app.kubernetes.io/managed-by: kustomize
+'''
+
+"base/deployment.yaml" = '''
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{slug}}
+spec:
+  replicas: 2
+  revisionHistoryLimit: 3
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: {{slug}}
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: {{slug}}
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        fsGroup: 1000
+      containers:
+        - name: app
+          image: ghcr.io/example/{{slug}}:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 3000
+          envFrom:
+            - configMapRef:
+                name: {{slug}}-config
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 15
+            periodSeconds: 20
+            failureThreshold: 3
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+'''
+
+"base/service.yaml" = '''
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{slug}}
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: {{slug}}
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+'''
+
+"base/configmap.yaml" = '''
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{slug}}-config
+data:
+  NODE_ENV: production
+  PORT: "3000"
+  LOG_LEVEL: info
+'''
+
+"base/hpa.yaml" = '''
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: {{slug}}
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: {{slug}}
+  minReplicas: 2
+  maxReplicas: 6
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 70
+'''
+
+"overlays/dev/kustomization.yaml" = '''
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: {{slug}}-dev
+
+resources:
+  - ../../base
+
+nameSuffix: -dev
+
+patches:
+  - target:
+      kind: Deployment
+      name: {{slug}}
+    patch: |-
+      - op: replace
+        path: /spec/replicas
+        value: 1
+
+images:
+  - name: ghcr.io/example/{{slug}}
+    newTag: dev
+
+configMapGenerator:
+  - name: {{slug}}-config
+    behavior: merge
+    literals:
+      - NODE_ENV=development
+      - LOG_LEVEL=debug
+'''
+
+"overlays/prod/kustomization.yaml" = '''
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: {{slug}}-prod
+
+resources:
+  - ../../base
+
+nameSuffix: -prod
+
+patches:
+  - target:
+      kind: Deployment
+      name: {{slug}}
+    patch: |-
+      - op: replace
+        path: /spec/replicas
+        value: 4
+      - op: replace
+        path: /spec/template/spec/containers/0/resources/limits/memory
+        value: 1Gi
+
+images:
+  - name: ghcr.io/example/{{slug}}
+    newTag: "{{version}}"
+'''
+
+"Makefile" = '''
+.PHONY: dev prod diff dry
+
+dev:
+\tkubectl apply -k overlays/dev
+
+prod:
+\tkubectl apply -k overlays/prod
+
+diff:
+\tkubectl diff -k overlays/dev || true
+
+dry:
+\tkubectl kustomize overlays/prod
+'''
+
+"README.md" = '''
+# {{project_name}}
+
+Kustomize 多环境部署骨架，由 psqc 生成。
+
+```bash
+kubectl kustomize overlays/dev      # 只看渲染结果，不接触集群
+kubectl apply -k overlays/dev
+kubectl -n {{slug}}-dev get pods -w
+kubectl apply -k overlays/prod
+```
+
+## 结构
+
+```
+base/            公共资源：Deployment / Service / ConfigMap / HPA
+overlays/dev/    1 副本、dev 镜像、debug 日志、命名空间 {{slug}}-dev
+overlays/prod/   4 副本、版本号镜像、1Gi 内存上限、命名空间 {{slug}}-prod
+```
+
+- Deployment 带 readiness / liveness 探针，`maxUnavailable: 0` 滚动更新不掉可用性
+- 容器以非 root 运行、只读根文件系统、丢弃全部 capability
+- `commonLabels` 统一打标，后续接 Prometheus / NetworkPolicy 都靠它选目标
+
+作者：{{author}} · 生成于 {{date}}
+'''
+
+".gitignore" = '''
+*.secret.yaml
+*.kubeconfig
+'''

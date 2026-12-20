@@ -1,0 +1,54 @@
+# =====================================================================
+# psqc 基础配置
+# 生效顺序：--config > PSQC_CONFIG > %APPDATA%\psqc\psqc.toml > ./psqc.toml
+# 这里的 [settings] 是全局默认值；下面的 [[template]] 可自行增删
+# =====================================================================
+
+[settings]
+# 作者，留空或写 auto 时自动读取当前系统账户名；
+# 若账户名是中文，会同时生成 author_ascii（拼音，如 Zhang San）与 author_slug（zhang-san）
+author = ""
+# 留空则自动用 author_slug@example.com
+email = ""
+license = "MIT"
+# 基础包名 / groupId / 组织名
+group = "com.example"
+version = "0.1.0"
+# 创建后是否自动 git init
+git_init = false
+# 空目录是否写 .gitkeep 占位
+gitkeep = true
+# 默认输出目录，"." 表示当前目录
+output_dir = "."
+
+# ---------------------------------------------------------------------
+# 自定义模板示例：取消注释后 `psqc notes` 即可创建
+# 字段说明：
+#   id/name/language/tags  基本信息
+#   aliases                别名，psqc <别名> 同样可用
+#   default_name           未指定工程名时的默认名
+#   requires               需要的本机命令（doctor 会检查）
+#   dirs                   需要创建的空目录
+#   files                  相对路径 -> 文件内容，支持 {{变量}}
+#   notes                  生成后打印的提示命令
+# ---------------------------------------------------------------------
+# [[template]]
+# id = "notes"
+# name = "Markdown 笔记库"
+# language = "Markdown"
+# aliases = ["md"]
+# tags = ["docs"]
+# default_name = "notes"
+# description = "按 PARA 方式组织的 Markdown 笔记目录"
+# dirs = ["inbox", "projects", "areas", "resources", "archive"]
+# notes = ["用任意 Markdown 编辑器打开即可"]
+#
+# [template.files]
+# "README.md" = '''
+# # {{project_name}}
+#
+# 创建于 {{date}}，作者 {{author}}。
+# '''
+# ".gitignore" = '''
+# .DS_Store
+# '''

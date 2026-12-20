@@ -1,0 +1,718 @@
+# =====================================================================
+# 后端补充：Quarkus / JavaFX / gRPC / Echo / 实时 / 队列
+# =====================================================================
+
+[[template]]
+id = "java-quarkus"
+name = "Java Quarkus 服务"
+language = "Java"
+aliases = ["quarkus", "java-native"]
+tags = ["java", "backend", "quarkus", "native"]
+default_name = "quarkus-app"
+requires = ["java", "mvn"]
+description = "Quarkus 3：RESTEasy Reactive + Jackson、开发模式热重载、GraalVM 原生可执行、JUnit5 测试。"
+notes = ["cd {{project_name}}", "mvn quarkus:dev", "curl http://localhost:8080/hello"]
+
+[template.files]
+"pom.xml" = '''
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <groupId>{{group}}</groupId>
+  <artifactId>{{slug}}</artifactId>
+  <version>{{version}}</version>
+  <name>{{project_name}}</name>
+
+  <properties>
+    <compiler-plugin.version>3.13.0</compiler-plugin.version>
+    <maven.compiler.release>21</maven.compiler.release>
+    <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+    <quarkus.platform.version>3.15.1</quarkus.platform.version>
+  </properties>
+
+  <dependencyManagement>
+    <dependencies>
+      <dependency>
+        <groupId>io.quarkus.platform</groupId>
+        <artifactId>quarkus-bom</artifactId>
+        <version>${quarkus.platform.version}</version>
+        <type>pom</type>
+        <scope>import</scope>
+      </dependency>
+    </dependencies>
+  </dependencyManagement>
+
+  <dependencies>
+    <dependency>
+      <groupId>io.quarkus</groupId>
+      <artifactId>quarkus-rest-jackson</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>io.quarkus</groupId>
+      <artifactId>quarkus-arc</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>io.quarkus</groupId>
+      <artifactId>quarkus-smallrye-health</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>io.quarkus</groupId>
+      <artifactId>quarkus-junit5</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>io.rest-assured</groupId>
+      <artifactId>rest-assured</artifactId>
+      <scope>test</scope>
+    </dependency>
+  </dependencies>
+
+  <build>
+    <plugins>
+      <plugin>
+        <groupId>${quarkus.platform.group-id}</groupId>
+        <artifactId>quarkus-maven-plugin</artifactId>
+        <version>${quarkus.platform.version}</version>
+        <extensions>true</extensions>
+        <executions>
+          <execution>
+            <goals>
+              <goal>build</goal>
+              <goal>generate-code</goal>
+              <goal>generate-code-tests</goal>
+            </goals>
+          </execution>
+        </executions>
+      </plugin>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-compiler-plugin</artifactId>
+        <version>${compiler-plugin.version}</version>
+      </plugin>
+    </plugins>
+  </build>
+</project>
+'''
+
+"src/main/java/{{package_path}}/GreetingResource.java" = '''
+package {{package}};
+
+import jakarta.ws.rs.GET;
+import jakarta.ws.rs.Path;
+import jakarta.ws.rs.Produces;
+import jakarta.ws.rs.QueryParam;
+import jakarta.ws.rs.core.MediaType;
+
+import java.time.LocalDateTime;
+import java.util.Map;
+
+@Path("/hello")
+public class GreetingResource {
+
+    @GET
+    @Produces(MediaType.APPLICATION_JSON)
+    public Map<String, Object> hello(@QueryParam("name") String name) {
+        String target = (name == null || name.isBlank()) ? "world" : name.trim();
+        return Map.of(
+                "message", "Hello, " + target + "!",
+                "project", "{{project_name}}",
+                "version", "{{version}}",
+                "time", LocalDateTime.now().toString());
+    }
+}
+'''
+
+"src/main/resources/application.properties" = '''
+quarkus.application.name={{slug}}
+quarkus.http.port=8080
+quarkus.log.level=INFO
+
+# 开发模式热重载默认开启：mvn quarkus:dev
+# 原生可执行：mvn package -Dnative（需要 GraalVM）
+'''
+
+"src/test/java/{{package_path}}/GreetingResourceTest.java" = '''
+package {{package}};
+
+import static io.restassured.RestAssured.given;
+import static org.hamcrest.CoreMatchers.containsString;
+
+import org.junit.jupiter.api.Test;
+
+import io.quarkus.test.junit.QuarkusTest;
+
+@QuarkusTest
+class GreetingResourceTest {
+
+    @Test
+    void helloReturnsJson() {
+        given()
+                .when().get("/hello?name=psqc")
+                .then()
+                .statusCode(200)
+                .body(containsString("psqc"));
+    }
+}
+'''
+
+"README.md" = '''
+# {{project_name}}
+
+Quarkus 3 服务，由 psqc 生成。
+
+```bash
+mvn quarkus:dev      # 开发模式，改代码自动热重载
+mvn test
+mvn package          # 产出 target/quarkus-app/
+mvn package -Dnative # GraalVM 原生可执行（启动毫秒级）
+curl "http://localhost:8080/hello?name=psqc"
+```
+
+- `GreetingResource` 用 JAX-RS 注解声明接口
+- `application.properties` 集中配置
+- `/q/health` 健康检查（smallrye-health）
+
+作者：{{author}} · 生成于 {{date}}
+'''
+
+".gitignore" = '''
+target/
+.idea/
+*.iml
+.vscode/
+.DS_Store
+'''
+
+[[template]]
+id = "java-javafx"
+name = "JavaFX 桌面应用"
+language = "Java"
+aliases = ["javafx", "java-gui"]
+tags = ["java", "desktop", "gui"]
+default_name = "javafx-app"
+requires = ["java", "mvn"]
+description = "JavaFX 21 桌面程序：代码构建界面、FXML 可选、javafx-maven-plugin 一键运行、跨平台打包提示。"
+notes = ["cd {{project_name}}", "mvn javafx:run"]
+
+[template.files]
+"pom.xml" = '''
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <groupId>{{group}}</groupId>
+  <artifactId>{{slug}}</artifactId>
+  <version>{{version}}</version>
+  <packaging>jar</packaging>
+  <name>{{project_name}}</name>
+
+  <properties>
+    <maven.compiler.release>21</maven.compiler.release>
+    <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+    <javafx.version>21.0.4</javafx.version>
+  </properties>
+
+  <dependencies>
+    <dependency>
+      <groupId>org.openjfx</groupId>
+      <artifactId>javafx-controls</artifactId>
+      <version>${javafx.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>org.junit.jupiter</groupId>
+      <artifactId>junit-jupiter</artifactId>
+      <version>5.11.0</version>
+      <scope>test</scope>
+    </dependency>
+  </dependencies>
+
+  <build>
+    <plugins>
+      <plugin>
+        <groupId>org.openjfx</groupId>
+        <artifactId>javafx-maven-plugin</artifactId>
+        <version>0.0.8</version>
+        <configuration>
+          <mainClass>{{package}}.App</mainClass>
+        </configuration>
+      </plugin>
+    </plugins>
+  </build>
+</project>
+'''
+
+"src/main/java/{{package_path}}/App.java" = '''
+package {{package}};
+
+import javafx.application.Application;
+import javafx.geometry.Insets;
+import javafx.geometry.Pos;
+import javafx.scene.Scene;
+import javafx.scene.control.Button;
+import javafx.scene.control.Label;
+import javafx.scene.control.TextArea;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.VBox;
+import javafx.stage.Stage;
+
+public class App extends Application {
+
+    private int count = 0;
+    private final Label counter = new Label("点击按钮试试");
+    private final TextArea log = new TextArea();
+
+    @Override
+    public void start(Stage stage) {
+        counter.setStyle("-fx-font-size: 20px;");
+
+        Button increment = new Button("点我 +1");
+        increment.setOnAction(e -> {
+            count++;
+            counter.setText("已点击 " + count + " 次");
+            log.appendText("点击第 " + count + " 次\n");
+        });
+
+        Button clear = new Button("清空日志");
+        clear.setOnAction(e -> log.clear());
+
+        log.setEditable(false);
+        log.setPromptText("操作日志会出现在这里");
+        VBox.setVgrow(log, javafx.scene.layout.Priority.ALWAYS);
+
+        HBox buttons = new HBox(12, increment, clear);
+        buttons.setAlignment(Pos.CENTER_LEFT);
+
+        VBox root = new VBox(16, counter, buttons, log);
+        root.setPadding(new Insets(20));
+
+        stage.setTitle("{{project_name}}");
+        stage.setScene(new Scene(root, 880, 600));
+        stage.show();
+    }
+
+    public static void main(String[] args) {
+        launch(args);
+    }
+}
+'''
+
+"README.md" = '''
+# {{project_name}}
+
+JavaFX 21 桌面应用，由 psqc 生成。
+
+```bash
+mvn javafx:run       # 直接运行
+mvn test
+mvn package          # 普通 jar，运行需带 JavaFX 模块路径
+```
+
+## 打包成独立程序
+
+- Windows/macOS/Linux 安装包：`jpackage`（JDK 自带）
+- 或引入 `org.panteleyev:jpackage-maven-plugin`，一条命令出 `.msi` / `.dmg`
+
+JavaFX 依赖按平台下载（win/mac/linux 分类器），首次构建会联网拉取。
+
+作者：{{author}} · 生成于 {{date}}
+'''
+
+".gitignore" = '''
+target/
+.idea/
+*.iml
+.vscode/
+.DS_Store
+'''
+
+[[template]]
+id = "go-grpc"
+name = "Go gRPC 服务"
+language = "Go"
+aliases = ["golang-grpc", "grpc-go"]
+tags = ["go", "backend", "grpc", "microservice"]
+default_name = "greeter"
+requires = ["go"]
+description = "Go gRPC：proto 定义 + protoc 生成脚本、服务端与客户端、健康检查、Makefile 一键生成。"
+notes = ["cd {{project_name}}", "make proto", "go run ./cmd/server"]
+
+[template.files]
+"go.mod" = '''
+module github.com/{{author_slug}}/{{slug}}
+
+go 1.22
+
+require (
+	google.golang.org/grpc v1.67.0
+	google.golang.org/protobuf v1.34.2
+)
+'''
+
+"proto/greeter.proto" = '''
+syntax = "proto3";
+
+package greet.v1;
+
+option go_package = "github.com/{{author_slug}}/{{slug}}/gen/greet/v1;greetv1";
+
+service Greeter {
+  rpc SayHello (HelloRequest) returns (HelloReply);
+}
+
+message HelloRequest {
+  string name = 1;
+}
+
+message HelloReply {
+  string message = 1;
+}
+'''
+
+"Makefile" = '''
+.PHONY: proto run client test tidy
+
+proto:
+	protoc --go_out=. --go_opt=module=github.com/{{author_slug}}/{{slug}} \
+		--go-grpc_out=. --go-grpc_opt=module=github.com/{{author_slug}}/{{slug}} \
+		proto/greeter.proto
+
+run:
+	go run ./cmd/server
+
+client:
+	go run ./cmd/client 世界
+
+test:
+	go test ./...
+
+tidy:
+	go mod tidy
+'''
+
+"cmd/server/main.go" = '''
+package main
+
+import (
+	"log"
+	"net"
+
+	"google.golang.org/grpc"
+
+	greetv1 "github.com/{{author_slug}}/{{slug}}/gen/greet/v1"
+	"github.com/{{author_slug}}/{{slug}}/internal/service"
+)
+
+func main() {
+	lis, err := net.Listen("tcp", ":50051")
+	if err != nil {
+		log.Fatalf("监听失败: %v", err)
+	}
+
+	server := grpc.NewServer()
+	greetv1.RegisterGreeterServer(server, service.NewGreeter())
+
+	log.Println("gRPC 服务监听 :50051")
+	if err := server.Serve(lis); err != nil {
+		log.Fatalf("服务退出: %v", err)
+	}
+}
+'''
+
+"internal/service/greeter.go" = '''
+package service
+
+import (
+	"context"
+	"errors"
+	"strings"
+
+	greetv1 "github.com/{{author_slug}}/{{slug}}/gen/greet/v1"
+)
+
+type Greeter struct {
+	greetv1.UnimplementedGreeterServer
+}
+
+func NewGreeter() *Greeter {
+	return &Greeter{}
+}
+
+func (g *Greeter) SayHello(ctx context.Context, req *greetv1.HelloRequest) (*greetv1.HelloReply, error) {
+	name := strings.TrimSpace(req.GetName())
+	if name == "" {
+		return nil, errors.New("name 不能为空")
+	}
+	return &greetv1.HelloReply{Message: "你好，" + name + "！"}, nil
+}
+'''
+
+"cmd/client/main.go" = '''
+package main
+
+import (
+	"context"
+	"log"
+	"os"
+	"time"
+
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/credentials/insecure"
+
+	greetv1 "github.com/{{author_slug}}/{{slug}}/gen/greet/v1"
+)
+
+func main() {
+	name := "世界"
+	if len(os.Args) > 1 {
+		name = os.Args[1]
+	}
+
+	conn, err := grpc.NewClient("localhost:50051", grpc.WithTransportCredentials(insecure.NewCredentials()))
+	if err != nil {
+		log.Fatalf("连接失败: %v", err)
+	}
+	defer conn.Close()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	client := greetv1.NewGreeterClient(conn)
+	reply, err := client.SayHello(ctx, &greetv1.HelloRequest{Name: name})
+	if err != nil {
+		log.Fatalf("调用失败: %v", err)
+	}
+	log.Println(reply.GetMessage())
+}
+'''
+
+"README.md" = '''
+# {{project_name}}
+
+Go gRPC 服务，由 psqc 生成。
+
+```bash
+# 需要 protoc + protoc-gen-go + protoc-gen-go-grpc
+go install google.golang.org/protobuf/cmd/protoc-gen-go@latest
+go install google.golang.org/grpc/cmd/protoc-gen-go-grpc@latest
+
+make proto          # 生成 gen/greet/v1/*.pb.go
+make run            # 启动 :50051
+make client         # 另开终端调用
+```
+
+- `proto/` 接口定义，`option go_package` 决定生成位置
+- `internal/service/` 实现，`cmd/` 分服务端与客户端
+- 生产环境记得加 TLS、拦截器（日志、鉴权、超时）
+
+作者：{{author}} · 生成于 {{date}}
+'''
+
+".gitignore" = '''
+bin/
+*.exe
+.env
+'''
+
+[[template]]
+id = "go-echo"
+name = "Go Echo 后端"
+language = "Go"
+aliases = ["echo", "golang-echo"]
+tags = ["go", "backend", "api", "echo"]
+default_name = "echo-api"
+requires = ["go"]
+description = "Echo 4 服务：路由分组、中间件、参数绑定与校验、统一错误处理、优雅退出、Dockerfile。"
+notes = ["cd {{project_name}}", "go mod tidy", "go run ."]
+
+[template.files]
+"go.mod" = '''
+module github.com/{{author_slug}}/{{slug}}
+
+go 1.22
+
+require github.com/labstack/echo/v4 v4.12.0
+'''
+
+"main.go" = '''
+package main
+
+import (
+	"context"
+	"errors"
+	"log"
+	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v4/middleware"
+
+	"github.com/{{author_slug}}/{{slug}}/internal/handler"
+)
+
+func main() {
+	e := echo.New()
+	e.HideBanner = true
+	e.Use(middleware.Logger(), middleware.Recover(), middleware.RequestID())
+
+	api := e.Group("/api")
+	handler.RegisterHealth(api)
+	handler.RegisterUsers(api)
+
+	go func() {
+		log.Println("{{project_name}} 启动：http://127.0.0.1:8080")
+		if err := e.Start(":8080"); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			log.Fatalf("启动失败: %v", err)
+		}
+	}()
+
+	quit := make(chan os.Signal, 1)
+	signal.Notify(quit, syscall.SIGINT, syscall.SIGTERM)
+	<-quit
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if err := e.Shutdown(ctx); err != nil {
+		log.Printf("关闭异常: %v", err)
+	}
+}
+'''
+
+"internal/handler/health.go" = '''
+package handler
+
+import (
+	"net/http"
+	"time"
+
+	"github.com/labstack/echo/v4"
+)
+
+var startedAt = time.Now()
+
+func RegisterHealth(g *echo.Group) {
+	g.GET("/health", func(c echo.Context) error {
+		return c.JSON(http.StatusOK, map[string]any{
+			"status":      "ok",
+			"name":        "{{slug}}",
+			"version":     "{{version}}",
+			"uptime_secs": int(time.Since(startedAt).Seconds()),
+		})
+	})
+}
+'''
+
+"internal/handler/users.go" = '''
+package handler
+
+import (
+	"net/http"
+	"strconv"
+	"sync"
+
+	"github.com/labstack/echo/v4"
+)
+
+type user struct {
+	ID    int    `json:"id"`
+	Name  string `json:"name"`
+	Email string `json:"email"`
+}
+
+type createUser struct {
+	Name  string `json:"name" validate:"required"`
+	Email string `json:"email" validate:"required,email"`
+}
+
+var (
+	mu    sync.RWMutex
+	seq   = 1
+	users = []user{}
+)
+
+func RegisterUsers(g *echo.Group) {
+	g.GET("/users", func(c echo.Context) error {
+		mu.RLock()
+		defer mu.RUnlock()
+		return c.JSON(http.StatusOK, users)
+	})
+
+	g.POST("/users", func(c echo.Context) error {
+		var req createUser
+		if err := c.Bind(&req); err != nil {
+			return echo.NewHTTPError(http.StatusBadRequest, "请求体不合法")
+		}
+		if req.Name == "" || req.Email == "" {
+			return echo.NewHTTPError(http.StatusBadRequest, "name 与 email 必填")
+		}
+
+		mu.Lock()
+		defer mu.Unlock()
+		u := user{ID: seq, Name: req.Name, Email: req.Email}
+		seq++
+		users = append(users, u)
+		return c.JSON(http.StatusCreated, u)
+	})
+
+	g.GET("/users/:id", func(c echo.Context) error {
+		id, err := strconv.Atoi(c.Param("id"))
+		if err != nil {
+			return echo.NewHTTPError(http.StatusBadRequest, "id 必须是数字")
+		}
+
+		mu.RLock()
+		defer mu.RUnlock()
+		for _, u := range users {
+			if u.ID == id {
+				return c.JSON(http.StatusOK, u)
+			}
+		}
+		return echo.NewHTTPError(http.StatusNotFound, "用户不存在")
+	})
+}
+'''
+
+"Dockerfile" = '''
+FROM golang:1.22-alpine AS build
+WORKDIR /src
+COPY go.mod ./
+RUN go mod download
+COPY . .
+RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o /out/app .
+
+FROM gcr.io/distroless/static-debian12
+COPY --from=build /out/app /app
+EXPOSE 8080
+ENTRYPOINT ["/app"]
+'''
+
+"README.md" = '''
+# {{project_name}}
+
+Go + Echo 后端，由 psqc 生成。
+
+```bash
+go mod tidy
+go run .        # http://127.0.0.1:8080/api/health
+go test ./...
+```
+
+- `main.go` 中间件、路由分组、优雅退出
+- `internal/handler/` 按资源分文件，用 `e.Group` 注册
+- 参数绑定用 `c.Bind`，校验失败统一返回 400
+
+作者：{{author}} · 生成于 {{date}}
+'''
+
+".gitignore" = '''
+bin/
+*.exe
+.env
+'''

@@ -1,0 +1,1134 @@
+# =====================================================================
+# Java 模板：spring boot 分层、传统 servlet、控制台、gradle 变体
+# =====================================================================
+
+[[template]]
+id = "java-web"
+name = "Java Web（Spring Boot 3 + Maven，分层架构）"
+language = "Java"
+aliases = ["javaweb", "spring", "springboot", "spring-boot"]
+tags = ["backend", "web", "java", "maven", "spring"]
+default_name = "java-web-app"
+requires = ["java", "mvn"]
+description = "Spring Boot 3 + MyBatis + Maven 的标准分层结构：controller / service / mapper / entity / dto / common / config / exception，含 mapper XML、多环境 yml、建表 SQL 与测试目录。"
+notes = [
+  "cd {{project_name}}",
+  "mvn spring-boot:run",
+  "curl http://localhost:8080/api/health",
+]
+dirs = [
+  "src/main/resources/static",
+  "src/main/resources/templates",
+  "src/test/resources",
+  "docs",
+]
+
+[template.files]
+"pom.xml" = '''
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-starter-parent</artifactId>
+        <version>3.3.5</version>
+        <relativePath/>
+    </parent>
+
+    <groupId>{{group}}</groupId>
+    <artifactId>{{artifact_id}}</artifactId>
+    <version>{{version}}</version>
+    <name>{{project_name}}</name>
+    <description>{{project_name}}</description>
+
+    <properties>
+        <java.version>17</java.version>
+        <mybatis.version>3.0.4</mybatis.version>
+    </properties>
+
+    <dependencies>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-web</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-validation</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.mybatis.spring.boot</groupId>
+            <artifactId>mybatis-spring-boot-starter</artifactId>
+            <version>${mybatis.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.mysql</groupId>
+            <artifactId>mysql-connector-j</artifactId>
+            <scope>runtime</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.springframework.boot</groupId>
+                <artifactId>spring-boot-maven-plugin</artifactId>
+            </plugin>
+        </plugins>
+    </build>
+</project>
+'''
+
+"README.md" = '''
+# {{project_name}}
+
+Spring Boot 3 + MyBatis + Maven 工程，由 psqc 生成。
+
+- 作者：{{author}}
+- 生成日期：{{date}}
+- 基础包：`{{package}}`
+
+## 目录约定
+
+| 目录 | 职责 |
+| --- | --- |
+| controller | 接收 HTTP 请求，做参数校验与结果封装 |
+| service / service.impl | 业务逻辑，接口与实现分离 |
+| mapper | MyBatis 数据访问接口，SQL 在 resources/mapper |
+| entity | 与数据库表一一对应的实体 |
+| dto | 入参对象，出参统一用 VO / record |
+| common | 通用返回体、常量、异常基类 |
+| config | Spring 配置类 |
+| exception | 全局异常处理 |
+
+## 运行
+
+```bash
+mvn spring-boot:run           # 默认 dev 环境
+mvn clean package -DskipTests # 打包
+java -jar target/{{artifact_id}}-{{version}}.jar
+```
+
+## 数据库
+
+```bash
+mysql -uroot -p < sql/schema.sql
+```
+'''
+
+".gitignore" = '''
+target/
+!.mvn/wrapper/maven-wrapper.jar
+*.class
+*.log
+logs/
+.idea/
+*.iml
+.vscode/
+.DS_Store
+.env
+'''
+
+"src/main/java/{{package_path}}/Application.java" = '''
+package {{package}};
+
+import org.mybatis.spring.annotation.MapperScan;
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+
+/**
+ * {{project_name}} 启动类。
+ *
+ * @author {{author}}
+ */
+@SpringBootApplication
+@MapperScan("{{package}}.mapper")
+public class Application {
+
+    public static void main(String[] args) {
+        SpringApplication.run(Application.class, args);
+    }
+}
+'''
+
+"src/main/java/{{package_path}}/common/ApiResult.java" = '''
+package {{package}}.common;
+
+/**
+ * 统一返回体。
+ *
+ * @param code    0 表示成功
+ * @param message 提示信息
+ * @param data    业务数据
+ */
+public record ApiResult<T>(int code, String message, T data) {
+
+    public static <T> ApiResult<T> ok(T data) {
+        return new ApiResult<>(0, "ok", data);
+    }
+
+    public static <T> ApiResult<T> fail(int code, String message) {
+        return new ApiResult<>(code, message, null);
+    }
+}
+'''
+
+"src/main/java/{{package_path}}/common/BizException.java" = '''
+package {{package}}.common;
+
+/**
+ * 业务异常，由全局异常处理器统一转换为 ApiResult。
+ */
+public class BizException extends RuntimeException {
+
+    private final int code;
+
+    public BizException(String message) {
+        this(400, message);
+    }
+
+    public BizException(int code, String message) {
+        super(message);
+        this.code = code;
+    }
+
+    public int getCode() {
+        return code;
+    }
+}
+'''
+
+"src/main/java/{{package_path}}/controller/HealthController.java" = '''
+package {{package}}.controller;
+
+import {{package}}.common.ApiResult;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController
+@RequestMapping("/api/health")
+public class HealthController {
+
+    @GetMapping
+    public ApiResult<String> health() {
+        return ApiResult.ok("up");
+    }
+}
+'''
+
+"src/main/java/{{package_path}}/controller/UserController.java" = '''
+package {{package}}.controller;
+
+import {{package}}.common.ApiResult;
+import {{package}}.dto.UserCreateRequest;
+import {{package}}.entity.User;
+import {{package}}.service.UserService;
+import jakarta.validation.Valid;
+import java.util.List;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController
+@RequestMapping("/api/users")
+public class UserController {
+
+    private final UserService userService;
+
+    public UserController(UserService userService) {
+        this.userService = userService;
+    }
+
+    @GetMapping
+    public ApiResult<List<User>> list() {
+        return ApiResult.ok(userService.list());
+    }
+
+    @GetMapping("/{id}")
+    public ApiResult<User> detail(@PathVariable Long id) {
+        return ApiResult.ok(userService.get(id));
+    }
+
+    @PostMapping
+    public ApiResult<Long> create(@Valid @RequestBody UserCreateRequest request) {
+        return ApiResult.ok(userService.create(request));
+    }
+}
+'''
+
+"src/main/java/{{package_path}}/service/UserService.java" = '''
+package {{package}}.service;
+
+import {{package}}.dto.UserCreateRequest;
+import {{package}}.entity.User;
+import java.util.List;
+
+public interface UserService {
+
+    List<User> list();
+
+    User get(Long id);
+
+    Long create(UserCreateRequest request);
+}
+'''
+
+"src/main/java/{{package_path}}/service/impl/UserServiceImpl.java" = '''
+package {{package}}.service.impl;
+
+import {{package}}.common.BizException;
+import {{package}}.dto.UserCreateRequest;
+import {{package}}.entity.User;
+import {{package}}.mapper.UserMapper;
+import {{package}}.service.UserService;
+import java.time.LocalDateTime;
+import java.util.List;
+import org.springframework.stereotype.Service;
+
+@Service
+public class UserServiceImpl implements UserService {
+
+    private final UserMapper userMapper;
+
+    public UserServiceImpl(UserMapper userMapper) {
+        this.userMapper = userMapper;
+    }
+
+    @Override
+    public List<User> list() {
+        return userMapper.findAll();
+    }
+
+    @Override
+    public User get(Long id) {
+        User user = userMapper.findById(id);
+        if (user == null) {
+            throw new BizException(404, "用户不存在：" + id);
+        }
+        return user;
+    }
+
+    @Override
+    public Long create(UserCreateRequest request) {
+        User user = new User();
+        user.setUsername(request.username());
+        user.setEmail(request.email());
+        user.setCreatedAt(LocalDateTime.now());
+        userMapper.insert(user);
+        return user.getId();
+    }
+}
+'''
+
+"src/main/java/{{package_path}}/mapper/UserMapper.java" = '''
+package {{package}}.mapper;
+
+import {{package}}.entity.User;
+import java.util.List;
+import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Param;
+
+/**
+ * SQL 写在 resources/mapper/UserMapper.xml。
+ */
+@Mapper
+public interface UserMapper {
+
+    List<User> findAll();
+
+    User findById(@Param("id") Long id);
+
+    int insert(User user);
+}
+'''
+
+"src/main/java/{{package_path}}/entity/User.java" = '''
+package {{package}}.entity;
+
+import java.time.LocalDateTime;
+
+public class User {
+
+    private Long id;
+    private String username;
+    private String email;
+    private LocalDateTime createdAt;
+
+    public Long getId() {
+        return id;
+    }
+
+    public void setId(Long id) {
+        this.id = id;
+    }
+
+    public String getUsername() {
+        return username;
+    }
+
+    public void setUsername(String username) {
+        this.username = username;
+    }
+
+    public String getEmail() {
+        return email;
+    }
+
+    public void setEmail(String email) {
+        this.email = email;
+    }
+
+    public LocalDateTime getCreatedAt() {
+        return createdAt;
+    }
+
+    public void setCreatedAt(LocalDateTime createdAt) {
+        this.createdAt = createdAt;
+    }
+}
+'''
+
+"src/main/java/{{package_path}}/dto/UserCreateRequest.java" = '''
+package {{package}}.dto;
+
+import jakarta.validation.constraints.Email;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
+
+public record UserCreateRequest(
+        @NotBlank(message = "用户名不能为空")
+        @Size(max = 32, message = "用户名最长 32 个字符")
+        String username,
+
+        @Email(message = "邮箱格式不正确")
+        String email
+) {
+}
+'''
+
+"src/main/java/{{package_path}}/config/WebConfig.java" = '''
+package {{package}}.config;
+
+import org.springframework.context.annotation.Configuration;
+import org.springframework.web.servlet.config.annotation.CorsRegistry;
+import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
+
+@Configuration
+public class WebConfig implements WebMvcConfigurer {
+
+    @Override
+    public void addCorsMappings(CorsRegistry registry) {
+        registry.addMapping("/api/**")
+                .allowedOriginPatterns("*")
+                .allowedMethods("GET", "POST", "PUT", "DELETE", "OPTIONS")
+                .allowCredentials(true)
+                .maxAge(3600);
+    }
+}
+'''
+
+"src/main/java/{{package_path}}/exception/GlobalExceptionHandler.java" = '''
+package {{package}}.exception;
+
+import {{package}}.common.ApiResult;
+import {{package}}.common.BizException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+
+@RestControllerAdvice
+public class GlobalExceptionHandler {
+
+    private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
+
+    @ExceptionHandler(BizException.class)
+    public ApiResult<Void> handleBiz(BizException e) {
+        return ApiResult.fail(e.getCode(), e.getMessage());
+    }
+
+    @ExceptionHandler(MethodArgumentNotValidException.class)
+    public ApiResult<Void> handleInvalid(MethodArgumentNotValidException e) {
+        String message = e.getBindingResult().getFieldErrors().stream()
+                .findFirst()
+                .map(err -> err.getDefaultMessage())
+                .orElse("参数校验失败");
+        return ApiResult.fail(400, message);
+    }
+
+    @ExceptionHandler(Exception.class)
+    public ApiResult<Void> handleOther(Exception e) {
+        log.error("未处理异常", e);
+        return ApiResult.fail(500, "服务器内部错误");
+    }
+}
+'''
+
+"src/main/resources/application.yml" = '''
+server:
+  port: 8080
+
+spring:
+  application:
+    name: {{artifact_id}}
+  profiles:
+    active: dev
+  jackson:
+    default-property-inclusion: non_null
+
+mybatis:
+  mapper-locations: classpath:mapper/*.xml
+  type-aliases-package: {{package}}.entity
+  configuration:
+    map-underscore-to-camel-case: true
+
+logging:
+  level:
+    {{package}}: debug
+'''
+
+"src/main/resources/application-dev.yml" = '''
+spring:
+  datasource:
+    url: jdbc:mysql://localhost:3306/{{snake}}?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai
+    username: root
+    password: root
+    driver-class-name: com.mysql.cj.jdbc.Driver
+'''
+
+"src/main/resources/mapper/UserMapper.xml" = '''
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="{{package}}.mapper.UserMapper">
+
+    <resultMap id="UserMap" type="{{package}}.entity.User">
+        <id column="id" property="id"/>
+        <result column="username" property="username"/>
+        <result column="email" property="email"/>
+        <result column="created_at" property="createdAt"/>
+    </resultMap>
+
+    <select id="findAll" resultMap="UserMap">
+        SELECT id, username, email, created_at FROM sys_user ORDER BY id DESC
+    </select>
+
+    <select id="findById" resultMap="UserMap">
+        SELECT id, username, email, created_at FROM sys_user WHERE id = #{id}
+    </select>
+
+    <insert id="insert" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO sys_user (username, email, created_at)
+        VALUES (#{username}, #{email}, #{createdAt})
+    </insert>
+</mapper>
+'''
+
+"src/test/java/{{package_path}}/ApplicationTests.java" = '''
+package {{package}};
+
+import org.junit.jupiter.api.Test;
+import org.springframework.boot.test.context.SpringBootTest;
+
+@SpringBootTest
+class ApplicationTests {
+
+    @Test
+    void contextLoads() {
+    }
+}
+'''
+
+"sql/schema.sql" = '''
+CREATE DATABASE IF NOT EXISTS `{{snake}}` DEFAULT CHARACTER SET utf8mb4;
+USE `{{snake}}`;
+
+DROP TABLE IF EXISTS `sys_user`;
+CREATE TABLE `sys_user` (
+  `id`         BIGINT       NOT NULL AUTO_INCREMENT COMMENT '主键',
+  `username`   VARCHAR(32)  NOT NULL COMMENT '用户名',
+  `email`      VARCHAR(128) DEFAULT NULL COMMENT '邮箱',
+  `created_at` DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_username` (`username`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='用户表';
+'''
+
+"docs/architecture.md" = '''
+# {{project_name}} 架构说明
+
+请求链路：`Controller -> Service -> Mapper -> MySQL`，返回统一包装为 `ApiResult`。
+
+- 新增一个业务模块：在 entity/dto 定义数据、mapper 写 SQL、service 写逻辑、controller 暴露接口。
+- 参数校验放在 DTO 上（jakarta.validation），业务规则放在 Service。
+- 异常不要吞掉，统一抛 BizException 交给 GlobalExceptionHandler。
+'''
+
+# ---------------------------------------------------------------------
+
+[[template]]
+id = "java-servlet"
+name = "Java Web（传统 Servlet + JSP + WAR）"
+language = "Java"
+aliases = ["servlet", "jsp", "javaweb-classic"]
+tags = ["backend", "web", "java", "maven"]
+default_name = "servlet-app"
+requires = ["java", "mvn"]
+description = "传统 Java Web 工程：src/main/webapp + WEB-INF/web.xml，Servlet / Filter / Listener / DAO 分层，适合老项目与教学场景。"
+notes = [
+  "mvn package",
+  "mvn cargo:run 或部署 target/*.war 到 Tomcat",
+]
+dirs = [
+  "src/main/webapp/WEB-INF/views",
+  "src/main/webapp/static/js",
+  "src/main/webapp/static/images",
+  "src/main/java/{{package_path}}/dao",
+  "src/main/java/{{package_path}}/model",
+  "src/main/java/{{package_path}}/service",
+  "src/test/java/{{package_path}}",
+]
+
+[template.files]
+"pom.xml" = '''
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <groupId>{{group}}</groupId>
+    <artifactId>{{artifact_id}}</artifactId>
+    <version>{{version}}</version>
+    <packaging>war</packaging>
+    <name>{{project_name}}</name>
+
+    <properties>
+        <maven.compiler.source>17</maven.compiler.source>
+        <maven.compiler.target>17</maven.compiler.target>
+        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+    </properties>
+
+    <dependencies>
+        <dependency>
+            <groupId>jakarta.servlet</groupId>
+            <artifactId>jakarta.servlet-api</artifactId>
+            <version>6.0.0</version>
+            <scope>provided</scope>
+        </dependency>
+        <dependency>
+            <groupId>jakarta.servlet.jsp.jstl</groupId>
+            <artifactId>jakarta.servlet.jsp.jstl-api</artifactId>
+            <version>3.0.0</version>
+        </dependency>
+        <dependency>
+            <groupId>com.mysql</groupId>
+            <artifactId>mysql-connector-j</artifactId>
+            <version>8.4.0</version>
+        </dependency>
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <version>5.10.2</version>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <finalName>{{artifact_id}}</finalName>
+        <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-war-plugin</artifactId>
+                <version>3.4.0</version>
+                <configuration>
+                    <failOnMissingWebXml>false</failOnMissingWebXml>
+                </configuration>
+            </plugin>
+        </plugins>
+    </build>
+</project>
+'''
+
+"src/main/webapp/WEB-INF/web.xml" = '''
+<?xml version="1.0" encoding="UTF-8"?>
+<web-app xmlns="https://jakarta.ee/xml/ns/jakartaee"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="https://jakarta.ee/xml/ns/jakartaee
+                             https://jakarta.ee/xml/ns/jakartaee/web-app_6_0.xsd"
+         version="6.0">
+
+    <display-name>{{project_name}}</display-name>
+
+    <welcome-file-list>
+        <welcome-file>index.jsp</welcome-file>
+    </welcome-file-list>
+
+    <filter>
+        <filter-name>encodingFilter</filter-name>
+        <filter-class>{{package}}.filter.EncodingFilter</filter-class>
+        <init-param>
+            <param-name>encoding</param-name>
+            <param-value>UTF-8</param-value>
+        </init-param>
+    </filter>
+    <filter-mapping>
+        <filter-name>encodingFilter</filter-name>
+        <url-pattern>/*</url-pattern>
+    </filter-mapping>
+
+    <listener>
+        <listener-class>{{package}}.listener.AppListener</listener-class>
+    </listener>
+</web-app>
+'''
+
+"src/main/webapp/index.jsp" = '''
+<%@ page contentType="text/html;charset=UTF-8" language="java" %>
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>{{project_name}}</title>
+    <link rel="stylesheet" href="${pageContext.request.contextPath}/static/css/style.css">
+</head>
+<body>
+<h1>{{project_name}}</h1>
+<p>由 psqc 生成，作者 {{author}}</p>
+<p><a href="${pageContext.request.contextPath}/hello">调用 HelloServlet</a></p>
+</body>
+</html>
+'''
+
+"src/main/webapp/static/css/style.css" = '''
+:root {
+    color-scheme: light dark;
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+body {
+    margin: 0 auto;
+    max-width: 720px;
+    padding: 48px 24px;
+    line-height: 1.7;
+}
+
+h1 {
+    font-size: 28px;
+}
+'''
+
+"src/main/java/{{package_path}}/servlet/HelloServlet.java" = '''
+package {{package}}.servlet;
+
+import jakarta.servlet.ServletException;
+import jakarta.servlet.annotation.WebServlet;
+import jakarta.servlet.http.HttpServlet;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import java.io.IOException;
+
+@WebServlet(name = "helloServlet", urlPatterns = "/hello")
+public class HelloServlet extends HttpServlet {
+
+    @Override
+    protected void doGet(HttpServletRequest req, HttpServletResponse resp)
+            throws ServletException, IOException {
+        req.setAttribute("message", "Hello from {{project_name}}");
+        req.getRequestDispatcher("/WEB-INF/views/hello.jsp").forward(req, resp);
+    }
+}
+'''
+
+"src/main/java/{{package_path}}/filter/EncodingFilter.java" = '''
+package {{package}}.filter;
+
+import jakarta.servlet.Filter;
+import jakarta.servlet.FilterChain;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.ServletRequest;
+import jakarta.servlet.ServletResponse;
+import java.io.IOException;
+
+public class EncodingFilter implements Filter {
+
+    private String encoding = "UTF-8";
+
+    @Override
+    public void init(jakarta.servlet.FilterConfig config) {
+        String value = config.getInitParameter("encoding");
+        if (value != null && !value.isBlank()) {
+            this.encoding = value;
+        }
+    }
+
+    @Override
+    public void doFilter(ServletRequest request, ServletResponse response, FilterChain chain)
+            throws IOException, ServletException {
+        request.setCharacterEncoding(encoding);
+        response.setCharacterEncoding(encoding);
+        chain.doFilter(request, response);
+    }
+}
+'''
+
+"src/main/java/{{package_path}}/listener/AppListener.java" = '''
+package {{package}}.listener;
+
+import jakarta.servlet.ServletContextEvent;
+import jakarta.servlet.ServletContextListener;
+import java.time.LocalDateTime;
+
+public class AppListener implements ServletContextListener {
+
+    @Override
+    public void contextInitialized(ServletContextEvent sce) {
+        sce.getServletContext().setAttribute("startedAt", LocalDateTime.now());
+        sce.getServletContext().log("{{project_name}} 启动");
+    }
+
+    @Override
+    public void contextDestroyed(ServletContextEvent sce) {
+        sce.getServletContext().log("{{project_name}} 关闭");
+    }
+}
+'''
+
+"src/main/webapp/WEB-INF/views/hello.jsp" = '''
+<%@ page contentType="text/html;charset=UTF-8" language="java" %>
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>Hello</title>
+</head>
+<body>
+<h1>${message}</h1>
+<p>启动时间：${applicationScope.startedAt}</p>
+<a href="${pageContext.request.contextPath}/">返回首页</a>
+</body>
+</html>
+'''
+
+"README.md" = '''
+# {{project_name}}
+
+传统 Java Web 工程（Servlet 6 + JSP + WAR），由 psqc 生成。
+
+## 结构
+
+- `src/main/java/{{package_path}}/servlet` 控制器
+- `filter` / `listener` 过滤器与监听器
+- `dao` / `service` / `model` 数据与业务分层
+- `src/main/webapp/WEB-INF/views` JSP 视图
+- `src/main/webapp/static` 静态资源
+
+## 构建
+
+```bash
+mvn clean package
+# 把 target/{{artifact_id}}.war 丢进 Tomcat 10+ 的 webapps 即可
+```
+'''
+
+".gitignore" = '''
+target/
+*.class
+*.war
+*.log
+.idea/
+*.iml
+.vscode/
+.DS_Store
+'''
+
+# ---------------------------------------------------------------------
+
+[[template]]
+id = "java-cli"
+name = "Java 控制台应用（Maven + shade）"
+language = "Java"
+aliases = ["javacli", "java-console"]
+tags = ["cli", "java", "maven"]
+default_name = "java-cli-app"
+requires = ["java", "mvn"]
+description = "带参数解析、日志与单元测试的 Java 命令行工程，打包成可直接运行的 fat jar。"
+notes = ["mvn -q package", "java -jar target/{{artifact_id}}-{{version}}.jar --name world"]
+dirs = ["src/test/java/{{package_path}}"]
+
+[template.files]
+"pom.xml" = '''
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <groupId>{{group}}</groupId>
+    <artifactId>{{artifact_id}}</artifactId>
+    <version>{{version}}</version>
+    <name>{{project_name}}</name>
+
+    <properties>
+        <maven.compiler.source>17</maven.compiler.source>
+        <maven.compiler.target>17</maven.compiler.target>
+        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+    </properties>
+
+    <dependencies>
+        <dependency>
+            <groupId>org.slf4j</groupId>
+            <artifactId>slf4j-simple</artifactId>
+            <version>2.0.13</version>
+        </dependency>
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <version>5.10.2</version>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <finalName>{{artifact_id}}</finalName>
+        <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-shade-plugin</artifactId>
+                <version>3.5.3</version>
+                <executions>
+                    <execution>
+                        <phase>package</phase>
+                        <goals><goal>shade</goal></goals>
+                        <configuration>
+                            <transformers>
+                                <transformer implementation="org.apache.maven.plugins.shade.resource.ManifestResourceTransformer">
+                                    <mainClass>{{package}}.App</mainClass>
+                                </transformer>
+                            </transformers>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
+    </build>
+</project>
+'''
+
+"src/main/java/{{package_path}}/App.java" = '''
+package {{package}};
+
+import {{package}}.core.Greeter;
+import java.util.HashMap;
+import java.util.Map;
+
+/**
+ * {{project_name}} 入口。支持 --name=xxx / --verbose。
+ */
+public final class App {
+
+    public static void main(String[] args) {
+        Map<String, String> opts = parse(args);
+        String name = opts.getOrDefault("name", "world");
+        System.out.println(new Greeter().greet(name));
+    }
+
+    static Map<String, String> parse(String[] args) {
+        Map<String, String> opts = new HashMap<>();
+        for (String arg : args) {
+            if (arg.startsWith("--")) {
+                String body = arg.substring(2);
+                int idx = body.indexOf('=');
+                if (idx > 0) {
+                    opts.put(body.substring(0, idx), body.substring(idx + 1));
+                } else {
+                    opts.put(body, "true");
+                }
+            }
+        }
+        return opts;
+    }
+}
+'''
+
+"src/main/java/{{package_path}}/core/Greeter.java" = '''
+package {{package}}.core;
+
+import java.time.LocalDateTime;
+
+public class Greeter {
+
+    public String greet(String name) {
+        return "Hello, " + name + "! (" + LocalDateTime.now() + ")";
+    }
+}
+'''
+
+"src/test/java/{{package_path}}/GreeterTest.java" = '''
+package {{package}};
+
+import {{package}}.core.Greeter;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import org.junit.jupiter.api.Test;
+
+class GreeterTest {
+
+    @Test
+    void greetsWithName() {
+        assertTrue(new Greeter().greet("psqc").startsWith("Hello, psqc!"));
+    }
+}
+'''
+
+"README.md" = '''
+# {{project_name}}
+
+Java 命令行工程，`mvn package` 后得到可执行 fat jar。
+
+```bash
+mvn -q package
+java -jar target/{{artifact_id}}-{{version}}.jar --name=psqc
+```
+'''
+
+".gitignore" = '''
+target/
+*.class
+.idea/
+*.iml
+.vscode/
+.DS_Store
+'''
+
+# ---------------------------------------------------------------------
+
+[[template]]
+id = "java-web-gradle"
+name = "Java Web（Spring Boot 3 + Gradle Kotlin DSL）"
+language = "Java"
+aliases = ["javaweb-gradle", "spring-gradle"]
+tags = ["backend", "web", "java", "gradle"]
+default_name = "gradle-web-app"
+requires = ["java", "gradle"]
+description = "与 java-web 相同的分层思路，构建换成 Gradle Kotlin DSL，含 wrapper 约定的目录。"
+notes = ["gradle wrapper --gradle-version 8.10", "./gradlew bootRun"]
+dirs = [
+  "src/main/resources/static",
+  "src/main/resources/templates",
+  "src/test/resources",
+  "docs",
+]
+
+[template.files]
+"settings.gradle.kts" = '''
+rootProject.name = "{{artifact_id}}"
+'''
+
+"build.gradle.kts" = '''
+plugins {
+    java
+    id("org.springframework.boot") version "3.3.5"
+    id("io.spring.dependency-management") version "1.1.6"
+}
+
+group = "{{group}}"
+version = "{{version}}"
+
+java {
+    toolchain { languageVersion = JavaLanguageVersion.of(17) }
+}
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    implementation("org.springframework.boot:spring-boot-starter-web")
+    implementation("org.springframework.boot:spring-boot-starter-validation")
+    testImplementation("org.springframework.boot:spring-boot-starter-test")
+}
+
+tasks.withType<Test> {
+    useJUnitPlatform()
+}
+'''
+
+"gradle.properties" = '''
+org.gradle.jvmargs=-Xmx1g
+org.gradle.parallel=true
+org.gradle.caching=true
+'''
+
+"src/main/java/{{package_path}}/Application.java" = '''
+package {{package}};
+
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+
+@SpringBootApplication
+public class Application {
+
+    public static void main(String[] args) {
+        SpringApplication.run(Application.class, args);
+    }
+}
+'''
+
+"src/main/java/{{package_path}}/controller/HelloController.java" = '''
+package {{package}}.controller;
+
+import java.util.Map;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController
+public class HelloController {
+
+    @GetMapping("/api/hello")
+    public Map<String, Object> hello() {
+        return Map.of("app", "{{project_name}}", "status", "ok");
+    }
+}
+'''
+
+"src/main/resources/application.yml" = '''
+server:
+  port: 8080
+
+spring:
+  application:
+    name: {{artifact_id}}
+'''
+
+"README.md" = '''
+# {{project_name}}
+
+Spring Boot 3 + Gradle（Kotlin DSL）工程。
+
+```bash
+gradle wrapper --gradle-version 8.10
+./gradlew bootRun
+```
+'''
+
+".gitignore" = '''
+.gradle/
+build/
+!gradle/wrapper/gradle-wrapper.jar
+.idea/
+*.iml
+.vscode/
+.DS_Store
+'''

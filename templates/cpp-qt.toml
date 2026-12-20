@@ -1,0 +1,234 @@
+# =====================================================================
+# C++ Qt6 桌面应用（CMake + Widgets）
+# =====================================================================
+
+[[template]]
+id = "cpp-qt"
+name = "C++ Qt6 桌面应用"
+language = "C++"
+aliases = ["qt", "qt6", "cpp-gui"]
+tags = ["cpp", "desktop", "gui", "qt"]
+default_name = "qt-app"
+requires = ["cmake"]
+description = "Qt6 Widgets 桌面程序：CMake + AUTOMOC、QMainWindow + 信号槽、菜单、跨平台打包要点。"
+notes = [
+  "cd {{project_name}}",
+  "cmake -S . -B build -DCMAKE_PREFIX_PATH=<Qt6 安装路径>",
+  "cmake --build build --config Release",
+]
+dirs = [
+  "resources",
+  "src",
+]
+
+[template.files]
+"CMakeLists.txt" = '''
+cmake_minimum_required(VERSION 3.21)
+project({{slug}} VERSION {{version}} LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_AUTOMOC ON)
+set(CMAKE_AUTORCC ON)
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+
+find_package(Qt6 6.5 REQUIRED COMPONENTS Widgets)
+qt_standard_project_setup()
+
+qt_add_executable({{slug}}
+  src/main.cpp
+  src/mainwindow.cpp
+  src/mainwindow.h
+)
+
+target_link_libraries({{slug}} PRIVATE Qt6::Widgets)
+
+target_compile_options({{slug}} PRIVATE
+  $<$<CXX_COMPILER_ID:MSVC>:/W4;/permissive->
+  $<$<NOT:$<CXX_COMPILER_ID:MSVC>>:-Wall;-Wextra>
+)
+
+set_target_properties({{slug}} PROPERTIES
+  WIN32_EXECUTABLE ON
+  MACOSX_BUNDLE ON
+)
+
+include(GNUInstallDirs)
+install(TARGETS {{slug}}
+  RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
+  BUNDLE DESTINATION .
+)
+'''
+
+"src/mainwindow.h" = '''
+#pragma once
+
+#include <QMainWindow>
+
+class QLabel;
+class QPlainTextEdit;
+
+class MainWindow : public QMainWindow
+{
+    Q_OBJECT
+
+public:
+    explicit MainWindow(QWidget *parent = nullptr);
+
+private slots:
+    void onIncrement();
+    void onClearLog();
+    void onAbout();
+
+private:
+    void writeLog(const QString &message);
+
+    int m_count = 0;
+    QLabel *m_label = nullptr;
+    QPlainTextEdit *m_log = nullptr;
+};
+'''
+
+"src/mainwindow.cpp" = '''
+#include "mainwindow.h"
+
+#include <QAction>
+#include <QDateTime>
+#include <QHBoxLayout>
+#include <QLabel>
+#include <QMenuBar>
+#include <QMessageBox>
+#include <QPlainTextEdit>
+#include <QPushButton>
+#include <QVBoxLayout>
+#include <QWidget>
+
+MainWindow::MainWindow(QWidget *parent)
+    : QMainWindow(parent)
+{
+    setWindowTitle(QStringLiteral("{{project_name}}"));
+    resize(880, 600);
+
+    auto *fileMenu = menuBar()->addMenu(tr("文件(&F)"));
+    auto *quitAction = fileMenu->addAction(tr("退出(&Q)"));
+    quitAction->setShortcut(QKeySequence::Quit);
+    connect(quitAction, &QAction::triggered, this, &QWidget::close);
+
+    auto *helpMenu = menuBar()->addMenu(tr("帮助(&H)"));
+    auto *aboutAction = helpMenu->addAction(tr("关于(&A)"));
+    connect(aboutAction, &QAction::triggered, this, &MainWindow::onAbout);
+
+    m_label = new QLabel(tr("点击按钮试试"), this);
+    m_label->setAlignment(Qt::AlignCenter);
+    m_label->setStyleSheet(QStringLiteral("font-size: 20px; padding: 12px;"));
+
+    auto *incrementButton = new QPushButton(tr("点我 +1"), this);
+    auto *clearButton = new QPushButton(tr("清空日志"), this);
+    connect(incrementButton, &QPushButton::clicked, this, &MainWindow::onIncrement);
+    connect(clearButton, &QPushButton::clicked, this, &MainWindow::onClearLog);
+
+    m_log = new QPlainTextEdit(this);
+    m_log->setReadOnly(true);
+    m_log->setPlaceholderText(tr("操作日志会出现在这里"));
+
+    auto *buttons = new QHBoxLayout;
+    buttons->addWidget(incrementButton);
+    buttons->addWidget(clearButton);
+    buttons->addStretch(1);
+
+    auto *layout = new QVBoxLayout;
+    layout->addWidget(m_label);
+    layout->addLayout(buttons);
+    layout->addWidget(m_log, 1);
+
+    auto *central = new QWidget(this);
+    central->setLayout(layout);
+    setCentralWidget(central);
+
+    writeLog(tr("应用已启动"));
+}
+
+void MainWindow::onIncrement()
+{
+    ++m_count;
+    m_label->setText(tr("已点击 %1 次").arg(m_count));
+    writeLog(tr("点击第 %1 次").arg(m_count));
+}
+
+void MainWindow::onClearLog()
+{
+    m_log->clear();
+}
+
+void MainWindow::onAbout()
+{
+    QMessageBox::about(this, tr("关于"),
+                       tr("{{project_name}}\n\n版本 {{version}}\n作者 {{author}}"));
+}
+
+void MainWindow::writeLog(const QString &message)
+{
+    const QString stamp = QDateTime::currentDateTime().toString(QStringLiteral("HH:mm:ss"));
+    m_log->appendPlainText(QStringLiteral("[%1] %2").arg(stamp, message));
+}
+'''
+
+"src/main.cpp" = '''
+#include <QApplication>
+
+#include "mainwindow.h"
+
+int main(int argc, char *argv[])
+{
+    QApplication app(argc, argv);
+    app.setApplicationName(QStringLiteral("{{project_name}}"));
+    app.setApplicationVersion(QStringLiteral("{{version}}"));
+    app.setOrganizationName(QStringLiteral("{{author}}"));
+
+    MainWindow window;
+    window.show();
+
+    return app.exec();
+}
+'''
+
+"README.md" = '''
+# {{project_name}}
+
+C++ Qt6 Widgets 桌面应用，由 psqc 生成。
+
+```bash
+# 配置时告诉 CMake Qt6 在哪（Windows 一般是 C:/Qt/6.7.2/msvc2022_64）
+cmake -S . -B build -DCMAKE_PREFIX_PATH=C:/Qt/6.7.2/msvc2022_64
+cmake --build build --config Release
+./build/Release/{{slug}}
+```
+
+- `src/mainwindow.{h,cpp}` 窗口与信号槽，`Q_OBJECT` 由 AUTOMOC 处理
+- `src/main.cpp` 创建 QApplication
+- `resources/` 放图标，后续用 `qt_add_resources` 或 `.qrc` 编译进二进制
+
+打包：Windows 用 `windeployqt`，macOS 用 `macdeployqt`；也可以用 CPack 生成安装包。
+
+作者：{{author}} · 生成于 {{date}}
+'''
+
+".gitignore" = '''
+build/
+build-*/
+CMakeCache.txt
+CMakeFiles/
+*.user
+.vs/
+.vscode/
+compile_commands.json
+.DS_Store
+'''
+
+".clang-format" = '''
+BasedOnStyle: LLVM
+IndentWidth: 4
+ColumnLimit: 100
+AccessModifierOffset: -4
+BreakBeforeBraces: Allman
+'''

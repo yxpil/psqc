@@ -1,0 +1,260 @@
+# =====================================================================
+# pnpm workspace + Turborepo 单仓（monorepo）
+# =====================================================================
+
+[[template]]
+id = "monorepo-pnpm"
+name = "pnpm Monorepo（Turborepo）"
+language = "TypeScript"
+aliases = ["pnpm-mono", "ts-mono", "workspace-ts"]
+tags = ["monorepo", "typescript", "tooling"]
+default_name = "monorepo"
+requires = ["node", "npm"]
+description = "pnpm workspace + Turborepo：apps 与 packages 分层、共享 TS 配置、跨包依赖、任务缓存与并行。"
+notes = [
+  "cd {{project_name}}",
+  "npm i -g pnpm",
+  "pnpm install",
+  "pnpm dev",
+]
+dirs = [
+  "apps/web/src",
+  "packages/ui/src",
+]
+
+[template.files]
+"package.json" = '''
+{
+  "name": "{{slug}}",
+  "private": true,
+  "version": "{{version}}",
+  "description": "{{project_name}}",
+  "author": "{{author}}",
+  "license": "{{license}}",
+  "packageManager": "pnpm@9.10.0",
+  "scripts": {
+    "dev": "turbo run dev",
+    "build": "turbo run build",
+    "typecheck": "turbo run typecheck",
+    "clean": "turbo run clean && rimraf node_modules"
+  },
+  "devDependencies": {
+    "rimraf": "^6.0.1",
+    "turbo": "^2.1.2",
+    "typescript": "^5.6.2"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
+'''
+
+"pnpm-workspace.yaml" = '''
+packages:
+  - "apps/*"
+  - "packages/*"
+'''
+
+"turbo.json" = '''
+{
+  "$schema": "https://turbo.build/schema.json",
+  "tasks": {
+    "build": {
+      "dependsOn": ["^build"],
+      "outputs": ["dist/**"]
+    },
+    "dev": {
+      "cache": false,
+      "persistent": true
+    },
+    "typecheck": {
+      "dependsOn": ["^build"]
+    },
+    "clean": {
+      "cache": false
+    }
+  }
+}
+'''
+
+"tsconfig.base.json" = '''
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "skipLibCheck": true,
+    "esModuleInterop": true,
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "verbatimModuleSyntax": true,
+    "noEmit": true
+  }
+}
+'''
+
+".npmrc" = '''
+strict-peer-dependencies=false
+auto-install-peers=true
+'''
+
+"apps/web/package.json" = '''
+{
+  "name": "@{{slug}}/web",
+  "version": "{{version}}",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "typecheck": "tsc --noEmit",
+    "clean": "rimraf dist"
+  },
+  "dependencies": {
+    "@{{slug}}/ui": "workspace:*"
+  },
+  "devDependencies": {
+    "typescript": "^5.6.2",
+    "vite": "^5.4.8"
+  }
+}
+'''
+
+"apps/web/tsconfig.json" = '''
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "types": ["vite/client"]
+  },
+  "include": ["src/**/*.ts", "vite.config.ts"]
+}
+'''
+
+"apps/web/vite.config.ts" = '''
+import { defineConfig } from 'vite';
+
+export default defineConfig({
+  server: { port: 5173 },
+  build: { outDir: 'dist' },
+});
+'''
+
+"apps/web/index.html" = '''
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>{{project_name}}</title>
+  </head>
+  <body>
+    <div id="app"></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
+'''
+
+"apps/web/src/main.ts" = '''
+import { createButton, formatTitle } from '@{{slug}}/ui';
+
+const app = document.querySelector<HTMLDivElement>('#app')!;
+
+app.innerHTML = `
+  <h1>${formatTitle('{{project_name}}')}</h1>
+  <p>这是 apps/web，按钮组件来自 packages/ui。</p>
+`;
+
+let count = 0;
+const button = createButton('点我 +1', () => {
+  count += 1;
+  button.textContent = `已点击 ${count} 次`;
+});
+
+app.append(button);
+'''
+
+"packages/ui/package.json" = '''
+{
+  "name": "@{{slug}}/ui",
+  "version": "{{version}}",
+  "private": true,
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "build": "echo \"ui 以源码形式被 app 直接引用，无需构建\"",
+    "typecheck": "tsc --noEmit",
+    "clean": "rimraf dist"
+  },
+  "devDependencies": {
+    "typescript": "^5.6.2"
+  }
+}
+'''
+
+"packages/ui/tsconfig.json" = '''
+{
+  "extends": "../../tsconfig.base.json",
+  "include": ["src/**/*.ts"]
+}
+'''
+
+"packages/ui/src/index.ts" = '''
+export { createButton } from './button';
+export { formatTitle } from './format';
+'''
+
+"packages/ui/src/button.ts" = '''
+export function createButton(label: string, onClick: () => void): HTMLButtonElement {
+  const button = document.createElement('button');
+  button.textContent = label;
+  button.style.cssText = 'padding:8px 16px;cursor:pointer;border-radius:8px;';
+  button.addEventListener('click', onClick);
+  return button;
+}
+'''
+
+"packages/ui/src/format.ts" = '''
+/** 统一标题格式，示例共享逻辑。 */
+export function formatTitle(text: string): string {
+  return text.trim().replace(/\s+/g, ' ');
+}
+'''
+
+"README.md" = '''
+# {{project_name}}
+
+pnpm workspace + Turborepo 单仓，由 psqc 生成。
+
+```bash
+npm i -g pnpm
+pnpm install
+pnpm dev        # turbo 并行启动 apps/*
+pnpm build      # 按依赖顺序构建，带缓存
+pnpm typecheck
+```
+
+## 结构
+
+- `apps/web` 应用（Vite + TS），依赖 `@{{slug}}/ui`
+- `packages/ui` 共享组件库，以源码形式被引用，改完即生效
+- `turbo.json` 定义任务依赖与缓存，`tsconfig.base.json` 统一编译选项
+
+新增包：在 `apps/` 或 `packages/` 下建目录 + `package.json`，`pnpm install` 自动纳入 workspace。
+
+作者：{{author}} · 生成于 {{date}}
+'''
+
+".gitignore" = '''
+node_modules
+dist
+.turbo
+*.log
+.DS_Store
+'''

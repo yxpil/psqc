@@ -1,0 +1,850 @@
+# =====================================================================
+# Rust 模板：CLI 工具 / 库 / workspace / Axum 服务
+# =====================================================================
+
+[[template]]
+id = "rust-cli"
+name = "Rust 命令行工具（clap + anyhow）"
+language = "Rust"
+aliases = ["rust", "rust-bin", "cli-rs"]
+tags = ["cli", "rust", "backend"]
+default_name = "rust-cli"
+requires = ["cargo"]
+description = "标准 Rust 二进制工程：clap 子命令、anyhow 错误、模块化 commands 目录、单元测试、rustfmt/clippy 配置与发布 profile。"
+notes = ["cd {{project_name}}", "cargo run -- hello --name psqc", "cargo test", "cargo build --release"]
+dirs = ["src/commands", "tests", "docs"]
+
+[template.files]
+"Cargo.toml" = '''
+[package]
+name = "{{snake}}"
+version = "{{version}}"
+edition = "2021"
+rust-version = "1.75"
+description = "{{project_name}}"
+authors = ["{{author}} <{{email}}>"]
+license = "{{license}}"
+readme = "README.md"
+
+[[bin]]
+name = "{{snake}}"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1"
+clap = { version = "4", features = ["derive"] }
+
+[dev-dependencies]
+assert_cmd = "2"
+predicates = "3"
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true
+'''
+
+"src/main.rs" = '''
+//! {{project_name}} —— 由 psqc 生成的 Rust CLI 骨架。
+
+mod cli;
+mod commands;
+mod config;
+
+use anyhow::Result;
+use clap::Parser;
+
+fn main() {
+    if let Err(err) = run() {
+        eprintln!("error: {err:#}");
+        std::process::exit(1);
+    }
+}
+
+fn run() -> Result<()> {
+    let args = cli::Cli::parse();
+    let config = config::Config::load()?;
+
+    match args.command {
+        cli::Command::Hello { name } => commands::hello::run(&name, &config),
+        cli::Command::Info => commands::info::run(&config),
+    }
+}
+'''
+
+"src/cli.rs" = '''
+use clap::{Parser, Subcommand};
+
+#[derive(Debug, Parser)]
+#[command(name = "{{snake}}", version, about = "{{project_name}}")]
+pub struct Cli {
+    #[command(subcommand)]
+    pub command: Command,
+}
+
+#[derive(Debug, Subcommand)]
+pub enum Command {
+    /// 打招呼
+    Hello {
+        /// 名字
+        #[arg(short, long, default_value = "world")]
+        name: String,
+    },
+    /// 打印配置信息
+    Info,
+}
+'''
+
+"src/config.rs" = '''
+use anyhow::Result;
+
+#[derive(Debug, Clone)]
+pub struct Config {
+    pub app_name: String,
+    pub verbose: bool,
+}
+
+impl Config {
+    pub fn load() -> Result<Self> {
+        Ok(Self {
+            app_name: "{{project_name}}".to_string(),
+            verbose: std::env::var("VERBOSE").is_ok(),
+        })
+    }
+}
+'''
+
+"src/commands/mod.rs" = '''
+pub mod hello;
+pub mod info;
+'''
+
+"src/commands/hello.rs" = '''
+use crate::config::Config;
+use anyhow::Result;
+
+pub fn run(name: &str, config: &Config) -> Result<()> {
+    if config.verbose {
+        eprintln!("[debug] greeting {name}");
+    }
+    println!("Hello, {name}! —— {}", config.app_name);
+    Ok(())
+}
+'''
+
+"src/commands/info.rs" = '''
+use crate::config::Config;
+use anyhow::Result;
+
+pub fn run(config: &Config) -> Result<()> {
+    println!("app  : {}", config.app_name);
+    println!("version: {}", env!("CARGO_PKG_VERSION"));
+    println!("verbose: {}", config.verbose);
+    Ok(())
+}
+'''
+
+"tests/cli.rs" = '''
+use assert_cmd::Command;
+use predicates::prelude::*;
+
+#[test]
+fn hello_prints_name() {
+    Command::cargo_bin("{{snake}}")
+        .unwrap()
+        .args(["hello", "--name", "psqc"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("Hello, psqc"));
+}
+'''
+
+"rustfmt.toml" = '''
+edition = "2021"
+max_width = 100
+'''
+
+"clippy.toml" = '''
+msrv = "1.75"
+'''
+
+".gitignore" = '''
+/target
+**/*.rs.bk
+.DS_Store
+.idea/
+.vscode/
+'''
+
+"README.md" = '''
+# {{project_name}}
+
+Rust CLI 工程，clap 管理子命令，anyhow 统一错误。
+
+```bash
+cargo run -- hello --name psqc
+cargo run -- info
+cargo test
+cargo build --release   # target/release/{{snake}}
+```
+
+新增命令：在 `src/cli.rs` 加枚举分支，在 `src/commands/` 加实现并在 `mod.rs` 注册。
+'''
+
+# ---------------------------------------------------------------------
+
+[[template]]
+id = "rust-lib"
+name = "Rust 库（lib + examples + bench）"
+language = "Rust"
+aliases = ["rust-library", "crate"]
+tags = ["library", "rust"]
+default_name = "rust-lib"
+requires = ["cargo"]
+description = "可发布的 Rust 库骨架：thiserror 错误类型、模块化核心逻辑、examples、criterion 基准与集成测试。"
+notes = ["cd {{project_name}}", "cargo test", "cargo run --example basic", "cargo doc --open"]
+dirs = ["src/core", "tests", "examples", "benches"]
+
+[template.files]
+"Cargo.toml" = '''
+[package]
+name = "{{snake}}"
+version = "{{version}}"
+edition = "2021"
+rust-version = "1.75"
+description = "{{project_name}}"
+authors = ["{{author}} <{{email}}>"]
+license = "{{license}}"
+readme = "README.md"
+keywords = ["{{snake}}"]
+categories = ["development-tools"]
+
+[dependencies]
+thiserror = "1"
+
+[dev-dependencies]
+criterion = { version = "0.5", features = ["html_reports"] }
+
+[[bench]]
+name = "core"
+harness = false
+'''
+
+"src/lib.rs" = '''
+//! {{project_name}}
+//!
+//! 一个最小但完整的库骨架：公开 API 集中在 lib.rs，实现分模块，
+//! 错误类型统一用 [`Error`]。
+
+pub mod core;
+pub mod error;
+
+pub use core::Calculator;
+pub use error::{Error, Result};
+
+/// 库版本号
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+'''
+
+"src/error.rs" = '''
+use thiserror::Error;
+
+pub type Result<T, E = Error> = std::result::Result<T, E>;
+
+#[derive(Debug, Error)]
+pub enum Error {
+    #[error("除数为 0")]
+    DivideByZero,
+
+    #[error("数值溢出：{0}")]
+    Overflow(String),
+
+    #[error(transparent)]
+    Io(#[from] std::io::Error),
+}
+'''
+
+"src/core/mod.rs" = '''
+mod calculator;
+
+pub use calculator::Calculator;
+'''
+
+"src/core/calculator.rs" = '''
+use crate::error::{Error, Result};
+
+/// 极简计算器，演示库的公开 API 与错误处理风格。
+#[derive(Debug, Default, Clone)]
+pub struct Calculator {
+    acc: f64,
+}
+
+impl Calculator {
+    pub fn new() -> Self {
+        Self { acc: 0.0 }
+    }
+
+    pub fn add(&mut self, value: f64) -> &mut Self {
+        self.acc += value;
+        self
+    }
+
+    pub fn div(&mut self, value: f64) -> Result<&mut Self> {
+        if value == 0.0 {
+            return Err(Error::DivideByZero);
+        }
+        self.acc /= value;
+        Ok(self)
+    }
+
+    pub fn value(&self) -> f64 {
+        self.acc
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn adds() {
+        let mut c = Calculator::new();
+        c.add(2.0).add(3.0);
+        assert_eq!(c.value(), 5.0);
+    }
+
+    #[test]
+    fn rejects_zero_divisor() {
+        let mut c = Calculator::new();
+        assert!(c.div(0.0).is_err());
+    }
+}
+'''
+
+"tests/integration.rs" = '''
+use {{snake}}::Calculator;
+
+#[test]
+fn public_api_works() {
+    let mut c = Calculator::new();
+    c.add(10.0).div(2.0).unwrap();
+    assert_eq!(c.value(), 5.0);
+}
+'''
+
+"examples/basic.rs" = '''
+use {{snake}}::Calculator;
+
+fn main() {
+    let mut c = Calculator::new();
+    c.add(1.5).add(2.5);
+    println!("result = {}", c.value());
+}
+'''
+
+"benches/core.rs" = '''
+use criterion::{criterion_group, criterion_main, Criterion};
+use {{snake}}::Calculator;
+
+fn bench_add(c: &mut Criterion) {
+    c.bench_function("add 1000", |b| {
+        b.iter(|| {
+            let mut calc = Calculator::new();
+            for i in 0..1000 {
+                calc.add(i as f64);
+            }
+            calc.value()
+        })
+    });
+}
+
+criterion_group!(benches, bench_add);
+criterion_main!(benches);
+'''
+
+".gitignore" = '''
+/target
+Cargo.lock
+**/*.rs.bk
+.DS_Store
+'''
+
+"README.md" = '''
+# {{project_name}}
+
+Rust 库骨架，`cargo test` 可直接跑通。
+
+```rust
+use {{snake}}::Calculator;
+
+let mut c = Calculator::new();
+c.add(10.0).div(2.0).unwrap();
+assert_eq!(c.value(), 5.0);
+```
+
+发布：改 `Cargo.toml` 的 `description`/`keywords`，然后 `cargo publish`。
+'''
+
+# ---------------------------------------------------------------------
+
+[[template]]
+id = "rust-workspace"
+name = "Rust Workspace（多 crate 单仓）"
+language = "Rust"
+aliases = ["workspace", "rust-mono"]
+tags = ["rust", "workspace", "monorepo"]
+default_name = "rust-workspace"
+requires = ["cargo"]
+description = "Cargo workspace 结构：crates/core 库 + crates/cli 可执行，共享依赖版本与 lint 配置，适合中大型项目。"
+notes = ["cd {{project_name}}", "cargo run -p {{slug}}-cli", "cargo test --workspace"]
+dirs = ["crates/core/src", "crates/cli/src", "docs"]
+
+[template.files]
+"Cargo.toml" = '''
+[workspace]
+resolver = "2"
+members = ["crates/core", "crates/cli"]
+
+[workspace.package]
+version = "{{version}}"
+edition = "2021"
+rust-version = "1.75"
+authors = ["{{author}} <{{email}}>"]
+license = "{{license}}"
+
+[workspace.dependencies]
+anyhow = "1"
+clap = { version = "4", features = ["derive"] }
+{{snake}}_core = { path = "crates/core" }
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true
+'''
+
+"crates/core/Cargo.toml" = '''
+[package]
+name = "{{snake}}_core"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+description = "{{project_name}} 核心逻辑"
+
+[dependencies]
+'''
+
+"crates/core/src/lib.rs" = '''
+//! 核心逻辑，不依赖 IO，便于测试与复用。
+
+pub fn greet(name: &str) -> String {
+    format!("Hello, {name}!")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn greets() {
+        assert_eq!(greet("psqc"), "Hello, psqc!");
+    }
+}
+'''
+
+"crates/cli/Cargo.toml" = '''
+[package]
+name = "{{slug}}-cli"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+description = "{{project_name}} 命令行入口"
+
+[[bin]]
+name = "{{slug}}"
+path = "src/main.rs"
+
+[dependencies]
+anyhow.workspace = true
+clap.workspace = true
+{{snake}}_core.workspace = true
+'''
+
+"crates/cli/src/main.rs" = '''
+use clap::Parser;
+
+#[derive(Parser)]
+#[command(name = "{{slug}}", version, about = "{{project_name}}")]
+struct Cli {
+    #[arg(default_value = "world")]
+    name: String,
+}
+
+fn main() -> anyhow::Result<()> {
+    let cli = Cli::parse();
+    println!("{}", {{snake}}_core::greet(&cli.name));
+    Ok(())
+}
+'''
+
+"rust-toolchain.toml" = '''
+[toolchain]
+channel = "stable"
+components = ["rustfmt", "clippy"]
+'''
+
+".gitignore" = '''
+/target
+**/*.rs.bk
+.DS_Store
+.idea/
+'''
+
+"README.md" = '''
+# {{project_name}}
+
+Cargo workspace：`crates/core` 放纯逻辑，`crates/cli` 只做参数与输出。
+
+```bash
+cargo run -p {{slug}}-cli -- psqc
+cargo test --workspace
+cargo clippy --workspace -- -D warnings
+```
+
+新增 crate：`cargo new crates/foo`，然后加进根 `Cargo.toml` 的 members。
+'''
+
+# ---------------------------------------------------------------------
+
+[[template]]
+id = "rust-axum"
+name = "Rust Web 服务（Axum + Tokio）"
+language = "Rust"
+aliases = ["axum", "rust-web", "rust-server"]
+tags = ["backend", "api", "rust", "axum", "async"]
+default_name = "axum-service"
+requires = ["cargo"]
+description = "Axum 0.7 + Tokio 的异步服务骨架：路由分层、共享状态、统一错误类型、tracing 日志、CORS、健康检查、Docker 构建。"
+notes = ["cd {{project_name}}", "cargo run", "curl http://127.0.0.1:3000/health"]
+dirs = ["src/routes", "tests", "migrations"]
+
+[template.files]
+"Cargo.toml" = '''
+[package]
+name = "{{snake}}"
+version = "{{version}}"
+edition = "2021"
+rust-version = "1.75"
+description = "{{project_name}}"
+authors = ["{{author}} <{{email}}>"]
+license = "{{license}}"
+
+[dependencies]
+anyhow = "1"
+axum = "0.7"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "1"
+tokio = { version = "1", features = ["full"] }
+tower-http = { version = "0.5", features = ["cors", "trace"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+[dev-dependencies]
+http-body-util = "0.1"
+tower = { version = "0.5", features = ["util"] }
+'''
+
+"src/main.rs" = '''
+mod app;
+mod error;
+mod models;
+mod routes;
+mod state;
+
+use std::net::SocketAddr;
+
+use anyhow::Context;
+use tokio::net::TcpListener;
+use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt, EnvFilter};
+
+#[tokio::main]
+async fn main() -> anyhow::Result<()> {
+    tracing_subscriber::registry()
+        .with(EnvFilter::try_from_default_env().unwrap_or_else(|_| "info,tower_http=debug".into()))
+        .with(tracing_subscriber::fmt::layer())
+        .init();
+
+    let state = state::AppState::new();
+    let router = app::build(state);
+
+    let addr: SocketAddr = std::env::var("BIND_ADDR")
+        .unwrap_or_else(|_| "127.0.0.1:3000".to_string())
+        .parse()
+        .context("BIND_ADDR 格式应形如 127.0.0.1:3000")?;
+
+    let listener = TcpListener::bind(addr).await?;
+    tracing::info!("listening on http://{addr}");
+    axum::serve(listener, router).await?;
+    Ok(())
+}
+'''
+
+"src/app.rs" = '''
+use axum::Router;
+use tower_http::{cors::CorsLayer, trace::TraceLayer};
+
+use crate::{routes, state::AppState};
+
+pub fn build(state: AppState) -> Router {
+    Router::new()
+        .merge(routes::health::router())
+        .nest("/api/v1", routes::api_router())
+        .layer(TraceLayer::new_for_http())
+        .layer(CorsLayer::permissive())
+        .with_state(state)
+}
+'''
+
+"src/state.rs" = '''
+use std::sync::Arc;
+
+#[derive(Clone)]
+pub struct AppState {
+    pub started_at: Arc<std::time::Instant>,
+}
+
+impl AppState {
+    pub fn new() -> Self {
+        Self {
+            started_at: Arc::new(std::time::Instant::now()),
+        }
+    }
+
+    pub fn uptime_secs(&self) -> u64 {
+        self.started_at.elapsed().as_secs()
+    }
+}
+
+impl Default for AppState {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+'''
+
+"src/error.rs" = '''
+use axum::{
+    http::StatusCode,
+    response::{IntoResponse, Response},
+    Json,
+};
+use serde_json::json;
+use thiserror::Error;
+
+#[derive(Debug, Error)]
+pub enum AppError {
+    #[error("资源不存在：{0}")]
+    NotFound(String),
+
+    #[error("参数错误：{0}")]
+    BadRequest(String),
+
+    #[error(transparent)]
+    Internal(#[from] anyhow::Error),
+}
+
+impl IntoResponse for AppError {
+    fn into_response(self) -> Response {
+        let (status, message) = match &self {
+            AppError::NotFound(msg) => (StatusCode::NOT_FOUND, msg.clone()),
+            AppError::BadRequest(msg) => (StatusCode::BAD_REQUEST, msg.clone()),
+            AppError::Internal(err) => {
+                tracing::error!(error = %err, "internal error");
+                (StatusCode::INTERNAL_SERVER_ERROR, "服务器内部错误".to_string())
+            }
+        };
+        (status, Json(json!({ "code": status.as_u16(), "message": message }))).into_response()
+    }
+}
+
+pub type AppResult<T> = Result<T, AppError>;
+'''
+
+"src/models.rs" = '''
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, Serialize)]
+pub struct User {
+    pub id: u64,
+    pub username: String,
+    pub email: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct CreateUser {
+    pub username: String,
+    pub email: Option<String>,
+}
+'''
+
+"src/routes/mod.rs" = '''
+use axum::Router;
+
+use crate::state::AppState;
+
+pub mod health;
+pub mod users;
+
+pub fn api_router() -> Router<AppState> {
+    Router::new().merge(users::router())
+}
+'''
+
+"src/routes/health.rs" = '''
+use axum::{extract::State, routing::get, Json, Router};
+use serde_json::{json, Value};
+
+use crate::state::AppState;
+
+pub fn router() -> Router<AppState> {
+    Router::new().route("/health", get(health))
+}
+
+async fn health(State(state): State<AppState>) -> Json<Value> {
+    Json(json!({
+        "status": "ok",
+        "app": "{{project_name}}",
+        "uptimeSecs": state.uptime_secs(),
+    }))
+}
+'''
+
+"src/routes/users.rs" = '''
+use axum::{
+    extract::{Path, State},
+    routing::get,
+    Json, Router,
+};
+use serde_json::{json, Value};
+
+use crate::{
+    error::{AppError, AppResult},
+    models::{CreateUser, User},
+    state::AppState,
+};
+
+pub fn router() -> Router<AppState> {
+    Router::new()
+        .route("/users", get(list_users).post(create_user))
+        .route("/users/{id}", get(get_user))
+}
+
+async fn list_users() -> Json<Value> {
+    let users = vec![User {
+        id: 1,
+        username: "demo".into(),
+        email: Some("demo@example.com".into()),
+    }];
+    Json(json!({ "code": 0, "data": users }))
+}
+
+async fn get_user(Path(id): Path<u64>) -> AppResult<Json<Value>> {
+    if id == 1 {
+        Ok(Json(json!({ "code": 0, "data": { "id": 1, "username": "demo" } })))
+    } else {
+        Err(AppError::NotFound(format!("user {id}")))
+    }
+}
+
+async fn create_user(State(_state): State<AppState>, Json(payload): Json<CreateUser>) -> AppResult<Json<Value>> {
+    if payload.username.trim().is_empty() {
+        return Err(AppError::BadRequest("username 不能为空".into()));
+    }
+    Ok(Json(json!({
+        "code": 0,
+        "data": { "id": 2, "username": payload.username, "email": payload.email },
+    })))
+}
+'''
+
+"tests/health.rs" = '''
+use axum::body::Body;
+use axum::http::{Request, StatusCode};
+use http_body_util::BodyExt;
+use tower::ServiceExt;
+
+#[tokio::test]
+async fn health_returns_ok() {
+    let app = {{snake}}::app::build({{snake}}::state::AppState::new());
+    let res = app
+        .oneshot(Request::builder().uri("/health").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    let body = res.into_body().collect().await.unwrap().to_bytes();
+    assert!(String::from_utf8_lossy(&body).contains("\"ok\""));
+}
+'''
+
+"src/lib.rs" = '''
+//! 供集成测试复用的 crate 入口。
+pub mod app;
+pub mod error;
+pub mod models;
+pub mod routes;
+pub mod state;
+'''
+
+".env.example" = '''
+BIND_ADDR=127.0.0.1:3000
+RUST_LOG=info,tower_http=debug
+'''
+
+"Dockerfile" = '''
+FROM rust:1.82-slim AS build
+WORKDIR /app
+COPY . .
+RUN cargo build --release
+
+FROM debian:bookworm-slim
+WORKDIR /app
+COPY --from=build /app/target/release/{{snake}} /usr/local/bin/{{snake}}
+ENV BIND_ADDR=0.0.0.0:3000
+EXPOSE 3000
+CMD ["{{snake}}"]
+'''
+
+".gitignore" = '''
+/target
+.env
+.DS_Store
+.idea/
+.vscode/
+'''
+
+"README.md" = '''
+# {{project_name}}
+
+Axum 0.7 异步服务，由 psqc 生成。
+
+```
+src/
+├── app.rs      Router 组装
+├── routes/     路由与 handler
+├── models.rs   DTO
+├── state.rs    共享状态
+└── error.rs    统一错误 -> JSON
+```
+
+```bash
+cargo run
+curl http://127.0.0.1:3000/health
+curl http://127.0.0.1:3000/api/v1/users
+cargo test
+```
+'''

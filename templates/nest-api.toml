@@ -1,0 +1,353 @@
+# =====================================================================
+# NestJS 模块化后端（依赖注入 + 装饰器）
+# =====================================================================
+
+[[template]]
+id = "nest-api"
+name = "NestJS 10（模块化 API）"
+language = "TypeScript"
+aliases = ["nest", "nestjs"]
+tags = ["backend", "node", "typescript", "api"]
+default_name = "nest-app"
+requires = ["node", "npm"]
+description = "NestJS 10：模块 / 控制器 / 服务分层，DTO 校验、全局前缀、健康检查、Jest 测试。"
+notes = [
+  "cd {{project_name}}",
+  "npm install",
+  "npm run start:dev",
+]
+dirs = [
+  "src/common",
+]
+
+[template.files]
+"package.json" = '''
+{
+  "name": "{{slug}}",
+  "version": "{{version}}",
+  "description": "{{project_name}}",
+  "author": "{{author}}",
+  "license": "{{license}}",
+  "private": true,
+  "scripts": {
+    "build": "nest build",
+    "start": "nest start",
+    "start:dev": "nest start --watch",
+    "start:prod": "node dist/main.js",
+    "lint": "eslint \"src/**/*.ts\"",
+    "test": "jest",
+    "test:watch": "jest --watch",
+    "test:e2e": "jest --config ./test/jest-e2e.json"
+  },
+  "dependencies": {
+    "@nestjs/common": "^10.4.4",
+    "@nestjs/config": "^3.2.3",
+    "@nestjs/core": "^10.4.4",
+    "@nestjs/platform-express": "^10.4.4",
+    "class-transformer": "^0.5.1",
+    "class-validator": "^0.14.1",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.1"
+  },
+  "devDependencies": {
+    "@nestjs/cli": "^10.4.5",
+    "@nestjs/schematics": "^10.1.4",
+    "@nestjs/testing": "^10.4.4",
+    "@types/express": "^4.17.21",
+    "@types/jest": "^29.5.13",
+    "@types/node": "^22.7.4",
+    "@types/supertest": "^6.0.2",
+    "jest": "^29.7.0",
+    "supertest": "^7.0.0",
+    "ts-jest": "^29.2.5",
+    "ts-node": "^10.9.2",
+    "typescript": "^5.6.2"
+  },
+  "jest": {
+    "moduleFileExtensions": ["js", "json", "ts"],
+    "rootDir": "src",
+    "testRegex": ".*\\.spec\\.ts$",
+    "transform": { "^.+\\.(t|j)s$": "ts-jest" },
+    "collectCoverageFrom": ["**/*.(t|j)s"],
+    "coverageDirectory": "../coverage",
+    "testEnvironment": "node"
+  }
+}
+'''
+
+"tsconfig.json" = '''
+{
+  "compilerOptions": {
+    "module": "commonjs",
+    "declaration": true,
+    "removeComments": true,
+    "emitDecoratorMetadata": true,
+    "experimentalDecorators": true,
+    "allowSyntheticDefaultImports": true,
+    "target": "ES2022",
+    "sourceMap": true,
+    "outDir": "./dist",
+    "baseUrl": "./",
+    "incremental": true,
+    "skipLibCheck": true,
+    "strict": true,
+    "strictNullChecks": true,
+    "noImplicitAny": true,
+    "strictBindCallApply": true,
+    "forceConsistentCasingInFileNames": true,
+    "noFallthroughCasesInSwitch": true,
+    "paths": {
+      "@/*": ["src/*"]
+    }
+  }
+}
+'''
+
+"tsconfig.build.json" = '''
+{
+  "extends": "./tsconfig.json",
+  "exclude": ["node_modules", "test", "dist", "**/*spec.ts"]
+}
+'''
+
+"nest-cli.json" = '''
+{
+  "$schema": "https://json.schemastore.org/nest-cli",
+  "collection": "@nestjs/schematics",
+  "sourceRoot": "src",
+  "compilerOptions": {
+    "deleteOutDir": true
+  }
+}
+'''
+
+"src/main.ts" = '''
+import { ValidationPipe } from '@nestjs/common';
+import { NestFactory } from '@nestjs/core';
+import { AppModule } from './app.module';
+
+async function bootstrap(): Promise<void> {
+  const app = await NestFactory.create(AppModule);
+
+  app.setGlobalPrefix('api');
+  app.useGlobalPipes(
+    new ValidationPipe({ whitelist: true, transform: true, forbidNonWhitelisted: true }),
+  );
+  app.enableCors({ origin: true });
+
+  const port = Number(process.env.PORT ?? 3000);
+  await app.listen(port);
+  console.log(`{{project_name}} 已启动：http://localhost:${port}/api`);
+}
+
+void bootstrap();
+'''
+
+"src/app.module.ts" = '''
+import { Module } from '@nestjs/common';
+import { ConfigModule } from '@nestjs/config';
+import { AppController } from './app.controller';
+import { AppService } from './app.service';
+import { HealthController } from './health/health.controller';
+import { UsersModule } from './users/users.module';
+
+@Module({
+  imports: [
+    ConfigModule.forRoot({ isGlobal: true, envFilePath: ['.env.local', '.env'] }),
+    UsersModule,
+  ],
+  controllers: [AppController, HealthController],
+  providers: [AppService],
+})
+export class AppModule {}
+'''
+
+"src/app.controller.ts" = '''
+import { Controller, Get } from '@nestjs/common';
+import { AppService } from './app.service';
+
+@Controller()
+export class AppController {
+  constructor(private readonly appService: AppService) {}
+
+  @Get()
+  hello(): { message: string; name: string } {
+    return { message: this.appService.hello(), name: '{{project_name}}' };
+  }
+}
+'''
+
+"src/app.service.ts" = '''
+import { Injectable } from '@nestjs/common';
+
+@Injectable()
+export class AppService {
+  hello(): string {
+    return 'Hello from {{project_name}}';
+  }
+}
+'''
+
+"src/app.controller.spec.ts" = '''
+import { Test } from '@nestjs/testing';
+import { AppController } from './app.controller';
+import { AppService } from './app.service';
+
+describe('AppController', () => {
+  let controller: AppController;
+
+  beforeEach(async () => {
+    const moduleRef = await Test.createTestingModule({
+      controllers: [AppController],
+      providers: [AppService],
+    }).compile();
+
+    controller = moduleRef.get(AppController);
+  });
+
+  it('返回问候语', () => {
+    expect(controller.hello().message).toContain('Hello');
+  });
+});
+'''
+
+"src/health/health.controller.ts" = '''
+import { Controller, Get } from '@nestjs/common';
+
+@Controller('health')
+export class HealthController {
+  @Get()
+  check(): { status: string; uptime: number; version: string } {
+    return {
+      status: 'ok',
+      uptime: Math.round(process.uptime()),
+      version: '{{version}}',
+    };
+  }
+}
+'''
+
+"src/users/dto/create-user.dto.ts" = '''
+import { IsEmail, IsNotEmpty, MaxLength } from 'class-validator';
+
+export class CreateUserDto {
+  @IsNotEmpty({ message: 'name 不能为空' })
+  @MaxLength(40)
+  name!: string;
+
+  @IsEmail({}, { message: 'email 格式不正确' })
+  email!: string;
+}
+'''
+
+"src/users/users.service.ts" = '''
+import { Injectable, NotFoundException } from '@nestjs/common';
+import { CreateUserDto } from './dto/create-user.dto';
+
+export interface User {
+  id: number;
+  name: string;
+  email: string;
+}
+
+@Injectable()
+export class UsersService {
+  private seq = 1;
+  private readonly users: User[] = [];
+
+  findAll(): User[] {
+    return this.users;
+  }
+
+  findOne(id: number): User {
+    const user = this.users.find((u) => u.id === id);
+    if (!user) throw new NotFoundException(`用户 ${id} 不存在`);
+    return user;
+  }
+
+  create(dto: CreateUserDto): User {
+    const user: User = { id: this.seq++, ...dto };
+    this.users.push(user);
+    return user;
+  }
+}
+'''
+
+"src/users/users.controller.ts" = '''
+import { Body, Controller, Get, Param, ParseIntPipe, Post } from '@nestjs/common';
+import { CreateUserDto } from './dto/create-user.dto';
+import { UsersService, type User } from './users.service';
+
+@Controller('users')
+export class UsersController {
+  constructor(private readonly users: UsersService) {}
+
+  @Get()
+  findAll(): User[] {
+    return this.users.findAll();
+  }
+
+  @Get(':id')
+  findOne(@Param('id', ParseIntPipe) id: number): User {
+    return this.users.findOne(id);
+  }
+
+  @Post()
+  create(@Body() dto: CreateUserDto): User {
+    return this.users.create(dto);
+  }
+}
+'''
+
+"src/users/users.module.ts" = '''
+import { Module } from '@nestjs/common';
+import { UsersController } from './users.controller';
+import { UsersService } from './users.service';
+
+@Module({
+  controllers: [UsersController],
+  providers: [UsersService],
+  exports: [UsersService],
+})
+export class UsersModule {}
+'''
+
+".env.example" = '''
+PORT=3000
+NODE_ENV=development
+'''
+
+"README.md" = '''
+# {{project_name}}
+
+NestJS 10 后端，由 psqc 生成。
+
+```bash
+npm install
+npm run start:dev   # http://localhost:3000/api
+npm run test        # 单元测试
+npm run build && npm run start:prod
+```
+
+## 接口
+
+- `GET /api` 问候
+- `GET /api/health` 健康检查
+- `GET/POST /api/users` 用户示例（class-validator 校验）
+
+## 结构
+
+`src/<模块>/{*.module.ts,*.controller.ts,*.service.ts,dto/}`，新模块用 `nest g resource <name>` 生成。
+
+作者：{{author}} · 生成于 {{date}}
+'''
+
+".gitignore" = '''
+node_modules
+dist
+coverage
+.env
+.env.local
+*.log
+.DS_Store
+'''

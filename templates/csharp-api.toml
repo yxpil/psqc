@@ -1,0 +1,258 @@
+# =====================================================================
+# C# / .NET 8 Minimal API
+# =====================================================================
+
+[[template]]
+id = "csharp-api"
+name = "C# .NET Minimal API"
+language = "C#"
+aliases = ["csharp", "dotnet", "aspnet"]
+tags = ["csharp", "backend", "api", "dotnet"]
+default_name = "dotnet-api"
+requires = ["dotnet"]
+description = ".NET 8 Minimal API：端点分组、依赖注入服务、Swagger、健康检查、record DTO，无 Controller 样板。"
+notes = [
+  "cd {{project_name}}",
+  "dotnet run",
+  "dotnet test",
+]
+dirs = [
+  "Endpoints",
+  "Services",
+  "Models",
+]
+
+[template.files]
+"{{pascal}}.Api.csproj" = '''
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>{{pascal}}.Api</RootNamespace>
+    <AssemblyName>{{pascal}}.Api</AssemblyName>
+    <InvariantGlobalization>false</InvariantGlobalization>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Swashbuckle.AspNetCore" Version="6.8.1" />
+  </ItemGroup>
+
+</Project>
+'''
+
+"Program.cs" = '''
+using {{pascal}}.Api.Endpoints;
+using {{pascal}}.Api.Services;
+
+var builder = WebApplication.CreateBuilder(args);
+
+builder.Services.AddEndpointsApiExplorer();
+builder.Services.AddSwaggerGen();
+builder.Services.AddSingleton<TodoService>();
+builder.Services.AddProblemDetails();
+
+var app = builder.Build();
+
+app.UseExceptionHandler();
+app.UseStatusCodePages();
+
+if (app.Environment.IsDevelopment())
+{
+    app.UseSwagger();
+    app.UseSwaggerUI();
+}
+
+app.MapGet("/", () => Results.Ok(new
+{
+    name = "{{project_name}}",
+    version = "{{version}}",
+    time = DateTimeOffset.UtcNow,
+}));
+
+app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
+
+app.MapTodoEndpoints();
+
+app.Run();
+'''
+
+"Models/Todo.cs" = '''
+namespace {{pascal}}.Api.Models;
+
+public record Todo(int Id, string Title, bool Done);
+
+public record CreateTodoRequest(string? Title);
+
+public record UpdateTodoRequest(bool? Done, string? Title);
+'''
+
+"Services/TodoService.cs" = '''
+using {{pascal}}.Api.Models;
+
+namespace {{pascal}}.Api.Services;
+
+/// <summary>内存版仓储，换成 EF Core 时只需改这个类。</summary>
+public sealed class TodoService
+{
+    private readonly List<Todo> _todos = new()
+    {
+        new Todo(1, "把内存换成数据库", false),
+    };
+
+    private readonly object _gate = new();
+    private int _seq = 2;
+
+    public IReadOnlyList<Todo> List()
+    {
+        lock (_gate)
+        {
+            return _todos.ToList();
+        }
+    }
+
+    public Todo? Get(int id)
+    {
+        lock (_gate)
+        {
+            return _todos.FirstOrDefault(t => t.Id == id);
+        }
+    }
+
+    public Todo Create(string title)
+    {
+        lock (_gate)
+        {
+            var todo = new Todo(_seq++, title, false);
+            _todos.Add(todo);
+            return todo;
+        }
+    }
+
+    public Todo? Update(int id, bool? done, string? title)
+    {
+        lock (_gate)
+        {
+            var index = _todos.FindIndex(t => t.Id == id);
+            if (index < 0)
+            {
+                return null;
+            }
+
+            var current = _todos[index];
+            var updated = current with
+            {
+                Done = done ?? current.Done,
+                Title = string.IsNullOrWhiteSpace(title) ? current.Title : title.Trim(),
+            };
+            _todos[index] = updated;
+            return updated;
+        }
+    }
+
+    public bool Delete(int id)
+    {
+        lock (_gate)
+        {
+            return _todos.RemoveAll(t => t.Id == id) > 0;
+        }
+    }
+}
+'''
+
+"Endpoints/TodoEndpoints.cs" = '''
+using {{pascal}}.Api.Models;
+using {{pascal}}.Api.Services;
+
+namespace {{pascal}}.Api.Endpoints;
+
+public static class TodoEndpoints
+{
+    public static IEndpointRouteBuilder MapTodoEndpoints(this IEndpointRouteBuilder app)
+    {
+        var group = app.MapGroup("/api/todos").WithTags("Todos");
+
+        group.MapGet("/", (TodoService service) => Results.Ok(service.List()));
+
+        group.MapGet("/{id:int}", (int id, TodoService service) =>
+        {
+            var todo = service.Get(id);
+            return todo is null ? Results.NotFound(new { error = $"todo {id} 不存在" }) : Results.Ok(todo);
+        });
+
+        group.MapPost("/", (CreateTodoRequest request, TodoService service) =>
+        {
+            if (string.IsNullOrWhiteSpace(request.Title))
+            {
+                return Results.BadRequest(new { error = "title 不能为空" });
+            }
+
+            var todo = service.Create(request.Title.Trim());
+            return Results.Created($"/api/todos/{todo.Id}", todo);
+        });
+
+        group.MapPatch("/{id:int}", (int id, UpdateTodoRequest request, TodoService service) =>
+        {
+            var todo = service.Update(id, request.Done, request.Title);
+            return todo is null ? Results.NotFound(new { error = $"todo {id} 不存在" }) : Results.Ok(todo);
+        });
+
+        group.MapDelete("/{id:int}", (int id, TodoService service) =>
+            service.Delete(id) ? Results.NoContent() : Results.NotFound(new { error = $"todo {id} 不存在" }));
+
+        return app;
+    }
+}
+'''
+
+"appsettings.json" = '''
+{
+  "Logging": {
+    "LogLevel": {
+      "Default": "Information",
+      "Microsoft.AspNetCore": "Warning"
+    }
+  },
+  "AllowedHosts": "*"
+}
+'''
+
+"appsettings.Development.json" = '''
+{
+  "Logging": {
+    "LogLevel": {
+      "Default": "Debug",
+      "Microsoft.AspNetCore": "Information"
+    }
+  }
+}
+'''
+
+"README.md" = '''
+# {{project_name}}
+
+ASP.NET Core 8 Minimal API，由 psqc 生成。
+
+```bash
+dotnet run          # http://localhost:5000/swagger
+dotnet build
+curl http://localhost:5000/api/todos
+```
+
+- `Program.cs` 组装 DI、中间件与端点
+- `Endpoints/` 每个资源一个 `MapXxxEndpoints` 扩展方法
+- `Services/` 业务逻辑（内存实现，可换 EF Core）
+- `Models/` record DTO，`with` 表达式做不可变更新
+
+作者：{{author}} · 生成于 {{date}}
+'''
+
+".gitignore" = '''
+bin/
+obj/
+*.user
+.vs/
+.vscode/
+appsettings.Local.json
+'''

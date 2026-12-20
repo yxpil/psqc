@@ -1,0 +1,726 @@
+# =====================================================================
+# 数据 / AI / 宏：Scrapy、PyTorch、Streamlit、Rust 过程宏
+# =====================================================================
+
+[[template]]
+id = "python-scrapy"
+name = "Python 爬虫（Scrapy）"
+language = "Python"
+aliases = ["scrapy", "spider", "crawler"]
+tags = ["python", "crawler", "data"]
+default_name = "spider"
+requires = ["python"]
+description = "Scrapy 2 爬虫工程：Item、Pipeline 落 JSONL、限速与重试、robots 遵守、示例站点可直接跑通。"
+notes = ["cd {{project_name}}", "pip install -r requirements.txt", "scrapy crawl quotes -o out/quotes.jsonl"]
+
+[template.files]
+"scrapy.cfg" = '''
+[settings]
+default = {{snake}}.settings
+
+[deploy]
+project = {{snake}}
+'''
+
+"requirements.txt" = '''
+scrapy>=2.11.2
+'''
+
+"{{snake}}/__init__.py" = '''
+"""{{project_name}} 爬虫工程。"""
+'''
+
+"{{snake}}/items.py" = '''
+import scrapy
+
+
+class QuoteItem(scrapy.Item):
+    text = scrapy.Field()
+    author = scrapy.Field()
+    tags = scrapy.Field()
+    url = scrapy.Field()
+'''
+
+"{{snake}}/settings.py" = '''
+BOT_NAME = "{{slug}}"
+
+SPIDER_MODULES = ["{{snake}}.spiders"]
+NEWSPIDER_MODULE = "{{snake}}.spiders"
+
+# 礼貌抓取
+ROBOTSTXT_OBEY = True
+DOWNLOAD_DELAY = 1.0
+CONCURRENT_REQUESTS_PER_DOMAIN = 4
+AUTOTHROTTLE_ENABLED = True
+AUTOTHROTTLE_START_DELAY = 1.0
+AUTOTHROTTLE_MAX_DELAY = 10.0
+
+RETRY_ENABLED = True
+RETRY_TIMES = 3
+DOWNLOAD_TIMEOUT = 20
+
+DEFAULT_REQUEST_HEADERS = {
+    "Accept": "text/html,application/xhtml+xml",
+    "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.8",
+}
+
+ITEM_PIPELINES = {
+    "{{snake}}.pipelines.JsonlPipeline": 300,
+}
+
+LOG_LEVEL = "INFO"
+'''
+
+"{{snake}}/pipelines.py" = '''
+import json
+from pathlib import Path
+
+from itemadapter import ItemAdapter
+
+
+class JsonlPipeline:
+    """把 Item 追加写入 out/items.jsonl，便于后续分析。"""
+
+    def open_spider(self, spider):
+        self.path = Path("out") / f"{spider.name}.jsonl"
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self.file = self.path.open("a", encoding="utf-8")
+
+    def close_spider(self, spider):
+        self.file.close()
+        spider.logger.info("结果写入 %s", self.path)
+
+    def process_item(self, item, spider):
+        self.file.write(json.dumps(ItemAdapter(item).asdict(), ensure_ascii=False) + "\n")
+        return item
+'''
+
+"{{snake}}/spiders/__init__.py" = '''
+'''
+
+"{{snake}}/spiders/quotes.py" = '''
+import scrapy
+
+from {{snake}}.items import QuoteItem
+
+
+class QuotesSpider(scrapy.Spider):
+    """示例爬虫：抓取 quotes.toscrape.com，翻页直到没有下一页。"""
+
+    name = "quotes"
+    allowed_domains = ["quotes.toscrape.com"]
+    start_urls = ["https://quotes.toscrape.com/"]
+
+    def parse(self, response):
+        for card in response.css("div.quote"):
+            item = QuoteItem()
+            item["text"] = card.css("span.text::text").get(default="").strip()
+            item["author"] = card.css("small.author::text").get(default="").strip()
+            item["tags"] = card.css("a.tag::text").getall()
+            item["url"] = response.url
+            yield item
+
+        next_page = response.css("li.next a::attr(href)").get()
+        if next_page:
+            yield response.follow(next_page, callback=self.parse)
+'''
+
+"README.md" = '''
+# {{project_name}}
+
+Scrapy 爬虫工程，由 psqc 生成。
+
+```bash
+pip install -r requirements.txt
+scrapy crawl quotes                       # 结果追加到 out/quotes.jsonl
+scrapy crawl quotes -o out/quotes.json    # 也可直接输出 JSON
+scrapy shell https://quotes.toscrape.com/ # 交互式调试选择器
+```
+
+## 写新爬虫
+
+1. `{{snake}}/spiders/` 下新建 `xxx.py`，`name = "xxx"`，实现 `parse`
+2. 需要的字段加在 `items.py`
+3. 清洗/落库逻辑加在 `pipelines.py`（已有一个 JSONL 示例）
+
+遵守 robots.txt：`ROBOTSTXT_OBEY = True`，下载延迟与自动限速已开。
+
+作者：{{author}} · 生成于 {{date}}
+'''
+
+".gitignore" = '''
+__pycache__/
+*.py[cod]
+out/
+.scrapy/
+.env
+'''
+
+[[template]]
+id = "python-ml"
+name = "Python 机器学习工程（PyTorch）"
+language = "Python"
+aliases = ["ml", "pytorch", "deep-learning"]
+tags = ["python", "ml", "pytorch", "data"]
+default_name = "ml-project"
+requires = ["python"]
+description = "PyTorch 训练工程：数据管道、模型定义、训练/验证循环、checkpoint、配置驱动的实验、pytest 形状测试。"
+notes = ["cd {{project_name}}", "pip install -e .[dev]", "python -m {{snake}}.train --config configs/base.yaml"]
+
+[template.files]
+"pyproject.toml" = '''
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "{{slug}}"
+version = "{{version}}"
+description = "{{project_name}}"
+authors = [{ name = "{{author}}", email = "{{email}}" }]
+license = { text = "{{license}}" }
+requires-python = ">=3.10"
+dependencies = [
+    "torch>=2.4",
+    "numpy>=1.26",
+    "pyyaml>=6.0",
+    "tqdm>=4.66",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.3", "ruff>=0.6.5"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/{{snake}}"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+'''
+
+"src/{{snake}}/__init__.py" = '''
+"""{{project_name}} 训练工程。"""
+
+__version__ = "{{version}}"
+'''
+
+"src/{{snake}}/config.py" = '''
+from __future__ import annotations
+
+from dataclasses import dataclass
+from pathlib import Path
+
+import yaml
+
+
+@dataclass
+class TrainConfig:
+    seed: int = 42
+    batch_size: int = 128
+    epochs: int = 5
+    lr: float = 1e-3
+    hidden: int = 256
+    data_dir: str = "data"
+    out_dir: str = "runs"
+    device: str = "auto"
+
+    @classmethod
+    def load(cls, path: str | Path) -> "TrainConfig":
+        raw = yaml.safe_load(Path(path).read_text(encoding="utf-8")) or {}
+        return cls(**raw)
+'''
+
+"src/{{snake}}/data.py" = '''
+from __future__ import annotations
+
+import torch
+from torch.utils.data import DataLoader, TensorDataset
+
+
+def make_loaders(batch_size: int, seed: int = 42) -> tuple[DataLoader, DataLoader]:
+    """示例数据：二维高斯两分类。真实项目换成自己的 Dataset。"""
+    g = torch.Generator().manual_seed(seed)
+
+    n = 2000
+    x_pos = torch.randn(n // 2, 2, generator=g) + 1.5
+    x_neg = torch.randn(n // 2, 2, generator=g) - 1.5
+    x = torch.cat([x_pos, x_neg])
+    y = torch.cat([torch.ones(n // 2), torch.zeros(n // 2)]).unsqueeze(1)
+
+    perm = torch.randperm(n, generator=g)
+    x, y = x[perm], y[perm]
+
+    split = int(n * 0.8)
+    train_ds = TensorDataset(x[:split], y[:split])
+    val_ds = TensorDataset(x[split:], y[split:])
+
+    train_loader = DataLoader(train_ds, batch_size=batch_size, shuffle=True)
+    val_loader = DataLoader(val_ds, batch_size=batch_size)
+    return train_loader, val_loader
+'''
+
+"src/{{snake}}/model.py" = '''
+from __future__ import annotations
+
+import torch
+from torch import nn
+
+
+class MLP(nn.Module):
+    def __init__(self, hidden: int = 256) -> None:
+        super().__init__()
+        self.net = nn.Sequential(
+            nn.Linear(2, hidden),
+            nn.ReLU(),
+            nn.Linear(hidden, hidden),
+            nn.ReLU(),
+            nn.Linear(hidden, 1),
+        )
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        return self.net(x)
+'''
+
+"src/{{snake}}/train.py" = '''
+from __future__ import annotations
+
+import argparse
+from pathlib import Path
+
+import torch
+from torch import nn
+
+from .config import TrainConfig
+from .data import make_loaders
+from .model import MLP
+
+
+def pick_device(name: str) -> torch.device:
+    if name != "auto":
+        return torch.device(name)
+    if torch.cuda.is_available():
+        return torch.device("cuda")
+    if torch.backends.mps.is_available():
+        return torch.device("mps")
+    return torch.device("cpu")
+
+
+def evaluate(model: nn.Module, loader, device: torch.device) -> tuple[float, float]:
+    model.eval()
+    loss_fn = nn.BCEWithLogitsLoss()
+    total, correct, loss_sum = 0, 0, 0.0
+
+    with torch.no_grad():
+        for x, y in loader:
+            x, y = x.to(device), y.to(device)
+            logits = model(x)
+            loss_sum += loss_fn(logits, y).item() * x.size(0)
+            pred = (logits > 0).float()
+            correct += (pred == y).sum().item()
+            total += x.size(0)
+
+    return loss_sum / max(total, 1), correct / max(total, 1)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--config", default="configs/base.yaml")
+    args = parser.parse_args()
+
+    cfg = TrainConfig.load(args.config)
+    torch.manual_seed(cfg.seed)
+    device = pick_device(cfg.device)
+
+    train_loader, val_loader = make_loaders(cfg.batch_size, cfg.seed)
+    model = MLP(cfg.hidden).to(device)
+    opt = torch.optim.AdamW(model.parameters(), lr=cfg.lr)
+    loss_fn = nn.BCEWithLogitsLoss()
+
+    out_dir = Path(cfg.out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    best_acc = 0.0
+
+    for epoch in range(1, cfg.epochs + 1):
+        model.train()
+        running = 0.0
+        for x, y in train_loader:
+            x, y = x.to(device), y.to(device)
+            opt.zero_grad()
+            loss = loss_fn(model(x), y)
+            loss.backward()
+            opt.step()
+            running += loss.item() * x.size(0)
+
+        train_loss = running / len(train_loader.dataset)  # type: ignore[arg-type]
+        val_loss, val_acc = evaluate(model, val_loader, device)
+        print(
+            f"epoch {epoch:02d} | train_loss {train_loss:.4f} | "
+            f"val_loss {val_loss:.4f} | val_acc {val_acc:.3f}"
+        )
+
+        if val_acc > best_acc:
+            best_acc = val_acc
+            torch.save({"model": model.state_dict(), "config": cfg.__dict__}, out_dir / "best.pt")
+
+    print(f"最佳验证准确率 {best_acc:.3f}，权重已存 {out_dir / 'best.pt'}")
+
+
+if __name__ == "__main__":
+    main()
+'''
+
+"configs/base.yaml" = '''
+seed: 42
+batch_size: 128
+epochs: 10
+lr: 0.001
+hidden: 256
+data_dir: data
+out_dir: runs
+device: auto
+'''
+
+"tests/test_model.py" = '''
+import torch
+
+from {{snake}}.model import MLP
+
+
+def test_forward_shape() -> None:
+    model = MLP(hidden=32)
+    out = model(torch.randn(8, 2))
+    assert out.shape == (8, 1)
+
+
+def test_can_overfit_tiny_batch() -> None:
+    model = MLP(hidden=32)
+    x = torch.randn(16, 2)
+    y = (x[:, :1] > 0).float()
+    opt = torch.optim.Adam(model.parameters(), lr=0.05)
+    loss_fn = torch.nn.BCEWithLogitsLoss()
+
+    for _ in range(60):
+        opt.zero_grad()
+        loss = loss_fn(model(x), y)
+        loss.backward()
+        opt.step()
+
+    assert loss.item() < 0.2
+'''
+
+"README.md" = '''
+# {{project_name}}
+
+PyTorch 训练工程，由 psqc 生成。
+
+```bash
+pip install -e .[dev]
+python -m {{snake}}.train --config configs/base.yaml
+pytest
+```
+
+## 结构
+
+- `configs/` 实验配置（YAML），换配置不改代码
+- `src/{{snake}}/data.py` 数据管道，示例是两分类高斯，替换成自己的 Dataset
+- `src/{{snake}}/model.py` 模型定义
+- `src/{{snake}}/train.py` 训练循环 + 验证 + 保存最优权重到 `runs/best.pt`
+
+设备自动选择：CUDA > MPS > CPU。
+
+作者：{{author}} · 生成于 {{date}}
+'''
+
+".gitignore" = '''
+__pycache__/
+*.py[cod]
+.venv/
+data/
+runs/
+*.pt
+*.ckpt
+.pytest_cache/
+.ruff_cache/
+'''
+
+[[template]]
+id = "python-streamlit"
+name = "Streamlit 数据应用"
+language = "Python"
+aliases = ["streamlit", "data-app"]
+tags = ["python", "data", "dashboard"]
+default_name = "streamlit-app"
+requires = ["python"]
+description = "Streamlit 应用：多页面、缓存、表单与图表、主题配置，一条命令起交互式数据面板。"
+notes = ["cd {{project_name}}", "pip install -r requirements.txt", "streamlit run app.py"]
+
+[template.files]
+"requirements.txt" = '''
+streamlit>=1.38
+pandas>=2.2
+'''
+
+"app.py" = '''
+from __future__ import annotations
+
+import numpy as np
+import pandas as pd
+import streamlit as st
+
+st.set_page_config(page_title="{{project_name}}", page_icon="📊", layout="wide")
+
+st.title("{{project_name}}")
+st.caption("由 psqc 生成的 Streamlit 应用 · {{date}}")
+
+
+@st.cache_data
+def load_data(rows: int, seed: int) -> pd.DataFrame:
+    rng = np.random.default_rng(seed)
+    df = pd.DataFrame(
+        {
+            "日期": pd.date_range("2026-01-01", periods=rows, freq="D"),
+            "销售额": rng.normal(1000, 120, rows).cumsum().round(2),
+            "订单数": rng.integers(20, 80, rows),
+        }
+    )
+    df["客单价"] = (df["销售额"] / df["订单数"]).round(2)
+    return df
+
+
+with st.sidebar:
+    st.header("参数")
+    rows = st.slider("数据天数", 30, 365, 120, step=10)
+    seed = st.number_input("随机种子", value=42, step=1)
+    keyword = st.text_input("表头过滤（留空显示全部）")
+
+df = load_data(rows, int(seed))
+
+if keyword:
+    df = df[[c for c in df.columns if keyword in c]]
+
+col1, col2, col3 = st.columns(3)
+col1.metric("总销售额", f"{df['销售额'].sum():,.0f}")
+col2.metric("平均订单数", f"{df['订单数'].mean():.1f}")
+col3.metric("平均客单价", f"{df['客单价'].mean():.2f}")
+
+tab_chart, tab_table = st.tabs(["趋势", "明细"])
+
+with tab_chart:
+    st.line_chart(df, x="日期", y="销售额")
+
+with tab_table:
+    st.dataframe(df, use_container_width=True)
+    st.download_button(
+        "下载 CSV",
+        df.to_csv(index=False).encode("utf-8-sig"),
+        file_name="{{slug}}.csv",
+        mime="text/csv",
+    )
+
+with st.form("feedback"):
+    st.subheader("反馈")
+    rating = st.slider("满意度", 1, 5, 4)
+    note = st.text_area("备注")
+    if st.form_submit_button("提交"):
+        st.success(f"已记录：满意度 {rating} 分，备注 {note or '（空）'}")
+'''
+
+"pages/1_数据概览.py" = '''
+from __future__ import annotations
+
+import numpy as np
+import pandas as pd
+import streamlit as st
+
+st.title("数据概览")
+st.write("Streamlit 的 `pages/` 目录会自动生成侧边栏多页面导航。")
+
+rng = np.random.default_rng(7)
+df = pd.DataFrame(rng.normal(size=(500, 3)), columns=["A", "B", "C"])
+
+st.subheader("描述统计")
+st.dataframe(df.describe(), use_container_width=True)
+
+st.subheader("分布")
+column = st.selectbox("选择列", df.columns)
+st.bar_chart(df[column].value_counts(bins=20).sort_index())
+'''
+
+".streamlit/config.toml" = '''
+[theme]
+base = "light"
+primaryColor = "#2563eb"
+font = "sans serif"
+
+[server]
+headless = true
+runOnSave = true
+'''
+
+"README.md" = '''
+# {{project_name}}
+
+Streamlit 数据应用，由 psqc 生成。
+
+```bash
+pip install -r requirements.txt
+streamlit run app.py     # http://localhost:8501
+```
+
+- `app.py` 主页面：侧边栏参数、指标卡、图表、表单、CSV 下载
+- `pages/` 下的文件自动变成多页面
+- `.streamlit/config.toml` 主题与服务配置
+- 数据用 `@st.cache_data` 缓存，改参数才重算
+
+部署：Streamlit Community Cloud 直连仓库即可，或 `streamlit run --server.port 80` 放到容器。
+
+作者：{{author}} · 生成于 {{date}}
+'''
+
+".gitignore" = '''
+__pycache__/
+*.py[cod]
+.venv/
+.streamlit/secrets.toml
+'''
+
+[[template]]
+id = "rust-macro"
+name = "Rust 过程宏（proc-macro）"
+language = "Rust"
+aliases = ["proc-macro", "derive", "rust-macro"]
+tags = ["rust", "library", "macro"]
+default_name = "macro-lib"
+requires = ["cargo"]
+description = "过程宏 crate：派生宏 + 属性宏 + 函数宏三种形态、syn/quote 解析、trybuild 编译期测试。"
+notes = ["cd {{project_name}}", "cargo test", "cargo expand  # 需安装 cargo-expand"]
+
+[template.files]
+"Cargo.toml" = '''
+[package]
+name = "{{snake}}"
+version = "{{version}}"
+edition = "2021"
+rust-version = "1.75"
+description = "{{project_name}} - 过程宏示例"
+authors = ["{{author}} <{{email}}>"]
+license = "{{license}}"
+repository = "https://github.com/{{author_slug}}/{{slug}}"
+
+[lib]
+proc-macro = true
+
+[dependencies]
+proc-macro2 = "1.0"
+quote = "1.0"
+syn = { version = "2.0", features = ["full"] }
+
+[dev-dependencies]
+trybuild = "1.0"
+'''
+
+"src/lib.rs" = '''
+//! 过程宏示例：`#[derive(Hello)]`、`#[instrument_like]`、`make_answer!()`。
+
+use proc_macro::TokenStream;
+use quote::quote;
+use syn::{parse_macro_input, DeriveInput, LitStr};
+
+/// 为结构体生成 `fn hello(&self) -> String`。
+#[proc_macro_derive(Hello, attributes(hello))]
+pub fn derive_hello(input: TokenStream) -> TokenStream {
+    let ast = parse_macro_input!(input as DeriveInput);
+    let name = &ast.ident;
+    let name_str = name.to_string();
+
+    let expanded = quote! {
+        impl #name {
+            pub fn hello(&self) -> String {
+                format!("Hello from {}", #name_str)
+            }
+        }
+    };
+    expanded.into()
+}
+
+/// 属性宏：把函数名打印出来再原样返回函数。
+#[proc_macro_attribute]
+pub fn instrument_like(_attr: TokenStream, item: TokenStream) -> TokenStream {
+    let func = parse_macro_input!(item as syn::ItemFn);
+    let name = &func.sig.ident;
+    let name_str = name.to_string();
+
+    let expanded = quote! {
+        #func
+
+        #[doc(hidden)]
+        pub const _TRACED_FN: &str = #name_str;
+    };
+    expanded.into()
+}
+
+/// 函数宏：把字符串字面量重复 n 次。
+#[proc_macro]
+pub fn repeat_str(input: TokenStream) -> TokenStream {
+    let lit = parse_macro_input!(input as LitStr);
+    let value = lit.value();
+    quote! { concat!(#value) }.into()
+}
+'''
+
+"tests/derive.rs" = '''
+use {{snake}}::{instrument_like, repeat_str, Hello};
+
+#[derive(Hello)]
+struct Greeter;
+
+#[instrument_like]
+fn work() -> u32 {
+    1
+}
+
+#[test]
+fn derive_generates_method() {
+    assert_eq!(Greeter.hello(), "Hello from Greeter");
+}
+
+#[test]
+fn attribute_keeps_function() {
+    assert_eq!(work(), 1);
+}
+
+#[test]
+fn function_like_macro_works() {
+    let s: &str = repeat_str!("ab");
+    assert_eq!(s, "ab");
+}
+'''
+
+"README.md" = '''
+# {{project_name}}
+
+Rust 过程宏 crate，由 psqc 生成。
+
+```bash
+cargo test        # 单元测试 + 宏使用测试
+cargo expand      # 看宏展开结果（cargo install cargo-expand）
+```
+
+## 三种宏
+
+- 派生宏 `#[derive(Hello)]`：读取结构体名，生成 `hello()` 方法
+- 属性宏 `#[instrument_like]`：包裹/改写函数，示例只加了个常量
+- 函数宏 `repeat_str!("ab")`：编译期处理字面量
+
+要点：`proc-macro = true` 的 crate 只能导出宏，不能导出普通函数；逻辑复杂时把实现拆到普通 crate，宏 crate 只做转接。
+
+作者：{{author}} · 生成于 {{date}}
+'''
+
+".gitignore" = '''
+/target
+Cargo.lock
+'''

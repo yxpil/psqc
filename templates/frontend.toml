@@ -1,0 +1,1082 @@
+# =====================================================================
+# 前端模板：Vite + React / Vite + Vue / Next.js App Router
+# =====================================================================
+
+[[template]]
+id = "vite-react"
+name = "React + TypeScript + Vite（SPA）"
+language = "TypeScript"
+aliases = ["react", "vite", "vite-react-ts", "react-ts"]
+tags = ["frontend", "web", "react", "vite", "spa"]
+default_name = "react-app"
+requires = ["node", "npm"]
+description = "React 18 + Vite 5 + TS 单页应用：路由、布局、api 封装、zustand 状态、hooks、工具函数、eslint + vitest 齐备。"
+notes = [
+  "cd {{project_name}}",
+  "npm install",
+  "npm run dev",
+]
+dirs = [
+  "src/components",
+  "src/assets",
+  "public",
+]
+
+[template.files]
+"package.json" = '''
+{
+  "name": "{{slug}}",
+  "private": true,
+  "version": "{{version}}",
+  "type": "module",
+  "description": "{{project_name}}",
+  "author": "{{author}}",
+  "license": "{{license}}",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -b && vite build",
+    "preview": "vite preview",
+    "lint": "eslint .",
+    "format": "prettier --write \"src/**/*.{ts,tsx,css}\"",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "react-router-dom": "^6.26.2",
+    "zustand": "^4.5.5"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.9.1",
+    "@types/node": "^22.7.4",
+    "@types/react": "^18.3.5",
+    "@types/react-dom": "^18.3.0",
+    "@vitejs/plugin-react": "^4.3.1",
+    "eslint": "^9.9.1",
+    "eslint-plugin-react-hooks": "^5.1.0-rc.0",
+    "eslint-plugin-react-refresh": "^0.4.9",
+    "globals": "^15.9.0",
+    "prettier": "^3.3.3",
+    "typescript": "^5.5.4",
+    "typescript-eslint": "^8.3.0",
+    "vite": "^5.4.2",
+    "vitest": "^2.0.5"
+  }
+}
+'''
+
+"vite.config.ts" = '''
+import { defineConfig, loadEnv } from 'vite';
+import react from '@vitejs/plugin-react';
+import { fileURLToPath, URL } from 'node:url';
+
+export default defineConfig(({ mode }) => {
+  const env = loadEnv(mode, process.cwd(), '');
+  return {
+    plugins: [react()],
+    resolve: {
+      alias: {
+        '@': fileURLToPath(new URL('./src', import.meta.url)),
+      },
+    },
+    server: {
+      port: 5173,
+      open: true,
+      proxy: env.VITE_API_BASE_URL
+        ? { '/api': { target: env.VITE_API_BASE_URL, changeOrigin: true } }
+        : undefined,
+    },
+    build: {
+      outDir: 'dist',
+      sourcemap: mode !== 'production',
+    },
+  };
+});
+'''
+
+"tsconfig.json" = '''
+{
+  "files": [],
+  "references": [
+    { "path": "./tsconfig.app.json" },
+    { "path": "./tsconfig.node.json" }
+  ]
+}
+'''
+
+"tsconfig.app.json" = '''
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "useDefineForClassFields": true,
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "skipLibCheck": true,
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "moduleDetection": "force",
+    "noEmit": true,
+    "jsx": "react-jsx",
+    "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noFallthroughCasesInSwitch": true,
+    "baseUrl": ".",
+    "paths": { "@/*": ["src/*"] }
+  },
+  "include": ["src"]
+}
+'''
+
+"tsconfig.node.json" = '''
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2023"],
+    "module": "ESNext",
+    "skipLibCheck": true,
+    "moduleResolution": "bundler",
+    "allowSyntheticDefaultImports": true,
+    "strict": true,
+    "types": ["node"],
+    "noEmit": true
+  },
+  "include": ["vite.config.ts"]
+}
+'''
+
+"src/vite-env.d.ts" = '''
+/// <reference types="vite/client" />
+
+interface ImportMetaEnv {
+  readonly VITE_API_BASE_URL?: string;
+  readonly VITE_APP_TITLE?: string;
+}
+
+interface ImportMeta {
+  readonly env: ImportMetaEnv;
+}
+'''
+
+"index.html" = '''
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>{{project_name}}</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
+'''
+
+".env.example" = '''
+# 后端地址，vite 会把 /api 代理到这里
+VITE_API_BASE_URL=http://localhost:8080
+VITE_APP_TITLE={{project_name}}
+'''
+
+".gitignore" = '''
+node_modules/
+dist/
+dist-ssr/
+*.local
+.env
+.env.*
+!.env.example
+.DS_Store
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.log
+'''
+
+"eslint.config.js" = '''
+import js from '@eslint/js';
+import globals from 'globals';
+import reactHooks from 'eslint-plugin-react-hooks';
+import reactRefresh from 'eslint-plugin-react-refresh';
+import tseslint from 'typescript-eslint';
+
+export default tseslint.config(
+  { ignores: ['dist'] },
+  {
+    extends: [js.configs.recommended, ...tseslint.configs.recommended],
+    files: ['**/*.{ts,tsx}'],
+    languageOptions: {
+      ecmaVersion: 2022,
+      globals: globals.browser,
+    },
+    plugins: {
+      'react-hooks': reactHooks,
+      'react-refresh': reactRefresh,
+    },
+    rules: {
+      ...reactHooks.configs.recommended.rules,
+      'react-refresh/only-export-components': ['warn', { allowConstantExport: true }],
+    },
+  },
+);
+'''
+
+".prettierrc" = '''
+{
+  "semi": true,
+  "singleQuote": true,
+  "printWidth": 100,
+  "trailingComma": "all",
+  "arrowParens": "always"
+}
+'''
+
+"src/main.tsx" = '''
+import { StrictMode } from 'react';
+import { createRoot } from 'react-dom/client';
+import { RouterProvider } from 'react-router-dom';
+import { router } from './router';
+import './styles/global.css';
+
+createRoot(document.getElementById('root')!).render(
+  <StrictMode>
+    <RouterProvider router={router} />
+  </StrictMode>,
+);
+'''
+
+"src/App.tsx" = '''
+import { Outlet } from 'react-router-dom';
+
+export default function App() {
+  return (
+    <main className="container">
+      <Outlet />
+    </main>
+  );
+}
+'''
+
+"src/router/index.tsx" = '''
+import { createBrowserRouter } from 'react-router-dom';
+import App from '@/App';
+import DefaultLayout from '@/layouts/DefaultLayout';
+import Home from '@/pages/Home';
+import NotFound from '@/pages/NotFound';
+
+export const router = createBrowserRouter([
+  {
+    path: '/',
+    element: <App />,
+    children: [
+      {
+        element: <DefaultLayout />,
+        children: [{ index: true, element: <Home /> }],
+      },
+      { path: '*', element: <NotFound /> },
+    ],
+  },
+]);
+'''
+
+"src/layouts/DefaultLayout.tsx" = '''
+import { Link, Outlet } from 'react-router-dom';
+
+export default function DefaultLayout() {
+  return (
+    <>
+      <header className="header">
+        <strong>{{project_name}}</strong>
+        <nav>
+          <Link to="/">首页</Link>
+        </nav>
+      </header>
+      <Outlet />
+    </>
+  );
+}
+'''
+
+"src/pages/Home.tsx" = '''
+import { useEffect } from 'react';
+import { useTitle } from '@/hooks/useTitle';
+import { useAppStore } from '@/store';
+
+export default function Home() {
+  useTitle('首页');
+  const count = useAppStore((s) => s.count);
+  const inc = useAppStore((s) => s.inc);
+
+  useEffect(() => {
+    document.title = `{{project_name}} · 首页`;
+  }, []);
+
+  return (
+    <section>
+      <h1>Hello from {{project_name}}</h1>
+      <p>React + TypeScript + Vite，由 psqc 生成。</p>
+      <button onClick={inc}>点击计数：{count}</button>
+    </section>
+  );
+}
+'''
+
+"src/pages/NotFound.tsx" = '''
+import { Link } from 'react-router-dom';
+
+export default function NotFound() {
+  return (
+    <section>
+      <h1>404</h1>
+      <p>页面不存在。</p>
+      <Link to="/">回到首页</Link>
+    </section>
+  );
+}
+'''
+
+"src/api/http.ts" = '''
+const BASE_URL = import.meta.env.VITE_API_BASE_URL ?? '';
+
+export interface ApiResult<T> {
+  code: number;
+  message: string;
+  data: T;
+}
+
+export async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(`${BASE_URL}${path}`, {
+    headers: { 'Content-Type': 'application/json', ...(init?.headers ?? {}) },
+    ...init,
+  });
+  if (!res.ok) {
+    throw new Error(`请求失败：${res.status} ${res.statusText}`);
+  }
+  const body = (await res.json()) as ApiResult<T>;
+  if (body.code !== 0) {
+    throw new Error(body.message);
+  }
+  return body.data;
+}
+'''
+
+"src/api/user.ts" = '''
+import { request } from './http';
+
+export interface User {
+  id: number;
+  username: string;
+  email?: string;
+}
+
+export const userApi = {
+  list: () => request<User[]>('/api/users'),
+  detail: (id: number) => request<User>(`/api/users/${id}`),
+};
+'''
+
+"src/store/index.ts" = '''
+import { create } from 'zustand';
+
+interface AppState {
+  count: number;
+  inc: () => void;
+  reset: () => void;
+}
+
+export const useAppStore = create<AppState>((set) => ({
+  count: 0,
+  inc: () => set((s) => ({ count: s.count + 1 })),
+  reset: () => set({ count: 0 }),
+}));
+'''
+
+"src/hooks/useTitle.ts" = '''
+import { useEffect } from 'react';
+
+export function useTitle(title: string) {
+  useEffect(() => {
+    const prev = document.title;
+    document.title = title ? `${title} · {{project_name}}` : '{{project_name}}';
+    return () => {
+      document.title = prev;
+    };
+  }, [title]);
+}
+'''
+
+"src/utils/format.ts" = '''
+export function formatDate(value: string | number | Date, locale = 'zh-CN'): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '-';
+  return date.toLocaleString(locale, { hour12: false });
+}
+
+export function truncate(text: string, max = 40): string {
+  return text.length <= max ? text : `${text.slice(0, max)}…`;
+}
+'''
+
+"src/types/index.ts" = '''
+export interface PageQuery {
+  page: number;
+  size: number;
+  keyword?: string;
+}
+
+export interface PageResult<T> {
+  list: T[];
+  total: number;
+}
+'''
+
+"src/styles/global.css" = '''
+:root {
+  --color-bg: #ffffff;
+  --color-fg: #1f2328;
+  --color-muted: #6b7280;
+  --color-border: #e5e7eb;
+  font-family: system-ui, -apple-system, 'Segoe UI', 'PingFang SC', sans-serif;
+  color-scheme: light dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--color-bg);
+  color: var(--color-fg);
+  line-height: 1.6;
+}
+
+.container {
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 24px;
+}
+
+.header {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--color-border);
+  padding-bottom: 12px;
+}
+
+a {
+  color: inherit;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-bg: #0d1117;
+    --color-fg: #e6edf3;
+    --color-border: #30363d;
+  }
+}
+'''
+
+"src/utils/format.test.ts" = '''
+import { describe, expect, it } from 'vitest';
+import { truncate } from './format';
+
+describe('truncate', () => {
+  it('保留短文本', () => {
+    expect(truncate('abc', 5)).toBe('abc');
+  });
+
+  it('截断长文本', () => {
+    expect(truncate('abcdef', 3)).toBe('abc…');
+  });
+});
+'''
+
+"README.md" = '''
+# {{project_name}}
+
+React 18 + TypeScript + Vite 单页应用，由 psqc 生成。
+
+## 目录
+
+```
+src/
+├── api/        接口封装（http.ts 统一处理错误）
+├── components/ 可复用组件
+├── hooks/      自定义 hooks
+├── layouts/    页面骨架
+├── pages/      路由页面
+├── router/     路由表
+├── store/      zustand 全局状态
+├── styles/     全局样式
+├── types/      共享类型
+└── utils/      纯函数工具
+```
+
+## 命令
+
+```bash
+npm install
+npm run dev      # http://localhost:5173
+npm run build    # 产物在 dist/
+npm run lint
+npm test
+```
+
+## 约定
+
+- 路径别名 `@/` 指向 `src/`。
+- 环境变量必须以 `VITE_` 开头，参考 `.env.example`。
+- 组件用函数式 + hooks，禁止在组件里直接发请求，统一走 `src/api`。
+'''
+
+# ---------------------------------------------------------------------
+
+[[template]]
+id = "vite-vue"
+name = "Vue 3 + TypeScript + Vite（Pinia + Router）"
+language = "TypeScript"
+aliases = ["vue", "vue3", "vite-vue-ts"]
+tags = ["frontend", "web", "vue", "vite", "spa"]
+default_name = "vue-app"
+requires = ["node", "npm"]
+description = "Vue 3 组合式 API + Vite + TS：router、pinia、axios 封装、布局与视图分层、eslint + vitest。"
+notes = ["cd {{project_name}}", "npm install", "npm run dev"]
+dirs = ["src/components", "src/assets", "public"]
+
+[template.files]
+"package.json" = '''
+{
+  "name": "{{slug}}",
+  "private": true,
+  "version": "{{version}}",
+  "type": "module",
+  "description": "{{project_name}}",
+  "author": "{{author}}",
+  "license": "{{license}}",
+  "scripts": {
+    "dev": "vite",
+    "build": "vue-tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "lint": "eslint .",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "axios": "^1.7.7",
+    "pinia": "^2.2.2",
+    "vue": "^3.5.0",
+    "vue-router": "^4.4.3"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-vue": "^5.1.2",
+    "@vue/tsconfig": "^0.5.1",
+    "typescript": "^5.5.4",
+    "vite": "^5.4.2",
+    "vitest": "^2.0.5",
+    "vue-tsc": "^2.1.4"
+  }
+}
+'''
+
+"vite.config.ts" = '''
+import { fileURLToPath, URL } from 'node:url';
+import { defineConfig } from 'vite';
+import vue from '@vitejs/plugin-vue';
+
+export default defineConfig({
+  plugins: [vue()],
+  resolve: {
+    alias: {
+      '@': fileURLToPath(new URL('./src', import.meta.url)),
+    },
+  },
+  server: {
+    port: 5173,
+    proxy: {
+      '/api': {
+        target: 'http://localhost:8080',
+        changeOrigin: true,
+      },
+    },
+  },
+});
+'''
+
+"tsconfig.json" = '''
+{
+  "extends": "@vue/tsconfig/tsconfig.dom.json",
+  "compilerOptions": {
+    "baseUrl": ".",
+    "paths": { "@/*": ["src/*"] },
+    "strict": true,
+    "noUnusedLocals": true
+  },
+  "include": ["src/**/*.ts", "src/**/*.d.ts", "src/**/*.vue"]
+}
+'''
+
+"index.html" = '''
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>{{project_name}}</title>
+  </head>
+  <body>
+    <div id="app"></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
+'''
+
+"src/main.ts" = '''
+import { createApp } from 'vue';
+import { createPinia } from 'pinia';
+import App from './App.vue';
+import { router } from './router';
+import './styles/global.css';
+
+createApp(App).use(createPinia()).use(router).mount('#app');
+'''
+
+"src/App.vue" = '''
+<script setup lang="ts">
+import DefaultLayout from '@/layouts/DefaultLayout.vue';
+</script>
+
+<template>
+  <DefaultLayout>
+    <RouterView />
+  </DefaultLayout>
+</template>
+'''
+
+"src/router/index.ts" = '''
+import { createRouter, createWebHistory } from 'vue-router';
+
+export const router = createRouter({
+  history: createWebHistory(),
+  routes: [
+    {
+      path: '/',
+      name: 'home',
+      component: () => import('@/views/HomeView.vue'),
+    },
+    {
+      path: '/:pathMatch(.*)*',
+      name: 'not-found',
+      component: () => import('@/views/NotFoundView.vue'),
+    },
+  ],
+});
+'''
+
+"src/layouts/DefaultLayout.vue" = '''
+<script setup lang="ts">
+import { RouterLink } from 'vue-router';
+</script>
+
+<template>
+  <header class="header">
+    <strong>{{project_name}}</strong>
+    <nav><RouterLink to="/">首页</RouterLink></nav>
+  </header>
+  <main class="container">
+    <slot />
+  </main>
+</template>
+'''
+
+"src/views/HomeView.vue" = '''
+<script setup lang="ts">
+import { computed } from 'vue';
+import { useAppStore } from '@/stores/app';
+
+const store = useAppStore();
+const label = computed(() => `计数：${store.count}`);
+</script>
+
+<template>
+  <section>
+    <h1>Hello from {{project_name}}</h1>
+    <p>{{ label }}</p>
+    <button @click="store.inc">+1</button>
+  </section>
+</template>
+'''
+
+"src/views/NotFoundView.vue" = '''
+<template>
+  <section>
+    <h1>404</h1>
+    <p>页面不存在。</p>
+    <RouterLink to="/">回到首页</RouterLink>
+  </section>
+</template>
+'''
+
+"src/stores/app.ts" = '''
+import { defineStore } from 'pinia';
+
+export const useAppStore = defineStore('app', {
+  state: () => ({ count: 0 }),
+  actions: {
+    inc() {
+      this.count += 1;
+    },
+    reset() {
+      this.count = 0;
+    },
+  },
+});
+'''
+
+"src/api/http.ts" = '''
+import axios from 'axios';
+
+export const http = axios.create({
+  baseURL: import.meta.env.VITE_API_BASE_URL ?? '',
+  timeout: 10000,
+});
+
+http.interceptors.response.use(
+  (res) => {
+    const body = res.data;
+    if (body && typeof body.code === 'number' && body.code !== 0) {
+      return Promise.reject(new Error(body.message ?? '业务异常'));
+    }
+    return body?.data ?? body;
+  },
+  (err) => Promise.reject(err),
+);
+'''
+
+"src/api/user.ts" = '''
+import { http } from './http';
+
+export interface User {
+  id: number;
+  username: string;
+  email?: string;
+}
+
+export function listUsers(): Promise<User[]> {
+  return http.get('/api/users');
+}
+'''
+
+"src/styles/global.css" = '''
+:root {
+  --color-border: #e5e7eb;
+  font-family: system-ui, -apple-system, 'Segoe UI', 'PingFang SC', sans-serif;
+  color-scheme: light dark;
+}
+
+body {
+  margin: 0;
+  line-height: 1.6;
+}
+
+.container {
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 24px;
+}
+
+.header {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--color-border);
+  padding: 12px 24px;
+}
+'''
+
+"src/env.d.ts" = '''
+/// <reference types="vite/client" />
+
+interface ImportMetaEnv {
+  readonly VITE_API_BASE_URL?: string;
+}
+
+interface ImportMeta {
+  readonly env: ImportMetaEnv;
+}
+'''
+
+"README.md" = '''
+# {{project_name}}
+
+Vue 3 + TypeScript + Vite 工程，由 psqc 生成。
+
+```
+src/
+├── api/       axios 封装
+├── components/公共组件
+├── layouts/  布局（含默认布局）
+├── router/   路由表
+├── stores/   pinia 状态
+├── styles/   全局样式
+└── views/    页面
+```
+
+```bash
+npm install
+npm run dev
+npm run build
+```
+'''
+
+".gitignore" = '''
+node_modules/
+dist/
+*.local
+.env
+.env.*
+!.env.example
+.DS_Store
+.idea/
+*.log
+'''
+
+# ---------------------------------------------------------------------
+
+[[template]]
+id = "next-app"
+name = "Next.js 15（App Router + TypeScript + Tailwind）"
+language = "TypeScript"
+aliases = ["next", "nextjs", "next-ts"]
+tags = ["frontend", "web", "next", "react", "ssr"]
+default_name = "next-app"
+requires = ["node", "npm"]
+description = "Next.js App Router 结构：app 路由、components、lib、types、Tailwind、ESLint，含 route handler 与 server/client 组件示例。"
+notes = ["cd {{project_name}}", "npm install", "npm run dev"]
+dirs = ["public", "components/ui", "lib", "types"]
+
+[template.files]
+"package.json" = '''
+{
+  "name": "{{slug}}",
+  "version": "{{version}}",
+  "private": true,
+  "description": "{{project_name}}",
+  "author": "{{author}}",
+  "license": "{{license}}",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "next lint",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "next": "^15.0.3",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.7.4",
+    "@types/react": "^18.3.5",
+    "@types/react-dom": "^18.3.0",
+    "autoprefixer": "^10.4.20",
+    "eslint": "^9.12.0",
+    "eslint-config-next": "^15.0.3",
+    "postcss": "^8.4.47",
+    "tailwindcss": "^3.4.13",
+    "typescript": "^5.6.2"
+  }
+}
+'''
+
+"next.config.ts" = '''
+import type { NextConfig } from 'next';
+
+const nextConfig: NextConfig = {
+  reactStrictMode: true,
+  images: {
+    remotePatterns: [],
+  },
+};
+
+export default nextConfig;
+'''
+
+"tsconfig.json" = '''
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["dom", "dom.iterable", "esnext"],
+    "allowJs": false,
+    "skipLibCheck": true,
+    "strict": true,
+    "noEmit": true,
+    "esModuleInterop": true,
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "jsx": "preserve",
+    "incremental": true,
+    "plugins": [{ "name": "next" }],
+    "baseUrl": ".",
+    "paths": { "@/*": ["./*"] }
+  },
+  "include": ["next-env.d.ts", "**/*.ts", "**/*.tsx", ".next/types/**/*.ts"],
+  "exclude": ["node_modules"]
+}
+'''
+
+"tailwind.config.ts" = '''
+import type { Config } from 'tailwindcss';
+
+const config: Config = {
+  content: ['./app/**/*.{ts,tsx}', './components/**/*.{ts,tsx}'],
+  theme: {
+    extend: {
+      colors: {
+        brand: '#2563eb',
+      },
+    },
+  },
+  plugins: [],
+};
+
+export default config;
+'''
+
+"postcss.config.mjs" = '''
+export default {
+  plugins: {
+    tailwindcss: {},
+    autoprefixer: {},
+  },
+};
+'''
+
+"app/layout.tsx" = '''
+import type { Metadata } from 'next';
+import './globals.css';
+
+export const metadata: Metadata = {
+  title: '{{project_name}}',
+  description: '{{project_name}} — 由 psqc 生成',
+};
+
+export default function RootLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <html lang="zh-CN">
+      <body className="min-h-screen bg-white text-slate-900 antialiased dark:bg-slate-950 dark:text-slate-100">
+        {children}
+      </body>
+    </html>
+  );
+}
+'''
+
+"app/page.tsx" = '''
+export default function HomePage() {
+  return (
+    <main className="mx-auto max-w-3xl px-6 py-16">
+      <h1 className="text-3xl font-bold">Hello from {{project_name}}</h1>
+      <p className="mt-4 text-slate-600 dark:text-slate-400">
+        Next.js App Router + TypeScript + Tailwind，由 psqc 生成。
+      </p>
+    </main>
+  );
+}
+'''
+
+"app/globals.css" = '''
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: light dark;
+}
+'''
+
+"app/api/health/route.ts" = '''
+import { NextResponse } from 'next/server';
+
+export async function GET() {
+  return NextResponse.json({ status: 'ok', app: '{{project_name}}' });
+}
+'''
+
+"components/Button.tsx" = '''
+'use client';
+
+import type { ButtonHTMLAttributes } from 'react';
+
+export function Button({ className = '', ...props }: ButtonHTMLAttributes<HTMLButtonElement>) {
+  return (
+    <button
+      className={`rounded-md bg-brand px-4 py-2 text-sm font-medium text-white hover:opacity-90 ${className}`}
+      {...props}
+    />
+  );
+}
+'''
+
+"lib/env.ts" = '''
+export const env = {
+  apiBaseUrl: process.env.NEXT_PUBLIC_API_BASE_URL ?? '',
+  appName: '{{project_name}}',
+};
+'''
+
+"types/index.ts" = '''
+export interface ApiResult<T> {
+  code: number;
+  message: string;
+  data: T;
+}
+'''
+
+".env.example" = '''
+# 浏览器可见，必须以 NEXT_PUBLIC_ 开头
+NEXT_PUBLIC_API_BASE_URL=http://localhost:8080
+'''
+
+".gitignore" = '''
+node_modules/
+.next/
+out/
+build/
+.env
+.env.*
+!.env.example
+next-env.d.ts
+*.tsbuildinfo
+.DS_Store
+.vercel
+'''
+
+"README.md" = '''
+# {{project_name}}
+
+Next.js 15 App Router 工程，由 psqc 生成。
+
+```
+app/            路由与页面（page.tsx / layout.tsx / route.ts）
+components/     UI 组件
+lib/            工具与环境变量
+types/          共享类型
+```
+
+```bash
+npm install
+npm run dev     # http://localhost:3000
+npm run build
+```
+
+健康检查：`GET /api/health`。
+'''

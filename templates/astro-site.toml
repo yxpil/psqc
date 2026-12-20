@@ -1,0 +1,318 @@
+# =====================================================================
+# Astro 静态站点（内容集合 + 组件岛）
+# =====================================================================
+
+[[template]]
+id = "astro-site"
+name = "Astro 内容站点"
+language = "TypeScript"
+aliases = ["astro", "astro-blog"]
+tags = ["frontend", "static", "content", "blog"]
+default_name = "astro-site"
+requires = ["node", "npm"]
+description = "Astro 4 站点：布局、组件、内容集合（Markdown 博客）、全局样式，零 JS 起步。"
+notes = [
+  "cd {{project_name}}",
+  "npm install",
+  "npm run dev",
+]
+dirs = [
+  "public",
+  "src/assets",
+]
+
+[template.files]
+"package.json" = '''
+{
+  "name": "{{slug}}",
+  "private": true,
+  "type": "module",
+  "version": "{{version}}",
+  "description": "{{project_name}}",
+  "author": "{{author}}",
+  "license": "{{license}}",
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "preview": "astro preview",
+    "check": "astro check"
+  },
+  "dependencies": {
+    "astro": "^4.15.9"
+  },
+  "devDependencies": {
+    "@astrojs/check": "^0.9.3",
+    "typescript": "^5.6.2"
+  }
+}
+'''
+
+"astro.config.mjs" = '''
+import { defineConfig } from 'astro/config';
+
+// https://astro.build/config
+export default defineConfig({
+  site: 'https://example.com',
+  markdown: {
+    shikiConfig: { theme: 'github-dark' },
+  },
+});
+'''
+
+"tsconfig.json" = '''
+{
+  "extends": "astro/tsconfigs/strict",
+  "compilerOptions": {
+    "baseUrl": ".",
+    "paths": {
+      "@/*": ["src/*"]
+    }
+  }
+}
+'''
+
+"src/styles/global.css" = '''
+:root {
+  color-scheme: light dark;
+  --fg: #111;
+  --muted: #6b7280;
+  --line: #e5e7eb;
+  font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+  line-height: 1.7;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --fg: #f4f4f5;
+    --muted: #9ca3af;
+    --line: #27272a;
+  }
+}
+
+body {
+  margin: 0;
+  color: var(--fg);
+}
+
+main {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 32px 20px 64px;
+}
+
+a {
+  color: inherit;
+}
+
+h1 {
+  line-height: 1.25;
+}
+
+.lead {
+  color: var(--muted);
+}
+
+.grid {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  margin-top: 24px;
+}
+'''
+
+"src/layouts/Base.astro" = '''
+---
+import '../styles/global.css';
+
+interface Props {
+  title?: string;
+  description?: string;
+}
+
+const { title = '{{project_name}}', description = '由 psqc 生成的 Astro 站点' } = Astro.props;
+---
+
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content={description} />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <title>{title}</title>
+  </head>
+  <body>
+    <main>
+      <slot />
+    </main>
+    <footer style="text-align:center;color:var(--muted);font-size:14px;padding:24px">
+      © {{year}} {{author}}
+    </footer>
+  </body>
+</html>
+'''
+
+"src/components/Card.astro" = '''
+---
+interface Props {
+  title: string;
+  body: string;
+  href?: string;
+}
+
+const { title, body, href } = Astro.props;
+---
+
+<article class="card">
+  <h3>{href ? <a href={href}>{title}</a> : title}</h3>
+  <p>{body}</p>
+</article>
+
+<style>
+  .card {
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 16px 18px;
+  }
+  .card h3 {
+    margin: 0 0 6px;
+    font-size: 17px;
+  }
+  .card p {
+    margin: 0;
+    color: var(--muted);
+    font-size: 14px;
+  }
+</style>
+'''
+
+"src/pages/index.astro" = '''
+---
+import Base from '../layouts/Base.astro';
+import Card from '../components/Card.astro';
+
+const features = [
+  { title: '零 JS 起步', body: '默认输出纯静态 HTML，需要交互时再加组件岛。' },
+  { title: '内容集合', body: 'Markdown 由类型校验的 schema 管理，写博客不写胶水。' },
+  { title: '任意 UI 框架', body: 'React / Vue / Svelte / Solid 都能作为孤岛接入。' },
+];
+---
+
+<Base>
+  <h1>{{project_name}}</h1>
+  <p class="lead">创建于 {{date}}，作者 {{author}}。</p>
+
+  <div class="grid">
+    {features.map((f) => <Card title={f.title} body={f.body} />)}
+  </div>
+
+  <p style="margin-top:28px">
+    <a href="/blog">查看博客 →</a>
+  </p>
+</Base>
+'''
+
+"src/pages/blog/index.astro" = '''
+---
+import Base from '../../layouts/Base.astro';
+import { getCollection } from 'astro:content';
+
+const posts = (await getCollection('blog')).sort(
+  (a, b) => b.data.date.getTime() - a.data.date.getTime(),
+);
+---
+
+<Base title="博客 · {{project_name}}">
+  <h1>博客</h1>
+  <ul>
+    {
+      posts.map((post) => (
+        <li>
+          <a href={`/blog/${post.slug}`}>{post.data.title}</a>
+          <span> · {post.data.date.toISOString().slice(0, 10)}</span>
+        </li>
+      ))
+    }
+  </ul>
+  <p><a href="/">← 返回首页</a></p>
+</Base>
+'''
+
+"src/pages/blog/[...slug].astro" = '''
+---
+import Base from '../../layouts/Base.astro';
+import { getCollection } from 'astro:content';
+
+export async function getStaticPaths() {
+  const posts = await getCollection('blog');
+  return posts.map((post) => ({ params: { slug: post.slug }, props: { post } }));
+}
+
+const { post } = Astro.props;
+const { Content } = await post.render();
+---
+
+<Base title={`${post.data.title} · {{project_name}}`}>
+  <article>
+    <h1>{post.data.title}</h1>
+    <p class="lead">{post.data.date.toISOString().slice(0, 10)}</p>
+    <Content />
+  </article>
+  <p><a href="/blog">← 全部文章</a></p>
+</Base>
+'''
+
+"src/content/config.ts" = '''
+import { defineCollection, z } from 'astro:content';
+
+const blog = defineCollection({
+  type: 'content',
+  schema: z.object({
+    title: z.string(),
+    date: z.coerce.date(),
+    tags: z.array(z.string()).default([]),
+  }),
+});
+
+export const collections = { blog };
+'''
+
+"src/content/blog/hello.md" = '''
+---
+title: 第一篇
+date: 2026-01-01
+tags: [随笔]
+---
+
+这是由 psqc 生成的示例文章。
+
+删掉它，往 `src/content/blog/` 里放自己的 Markdown 即可。
+'''
+
+"README.md" = '''
+# {{project_name}}
+
+Astro 站点，由 psqc 生成。
+
+```bash
+npm install
+npm run dev     # http://localhost:4321
+npm run build   # 输出到 dist/
+npm run check   # astro check 类型检查
+```
+
+- `src/pages/` 文件即路由，`[...slug].astro` 是动态路由
+- `src/content/blog/` 放 Markdown，schema 在 `src/content/config.ts`
+- `src/components/` 组件，`src/layouts/` 布局
+
+作者：{{author}} · 生成于 {{date}}
+'''
+
+".gitignore" = '''
+node_modules
+dist
+.astro
+.env
+*.log
+.DS_Store
+'''

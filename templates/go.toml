@@ -1,0 +1,485 @@
+# =====================================================================
+# Go 模板：标准项目布局（cmd / internal / pkg）
+# =====================================================================
+
+[[template]]
+id = "go-api"
+name = "Go API（标准布局 + net/http）"
+language = "Go"
+aliases = ["go", "golang", "go-web"]
+tags = ["backend", "api", "go"]
+default_name = "go-api"
+requires = ["go"]
+description = "Go 官方推荐的项目布局：cmd/api 入口、internal 业务分层（handler/service/repository/model）、pkg 可复用包、Makefile 与 Dockerfile，纯标准库零依赖。"
+notes = ["cd {{project_name}}", "go mod tidy", "make run", "curl http://localhost:8080/api/health"]
+dirs = [
+  "api",
+  "configs",
+  "deployments",
+  "scripts",
+  "internal/middleware",
+  "test",
+]
+
+[template.files]
+"go.mod" = '''
+module {{slug}}
+
+go 1.22
+'''
+
+"cmd/api/main.go" = '''
+package main
+
+import (
+	"log"
+	"net/http"
+	"os"
+	"time"
+
+	"{{slug}}/internal/config"
+	"{{slug}}/internal/router"
+)
+
+func main() {
+	cfg := config.Load()
+
+	srv := &http.Server{
+		Addr:              cfg.Addr,
+		Handler:           router.New(),
+		ReadHeaderTimeout: 5 * time.Second,
+	}
+
+	log.Printf("[{{artifact_id}}] listening on http://%s", cfg.Addr)
+	if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+		log.Printf("server error: %v", err)
+		os.Exit(1)
+	}
+}
+'''
+
+"internal/config/config.go" = '''
+package config
+
+import "os"
+
+type Config struct {
+	Addr string
+	Env  string
+}
+
+func Load() Config {
+	addr := os.Getenv("BIND_ADDR")
+	if addr == "" {
+		addr = ":8080"
+	}
+	env := os.Getenv("APP_ENV")
+	if env == "" {
+		env = "development"
+	}
+	return Config{Addr: addr, Env: env}
+}
+'''
+
+"internal/router/router.go" = '''
+package router
+
+import (
+	"net/http"
+
+	"{{slug}}/internal/handler"
+	"{{slug}}/internal/middleware"
+)
+
+func New() http.Handler {
+	mux := http.NewServeMux()
+
+	mux.HandleFunc("GET /api/health", handler.Health)
+	mux.HandleFunc("GET /api/users", handler.ListUsers)
+	mux.HandleFunc("GET /api/users/{id}", handler.GetUser)
+	mux.HandleFunc("POST /api/users", handler.CreateUser)
+
+	return middleware.Recover(middleware.Logger(mux))
+}
+'''
+
+"internal/handler/health.go" = '''
+package handler
+
+import (
+	"net/http"
+
+	"{{slug}}/pkg/response"
+)
+
+func Health(w http.ResponseWriter, r *http.Request) {
+	response.OK(w, map[string]any{
+		"status": "ok",
+		"app":    "{{project_name}}",
+	})
+}
+'''
+
+"internal/handler/user.go" = '''
+package handler
+
+import (
+	"encoding/json"
+	"net/http"
+	"strconv"
+
+	"{{slug}}/internal/model"
+	"{{slug}}/internal/service"
+	"{{slug}}/pkg/response"
+)
+
+var userService = service.NewUserService()
+
+func ListUsers(w http.ResponseWriter, r *http.Request) {
+	response.OK(w, userService.List())
+}
+
+func GetUser(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		response.Fail(w, http.StatusBadRequest, "id 必须是数字")
+		return
+	}
+	user, err := userService.Get(id)
+	if err != nil {
+		response.Fail(w, http.StatusNotFound, err.Error())
+		return
+	}
+	response.OK(w, user)
+}
+
+func CreateUser(w http.ResponseWriter, r *http.Request) {
+	var payload model.CreateUser
+	if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
+		response.Fail(w, http.StatusBadRequest, "请求体不是合法 JSON")
+		return
+	}
+	if payload.Username == "" {
+		response.Fail(w, http.StatusBadRequest, "username 不能为空")
+		return
+	}
+	user, err := userService.Create(payload)
+	if err != nil {
+		response.Fail(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	response.Created(w, user)
+}
+'''
+
+"internal/model/user.go" = '''
+package model
+
+import "time"
+
+type User struct {
+	ID        int64     `json:"id"`
+	Username  string    `json:"username"`
+	Email     string    `json:"email,omitempty"`
+	CreatedAt time.Time `json:"createdAt"`
+}
+
+type CreateUser struct {
+	Username string `json:"username"`
+	Email    string `json:"email"`
+}
+'''
+
+"internal/service/user.go" = '''
+package service
+
+import (
+	"errors"
+
+	"{{slug}}/internal/model"
+	"{{slug}}/internal/repository"
+)
+
+type UserService struct {
+	repo *repository.UserRepository
+}
+
+func NewUserService() *UserService {
+	return &UserService{repo: repository.NewUserRepository()}
+}
+
+func (s *UserService) List() []model.User {
+	return s.repo.FindAll()
+}
+
+func (s *UserService) Get(id int64) (model.User, error) {
+	user, ok := s.repo.FindByID(id)
+	if !ok {
+		return model.User{}, errors.New("用户不存在")
+	}
+	return user, nil
+}
+
+func (s *UserService) Create(payload model.CreateUser) (model.User, error) {
+	return s.repo.Insert(payload), nil
+}
+'''
+
+"internal/repository/user.go" = '''
+package repository
+
+import (
+	"sync"
+	"time"
+
+	"{{slug}}/internal/model"
+)
+
+// UserRepository 目前是内存实现，接数据库时替换这一层即可。
+type UserRepository struct {
+	mu     sync.RWMutex
+	rows   map[int64]model.User
+	nextID int64
+}
+
+func NewUserRepository() *UserRepository {
+	return &UserRepository{
+		rows: map[int64]model.User{
+			1: {ID: 1, Username: "demo", Email: "demo@example.com", CreatedAt: time.Now()},
+		},
+		nextID: 2,
+	}
+}
+
+func (r *UserRepository) FindAll() []model.User {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+
+	list := make([]model.User, 0, len(r.rows))
+	for i := int64(1); i < r.nextID; i++ {
+		if u, ok := r.rows[i]; ok {
+			list = append(list, u)
+		}
+	}
+	return list
+}
+
+func (r *UserRepository) FindByID(id int64) (model.User, bool) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	u, ok := r.rows[id]
+	return u, ok
+}
+
+func (r *UserRepository) Insert(payload model.CreateUser) model.User {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	user := model.User{
+		ID:        r.nextID,
+		Username:  payload.Username,
+		Email:     payload.Email,
+		CreatedAt: time.Now(),
+	}
+	r.rows[user.ID] = user
+	r.nextID++
+	return user
+}
+'''
+
+"internal/middleware/middleware.go" = '''
+package middleware
+
+import (
+	"log"
+	"net/http"
+	"time"
+)
+
+func Logger(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		start := time.Now()
+		next.ServeHTTP(w, r)
+		log.Printf("%s %s %s", r.Method, r.URL.Path, time.Since(start))
+	})
+}
+
+func Recover(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		defer func() {
+			if rec := recover(); rec != nil {
+				log.Printf("panic: %v", rec)
+				http.Error(w, `{"code":500,"message":"服务器内部错误"}`, http.StatusInternalServerError)
+			}
+		}()
+		next.ServeHTTP(w, r)
+	})
+}
+'''
+
+"pkg/response/response.go" = '''
+package response
+
+import (
+	"encoding/json"
+	"net/http"
+)
+
+type Body struct {
+	Code    int    `json:"code"`
+	Message string `json:"message"`
+	Data    any    `json:"data"`
+}
+
+func write(w http.ResponseWriter, status int, body Body) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(body)
+}
+
+func OK(w http.ResponseWriter, data any) {
+	write(w, http.StatusOK, Body{Code: 0, Message: "ok", Data: data})
+}
+
+func Created(w http.ResponseWriter, data any) {
+	write(w, http.StatusCreated, Body{Code: 0, Message: "ok", Data: data})
+}
+
+func Fail(w http.ResponseWriter, status int, message string) {
+	write(w, status, Body{Code: status, Message: message})
+}
+'''
+
+"test/user_test.go" = '''
+package test
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+
+	"{{slug}}/internal/router"
+)
+
+func TestHealth(t *testing.T) {
+	req := httptest.NewRequest(http.MethodGet, "/api/health", nil)
+	rec := httptest.NewRecorder()
+
+	router.New().ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("期望 200，实际 %d", rec.Code)
+	}
+	var body map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("响应不是 JSON：%v", err)
+	}
+	if body["code"].(float64) != 0 {
+		t.Fatalf("code 应为 0")
+	}
+}
+'''
+
+"Makefile" = '''
+APP := {{slug}}
+BIN := bin/$(APP)
+
+.PHONY: run build test fmt vet clean
+
+run:
+	go run ./cmd/api
+
+build:
+	go build -o $(BIN) ./cmd/api
+
+test:
+	go test ./...
+
+fmt:
+	gofmt -w .
+
+vet:
+	go vet ./...
+
+clean:
+	rm -rf bin
+'''
+
+"deployments/Dockerfile" = '''
+FROM golang:1.22-alpine AS build
+WORKDIR /app
+COPY go.mod ./
+COPY . .
+RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/app ./cmd/api
+
+FROM alpine:3.20
+RUN adduser -D app
+USER app
+WORKDIR /app
+COPY --from=build /out/app ./app
+ENV BIND_ADDR=:8080
+EXPOSE 8080
+CMD ["./app"]
+'''
+
+".env.example" = '''
+BIND_ADDR=:8080
+APP_ENV=development
+'''
+
+".gitignore" = '''
+bin/
+*.exe
+*.test
+*.out
+.env
+.idea/
+.vscode/
+.DS_Store
+'''
+
+"README.md" = '''
+# {{project_name}}
+
+Go 标准布局 API，只依赖标准库（Go 1.22 的 `ServeMux` 方法路由）。
+
+```
+cmd/api/          入口
+internal/
+├── config/       环境变量
+├── handler/      HTTP 处理器
+├── service/      业务逻辑
+├── repository/   数据访问
+├── model/        数据结构
+├── middleware/   日志与 recover
+└── router/       路由注册
+pkg/response/     统一返回体
+```
+
+```bash
+make run        # http://localhost:8080/api/health
+make test
+make build
+```
+'''
+
+"api/openapi.yaml" = '''
+openapi: 3.0.3
+info:
+  title: {{project_name}} API
+  version: "{{version}}"
+paths:
+  /api/health:
+    get:
+      summary: 健康检查
+      responses:
+        "200":
+          description: ok
+  /api/users:
+    get:
+      summary: 用户列表
+      responses:
+        "200":
+          description: ok
+'''

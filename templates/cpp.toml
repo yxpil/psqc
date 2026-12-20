@@ -1,0 +1,205 @@
+# =====================================================================
+# C/C++ 模板：CMake 标准工程
+# =====================================================================
+
+[[template]]
+id = "cpp-cmake"
+name = "C++（CMake + CTest + 严格警告）"
+language = "C++"
+aliases = ["cpp", "cmake", "cxx"]
+tags = ["native", "cpp", "cmake", "cli"]
+default_name = "cpp-app"
+requires = ["cmake"]
+description = "CMake 3.20+ 工程：include/src 分离、库与可执行目标、CTest 单元测试、编译器警告与 sanitizer 开关、clang-format 配置。"
+notes = [
+  "cd {{project_name}}",
+  "cmake -S . -B build -DCMAKE_BUILD_TYPE=Release",
+  "cmake --build build",
+  "ctest --test-dir build --output-on-failure",
+]
+dirs = ["include/{{snake}}", "src", "tests", "cmake", "docs"]
+
+[template.files]
+"CMakeLists.txt" = '''
+cmake_minimum_required(VERSION 3.20)
+project({{project_name}} VERSION {{version}} LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+
+if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+    set(CMAKE_BUILD_TYPE Debug CACHE STRING "Build type" FORCE)
+endif()
+
+include(cmake/CompilerWarnings.cmake)
+
+add_library({{snake}}_core
+    src/calculator.cpp
+)
+target_include_directories({{snake}}_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
+target_compile_options({{snake}}_core PRIVATE ${PROJECT_WARNINGS})
+
+add_executable({{snake}} src/main.cpp)
+target_link_libraries({{snake}} PRIVATE {{snake}}_core)
+
+option({{snake}}_BUILD_TESTS "构建单元测试" ON)
+if({{snake}}_BUILD_TESTS)
+    enable_testing()
+    add_subdirectory(tests)
+endif()
+
+install(TARGETS {{snake}} RUNTIME DESTINATION bin)
+'''
+
+"cmake/CompilerWarnings.cmake" = '''
+set(PROJECT_WARNINGS
+    -Wall
+    -Wextra
+    -Wpedantic
+    -Wshadow
+    -Wnon-virtual-dtor
+    -Wold-style-cast
+    -Wcast-align
+    -Wunused
+    -Woverloaded-virtual
+    -Wconversion
+    -Wsign-conversion
+    -Wdouble-promotion
+    -Wformat=2
+)
+
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    add_compile_options(-Werror=return-type)
+endif()
+'''
+
+"include/{{snake}}/calculator.hpp" = '''
+#pragma once
+
+#include <stdexcept>
+
+namespace {{snake}} {
+
+/// 极简计算器，演示 include/src 分离的库写法。
+class Calculator {
+public:
+    Calculator() = default;
+
+    Calculator& add(double value) {
+        acc_ += value;
+        return *this;
+    }
+
+    Calculator& div(double value) {
+        if (value == 0.0) {
+            throw std::invalid_argument("divide by zero");
+        }
+        acc_ /= value;
+        return *this;
+    }
+
+    [[nodiscard]] double value() const { return acc_; }
+
+private:
+    double acc_{0.0};
+};
+
+}  // namespace {{snake}}
+'''
+
+"src/calculator.cpp" = '''
+#include "{{snake}}/calculator.hpp"
+
+// 目前 Calculator 为头文件内联实现，此文件预留给后续拆分。
+namespace {{snake}} {
+
+static_assert(sizeof(Calculator) > 0, "Calculator 必须是完整类型");
+
+}  // namespace {{snake}}
+'''
+
+"src/main.cpp" = '''
+#include <iostream>
+
+#include "{{snake}}/calculator.hpp"
+
+int main() {
+    {{snake}}::Calculator calc;
+    calc.add(1.5).add(2.5);
+    std::cout << "{{project_name}} result = " << calc.value() << '\n';
+    return 0;
+}
+'''
+
+"tests/CMakeLists.txt" = '''
+add_executable(test_calculator test_calculator.cpp)
+target_link_libraries(test_calculator PRIVATE {{snake}}_core)
+
+add_test(NAME calculator COMMAND test_calculator)
+'''
+
+"tests/test_calculator.cpp" = '''
+#include <cassert>
+#include <iostream>
+
+#include "{{snake}}/calculator.hpp"
+
+int main() {
+    {{snake}}::Calculator calc;
+    calc.add(2.0).add(3.0);
+    assert(calc.value() == 5.0);
+
+    calc.div(2.0);
+    assert(calc.value() == 2.5);
+
+    bool thrown = false;
+    try {
+        calc.div(0.0);
+    } catch (const std::invalid_argument&) {
+        thrown = true;
+    }
+    assert(thrown);
+
+    std::cout << "all tests passed\n";
+    return 0;
+}
+'''
+
+".clang-format" = '''
+BasedOnStyle: Google
+IndentWidth: 4
+ColumnLimit: 100
+AccessModifierOffset: -4
+AllowShortFunctionsOnASingleLine: Inline
+PointerAlignment: Left
+'''
+
+".gitignore" = '''
+build/
+cmake-build-*/
+compile_commands.json
+*.o
+*.obj
+*.exe
+.DS_Store
+.idea/
+.vscode/
+'''
+
+"README.md" = '''
+# {{project_name}}
+
+C++20 + CMake 工程，库与可执行分离，CTest 跑单测。
+
+```bash
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build -j
+./build/{{snake}}
+ctest --test-dir build --output-on-failure
+```
+
+- 头文件放 `include/{{snake}}/`，实现放 `src/`。
+- 新增源文件记得加进 `CMakeLists.txt` 的 `add_library`。
+'''

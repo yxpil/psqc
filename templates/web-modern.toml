@@ -1,0 +1,1303 @@
+# =====================================================================
+# 现代 Web 前端 / 全栈框架合集
+# =====================================================================
+
+[[template]]
+id = "solid-app"
+name = "SolidJS + Vite + TypeScript"
+language = "TypeScript"
+aliases = ["solid", "solidjs", "solid-ts"]
+tags = ["frontend", "web", "solid", "spa", "vite"]
+default_name = "solid-app"
+requires = ["node", "npm"]
+description = "SolidJS 细粒度响应式 SPA：Vite、TypeScript 严格模式、路由占位、Signal 状态示例与组件目录。"
+notes = ["cd {{project_name}}", "npm install", "npm run dev"]
+
+[template.files]
+"package.json" = '''
+{
+  "name": "{{slug}}",
+  "private": true,
+  "version": "{{version}}",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "solid-js": "^1.9.0"
+  },
+  "devDependencies": {
+    "typescript": "^5.6.0",
+    "vite": "^5.4.0",
+    "vite-plugin-solid": "^2.11.0"
+  }
+}
+'''
+
+"vite.config.ts" = '''
+import { defineConfig } from "vite";
+import solid from "vite-plugin-solid";
+
+export default defineConfig({
+  plugins: [solid()],
+  server: { port: 5173 },
+});
+'''
+
+"tsconfig.json" = '''
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "jsx": "preserve",
+    "jsxImportSource": "solid-js",
+    "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "types": ["vite/client"],
+    "skipLibCheck": true,
+    "noEmit": true
+  },
+  "include": ["src"]
+}
+'''
+
+"index.html" = '''
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>{{project_name}}</title>
+  </head>
+  <body>
+    <div id="app"></div>
+    <script type="module" src="/src/index.tsx"></script>
+  </body>
+</html>
+'''
+
+"src/index.tsx" = '''
+/* @refresh reload */
+import { render } from "solid-js/web";
+import App from "./App";
+import "./styles.css";
+
+const root = document.getElementById("app");
+if (!root) throw new Error("找不到 #app 挂载点");
+render(() => <App />, root);
+'''
+
+"src/App.tsx" = '''
+import { createSignal, For } from "solid-js";
+import Counter from "./components/Counter";
+
+export default function App() {
+  const [todos, setTodos] = createSignal<string[]>([]);
+  const [draft, setDraft] = createSignal("");
+
+  function addTodo(e: SubmitEvent) {
+    e.preventDefault();
+    const text = draft().trim();
+    if (!text) return;
+    setTodos([...todos(), text]);
+    setDraft("");
+  }
+
+  return (
+    <main class="app">
+      <h1>{{project_name}}</h1>
+      <p class="lede">SolidJS + Vite + TypeScript，创建于 {{date}}。</p>
+      <Counter />
+
+      <section class="card">
+        <h2>待办</h2>
+        <form onSubmit={addTodo}>
+          <input
+            value={draft()}
+            onInput={(e) => setDraft(e.currentTarget.value)}
+            placeholder="写点什么…"
+          />
+          <button type="submit">添加</button>
+        </form>
+        <ul>
+          <For each={todos()}>{(item) => <li>{item}</li>}</For>
+        </ul>
+      </section>
+    </main>
+  );
+}
+'''
+
+"src/components/Counter.tsx" = '''
+import { createSignal } from "solid-js";
+
+export default function Counter() {
+  const [count, setCount] = createSignal(0);
+  return (
+    <button class="counter" type="button" onClick={() => setCount(count() + 1)}>
+      点击计数：{count()}
+    </button>
+  );
+}
+'''
+
+"src/styles.css" = '''
+:root {
+  color-scheme: light dark;
+  --accent: #446b9e;
+  font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  background: #f6f7f9;
+  color: #1f2328;
+}
+
+.app {
+  width: min(560px, 92vw);
+  padding: 2rem;
+}
+
+.lede { color: #57606a; }
+
+.card {
+  margin-top: 1.5rem;
+  padding: 1.25rem;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 6px 24px rgb(0 0 0 / 8%);
+}
+
+form { display: flex; gap: 0.5rem; }
+input { flex: 1; padding: 0.5rem; border: 1px solid #d0d7de; border-radius: 8px; }
+button {
+  padding: 0.5rem 1rem;
+  border: 0;
+  border-radius: 8px;
+  background: var(--accent);
+  color: #fff;
+  cursor: pointer;
+}
+
+.counter { margin-top: 1rem; }
+
+@media (prefers-color-scheme: dark) {
+  body { background: #0d1117; color: #e6edf3; }
+  .card { background: #161b22; }
+  .lede { color: #8b949e; }
+  input { background: #0d1117; color: #e6edf3; border-color: #30363d; }
+}
+'''
+
+".gitignore" = '''
+node_modules/
+dist/
+*.local
+.DS_Store
+'''
+
+"README.md" = '''
+# {{project_name}}
+
+{{description}}
+
+- 技术栈：SolidJS + Vite + TypeScript
+- 创建于 {{date}} · 作者 {{author}}
+
+## 开发
+
+```bash
+npm install
+npm run dev        # http://localhost:5173
+npm run typecheck
+npm run build
+```
+
+## 目录
+
+- `src/App.tsx` 应用入口组件（Todo 示例 + Counter）
+- `src/components/` 可复用组件
+- `src/styles.css` 全局样式（含深色模式）
+'''
+
+[[template]]
+id = "remix-app"
+name = "Remix（React Router 风格全栈）"
+language = "TypeScript"
+aliases = ["remix", "remix-run", "rr7"]
+tags = ["frontend", "web", "fullstack", "ssr", "react"]
+default_name = "remix-app"
+requires = ["node", "npm"]
+description = "Remix 2 + Vite 全栈：根布局、Index 路由、loader / action、资源路由（/api/health），SSR 开箱即用。"
+notes = ["cd {{project_name}}", "npm install", "npm run dev"]
+
+[template.files]
+"package.json" = '''
+{
+  "name": "{{slug}}",
+  "private": true,
+  "sideEffects": false,
+  "type": "module",
+  "scripts": {
+    "dev": "remix vite:dev",
+    "build": "remix vite:build",
+    "start": "remix-serve ./build/server/index.js",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@remix-run/node": "^2.15.0",
+    "@remix-run/react": "^2.15.0",
+    "@remix-run/serve": "^2.15.0",
+    "isbot": "^5.1.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@remix-run/dev": "^2.15.0",
+    "@types/react": "^18.3.0",
+    "@types/react-dom": "^18.3.0",
+    "typescript": "^5.6.0",
+    "vite": "^5.4.0",
+    "vite-tsconfig-paths": "^5.1.0"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
+'''
+
+"vite.config.ts" = '''
+import { vitePlugin as remix } from "@remix-run/dev";
+import { defineConfig } from "vite";
+import tsconfigPaths from "vite-tsconfig-paths";
+
+export default defineConfig({
+  plugins: [
+    remix({
+      future: {
+        v3_fetcherPersist: true,
+        v3_relativeSplatPath: true,
+        v3_throwAbortReason: true,
+      },
+    }),
+    tsconfigPaths(),
+  ],
+});
+'''
+
+"tsconfig.json" = '''
+{
+  "include": ["**/*.ts", "**/*.tsx"],
+  "compilerOptions": {
+    "lib": ["DOM", "DOM.Iterable", "ES2022"],
+    "types": ["@remix-run/node", "vite/client"],
+    "isolatedModules": true,
+    "esModuleInterop": true,
+    "jsx": "react-jsx",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "resolveJsonModule": true,
+    "strict": true,
+    "noUnusedLocals": true,
+    "skipLibCheck": true,
+    "baseUrl": ".",
+    "paths": { "~/*": ["./app/*"] },
+    "noEmit": true
+  }
+}
+'''
+
+"app/root.tsx" = '''
+import type { LinksFunction } from "@remix-run/node";
+import type { ReactNode } from "react";
+import {
+  Links,
+  Meta,
+  Outlet,
+  Scripts,
+  ScrollRestoration,
+  isRouteErrorResponse,
+  useRouteError,
+} from "@remix-run/react";
+import styles from "./styles/app.css?url";
+
+export const links: LinksFunction = () => [{ rel: "stylesheet", href: styles }];
+
+export function Layout({ children }: { children: ReactNode }) {
+  return (
+    <html lang="zh-CN">
+      <head>
+        <meta charSet="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <Meta />
+        <Links />
+      </head>
+      <body>
+        {children}
+        <ScrollRestoration />
+        <Scripts />
+      </body>
+    </html>
+  );
+}
+
+export default function App() {
+  return <Outlet />;
+}
+
+export function ErrorBoundary() {
+  const error = useRouteError();
+  const title = isRouteErrorResponse(error) ? `${error.status} ${error.statusText}` : "出错了";
+  const detail = isRouteErrorResponse(error) ? error.data : error instanceof Error ? error.message : "未知错误";
+  return (
+    <main className="page">
+      <h1>{title}</h1>
+      <p>{detail}</p>
+      <a href="/">返回首页</a>
+    </main>
+  );
+}
+'''
+
+"app/routes/_index.tsx" = '''
+import type { MetaFunction } from "@remix-run/node";
+import { Form, useActionData, useLoaderData } from "@remix-run/react";
+import { json } from "@remix-run/node";
+
+export const meta: MetaFunction = () => [
+  { title: "{{project_name}}" },
+  { name: "description", content: "{{description}}" },
+];
+
+type Note = { id: number; text: string; createdAt: string };
+
+let seq = 2;
+const notes: Note[] = [
+  { id: 1, text: "Hello Remix 👋", createdAt: new Date().toISOString() },
+];
+
+export async function loader() {
+  return json({ notes, now: new Date().toLocaleString("zh-CN") });
+}
+
+export async function action({ request }: { request: Request }) {
+  const form = await request.formData();
+  const text = String(form.get("text") ?? "").trim();
+  if (!text) return json({ error: "内容不能为空" }, { status: 400 });
+  notes.unshift({ id: seq++, text, createdAt: new Date().toISOString() });
+  return json({ error: null });
+}
+
+export default function Index() {
+  const { notes, now } = useLoaderData<typeof loader>();
+  const actionData = useActionData<typeof action>();
+  return (
+    <main className="page">
+      <h1>{{project_name}}</h1>
+      <p className="muted">Remix + Vite · 服务端时间 {now}</p>
+
+      <Form method="post" className="row">
+        <input name="text" placeholder="写一条笔记…" autoComplete="off" />
+        <button type="submit">提交</button>
+      </Form>
+      {actionData?.error ? <p className="error">{actionData.error}</p> : null}
+
+      <ul className="notes">
+        {notes.map((n) => (
+          <li key={n.id}>
+            <span>{n.text}</span>
+            <time>{new Date(n.createdAt).toLocaleTimeString("zh-CN")}</time>
+          </li>
+        ))}
+      </ul>
+    </main>
+  );
+}
+'''
+
+"app/routes/api.health.ts" = '''
+import { json } from "@remix-run/node";
+
+export async function loader() {
+  return json({ ok: true, service: "{{slug}}", time: new Date().toISOString() });
+}
+'''
+
+"app/styles/app.css" = '''
+:root {
+  color-scheme: light dark;
+  font-family: "Segoe UI", system-ui, sans-serif;
+}
+
+body {
+  margin: 0;
+  background: #f4f5f7;
+  color: #1f2328;
+}
+
+.page {
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 3rem 1.25rem;
+}
+
+.muted { color: #6e7781; }
+.error { color: #cf222e; }
+
+.row { display: flex; gap: 0.5rem; margin: 1.5rem 0; }
+.row input { flex: 1; padding: 0.6rem 0.75rem; border: 1px solid #d0d7de; border-radius: 8px; }
+.row button {
+  padding: 0.6rem 1.1rem;
+  border: 0;
+  border-radius: 8px;
+  background: #2563eb;
+  color: white;
+  cursor: pointer;
+}
+
+.notes { list-style: none; padding: 0; display: grid; gap: 0.5rem; }
+.notes li {
+  display: flex;
+  justify-content: space-between;
+  padding: 0.75rem 1rem;
+  background: #fff;
+  border-radius: 10px;
+  box-shadow: 0 2px 10px rgb(0 0 0 / 6%);
+}
+.notes time { color: #8b949e; font-size: 0.85rem; }
+
+@media (prefers-color-scheme: dark) {
+  body { background: #0d1117; color: #e6edf3; }
+  .notes li { background: #161b22; }
+}
+'''
+
+".gitignore" = '''
+node_modules/
+build/
+.cache/
+.env
+.DS_Store
+'''
+
+"README.md" = '''
+# {{project_name}}
+
+{{description}}
+
+## 开发
+
+```bash
+npm install
+npm run dev      # http://localhost:5173
+npm run build
+npm run start
+```
+
+## 路由
+
+- `/`：Index 页面（loader + action 示例）
+- `/api/health`：资源路由，返回 JSON 健康检查
+
+创建于 {{date}} · {{author}}
+'''
+
+[[template]]
+id = "qwik-app"
+name = "Qwik + Vite（可恢复 SSR 框架）"
+language = "TypeScript"
+aliases = ["qwik", "qwik-vite"]
+tags = ["frontend", "web", "qwik", "spa", "vite"]
+default_name = "qwik-app"
+requires = ["node", "npm"]
+description = "Qwik 客户端应用：$ 延迟加载、component$、Signal 状态，Vite 驱动，npm run dev 即用。"
+notes = ["cd {{project_name}}", "npm install", "npm run dev"]
+
+[template.files]
+"package.json" = '''
+{
+  "name": "{{slug}}",
+  "private": true,
+  "version": "{{version}}",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --open",
+    "build": "vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@builder.io/qwik": "^1.9.0"
+  },
+  "devDependencies": {
+    "typescript": "^5.6.0",
+    "vite": "^5.4.0"
+  }
+}
+'''
+
+"vite.config.ts" = '''
+import { defineConfig } from "vite";
+import { qwikVite } from "@builder.io/qwik/optimizer";
+
+export default defineConfig({
+  plugins: [qwikVite()],
+});
+'''
+
+"tsconfig.json" = '''
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "jsx": "react-jsx",
+    "jsxImportSource": "@builder.io/qwik",
+    "strict": true,
+    "noUnusedLocals": true,
+    "skipLibCheck": true,
+    "types": ["vite/client"],
+    "noEmit": true
+  },
+  "include": ["src"]
+}
+'''
+
+"index.html" = '''
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>{{project_name}}</title>
+  </head>
+  <body>
+    <div id="app"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
+'''
+
+"src/main.tsx" = '''
+import { render } from "@builder.io/qwik";
+import { App } from "./app";
+import "./styles.css";
+
+const root = document.getElementById("app");
+if (!root) throw new Error("找不到 #app");
+render(root, <App />);
+'''
+
+"src/app.tsx" = '''
+import { component$, useSignal, $ } from "@builder.io/qwik";
+
+export const App = component$(() => {
+  const count = useSignal(0);
+  const add = $(() => {
+    count.value++;
+  });
+
+  return (
+    <main class="app">
+      <h1>{{project_name}}</h1>
+      <p class="lede">Qwik + Vite · 创建于 {{date}} · {{author}}</p>
+      <div class="card">
+        <p>计数：<strong>{count.value}</strong></p>
+        <button type="button" onClick$={add}>加一</button>
+      </div>
+    </main>
+  );
+});
+'''
+
+"src/styles.css" = '''
+:root { font-family: "Segoe UI", system-ui, sans-serif; color-scheme: light dark; }
+body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #f5f6f8; }
+.app { text-align: center; padding: 2rem; }
+.lede { color: #666; }
+.card { padding: 1.25rem 2rem; background: #fff; border-radius: 12px; box-shadow: 0 6px 24px rgb(0 0 0 / 8%); }
+button { padding: .5rem 1.2rem; border: 0; border-radius: 8px; background: #18b6f6; color: #fff; cursor: pointer; }
+@media (prefers-color-scheme: dark) {
+  body { background: #0f1115; color: #e8eaed; }
+  .card { background: #1a1d23; }
+}
+'''
+
+".gitignore" = '''
+node_modules/
+dist/
+.qwik/
+.DS_Store
+'''
+
+"README.md" = '''
+# {{project_name}}
+
+{{description}}
+
+```bash
+npm install
+npm run dev
+```
+
+- 入口：`src/main.tsx`
+- 根组件：`src/app.tsx`（`component$` + `useSignal` + `$` 延迟加载）
+- 创建于 {{date}} · 作者 {{author}}
+'''
+
+[[template]]
+id = "three-scene"
+name = "Three.js 3D 场景（Vite + TS）"
+language = "TypeScript"
+aliases = ["three", "threejs", "three-js", "webgl"]
+tags = ["frontend", "web", "3d", "threejs", "vite", "graphics"]
+default_name = "three-scene"
+requires = ["node", "npm"]
+description = "Three.js 启动场景：渲染器、透视相机、光照、旋转几何体、响应式尺寸与 resize 清理，含地面网格。"
+notes = ["cd {{project_name}}", "npm install", "npm run dev"]
+
+[template.files]
+"package.json" = '''
+{
+  "name": "{{slug}}",
+  "private": true,
+  "version": "{{version}}",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "three": "^0.170.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.170.0",
+    "typescript": "^5.6.0",
+    "vite": "^5.4.0"
+  }
+}
+'''
+
+"tsconfig.json" = '''
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "strict": true,
+    "noUnusedLocals": true,
+    "skipLibCheck": true,
+    "lib": ["ES2022", "DOM"],
+    "types": ["vite/client"],
+    "noEmit": true
+  },
+  "include": ["src"]
+}
+'''
+
+"index.html" = '''
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>{{project_name}} · Three.js</title>
+  </head>
+  <body>
+    <canvas id="scene"></canvas>
+    <div class="hud">
+      <h1>{{project_name}}</h1>
+      <p>拖动旋转视角 · 滚轮缩放</p>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
+'''
+
+"src/main.ts" = '''
+import { createScene } from "./scene";
+import "./style.css";
+
+const canvas = document.getElementById("scene") as HTMLCanvasElement | null;
+if (!canvas) throw new Error("找不到 canvas#scene");
+createScene(canvas);
+'''
+
+"src/scene.ts" = '''
+import * as THREE from "three";
+import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
+
+export function createScene(canvas: HTMLCanvasElement) {
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.setSize(window.innerWidth, window.innerHeight);
+
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x0f1115);
+  scene.fog = new THREE.Fog(0x0f1115, 12, 30);
+
+  const camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.1, 100);
+  camera.position.set(4, 3, 6);
+
+  const controls = new OrbitControls(camera, canvas);
+  controls.enableDamping = true;
+  controls.target.set(0, 1, 0);
+
+  // 光照
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x334455, 1.2));
+  const key = new THREE.DirectionalLight(0xffd7b3, 2.2);
+  key.position.set(5, 8, 4);
+  scene.add(key);
+
+  // 主体
+  const mesh = new THREE.Mesh(
+    new THREE.TorusKnotGeometry(1, 0.32, 160, 24),
+    new THREE.MeshStandardMaterial({ color: 0xd97757, roughness: 0.3, metalness: 0.35 }),
+  );
+  mesh.position.y = 1.4;
+  scene.add(mesh);
+
+  // 地面
+  const grid = new THREE.GridHelper(24, 24, 0x555555, 0x2a2a2a);
+  scene.add(grid);
+
+  const clock = new THREE.Clock();
+  let raf = 0;
+
+  function tick() {
+    const t = clock.getElapsedTime();
+    mesh.rotation.x = t * 0.35;
+    mesh.rotation.y = t * 0.5;
+    controls.update();
+    renderer.render(scene, camera);
+    raf = requestAnimationFrame(tick);
+  }
+
+  function onResize() {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+  }
+  window.addEventListener("resize", onResize);
+  tick();
+
+  return {
+    dispose() {
+      cancelAnimationFrame(raf);
+      window.removeEventListener("resize", onResize);
+      controls.dispose();
+      mesh.geometry.dispose();
+      (mesh.material as THREE.Material).dispose();
+      renderer.dispose();
+    },
+  };
+}
+'''
+
+"src/style.css" = '''
+html, body { margin: 0; height: 100%; overflow: hidden; background: #0f1115; }
+#scene { display: block; width: 100vw; height: 100vh; }
+.hud {
+  position: fixed;
+  left: 20px;
+  top: 16px;
+  color: #f3ede6;
+  font-family: "Segoe UI", system-ui, sans-serif;
+  pointer-events: none;
+}
+.hud h1 { margin: 0 0 4px; font-size: 20px; font-weight: 600; }
+.hud p { margin: 0; font-size: 13px; opacity: .65; }
+'''
+
+".gitignore" = '''
+node_modules/
+dist/
+.DS_Store
+'''
+
+"README.md" = '''
+# {{project_name}}
+
+{{description}}
+
+```bash
+npm install
+npm run dev
+```
+
+- `src/scene.ts`：场景、相机、光照、OrbitControls 与动画循环
+- `src/main.ts`：挂载入口
+- 创建于 {{date}} · 作者 {{author}}
+'''
+
+[[template]]
+id = "storybook-lib"
+name = "React 组件库（Vite 库模式 + Storybook + Vitest）"
+language = "TypeScript"
+aliases = ["component-lib", "ui-lib", "storybook", "react-lib"]
+tags = ["frontend", "react", "library", "component", "storybook", "design-system"]
+default_name = "ui-lib"
+requires = ["node", "npm"]
+description = "React 组件库工程：Vite library 模式产出 ESM/CJS、Storybook 8 文档、Vitest + Testing Library 测试、类型声明。"
+notes = ["cd {{project_name}}", "npm install", "npm run storybook", "npm test"]
+
+[template.files]
+"package.json" = '''
+{
+  "name": "{{slug}}",
+  "version": "{{version}}",
+  "description": "{{description}}",
+  "license": "{{license}}",
+  "type": "module",
+  "files": ["dist"],
+  "main": "./dist/{{snake}}.cjs",
+  "module": "./dist/{{snake}}.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/{{snake}}.js",
+      "require": "./dist/{{snake}}.cjs"
+    }
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --emitDeclarationOnly && vite build",
+    "storybook": "storybook dev -p 6006",
+    "build-storybook": "storybook build",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "peerDependencies": {
+    "react": ">=18",
+    "react-dom": ">=18"
+  },
+  "devDependencies": {
+    "@storybook/addon-essentials": "^8.4.0",
+    "@storybook/react-vite": "^8.4.0",
+    "@testing-library/jest-dom": "^6.6.0",
+    "@testing-library/react": "^16.0.0",
+    "@types/react": "^18.3.0",
+    "@types/react-dom": "^18.3.0",
+    "@vitejs/plugin-react": "^4.3.0",
+    "jsdom": "^25.0.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "storybook": "^8.4.0",
+    "typescript": "^5.6.0",
+    "vite": "^5.4.0",
+    "vite-plugin-dts": "^4.3.0",
+    "vitest": "^2.1.0"
+  }
+}
+'''
+
+"tsconfig.json" = '''
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "jsx": "react-jsx",
+    "strict": true,
+    "declaration": true,
+    "emitDeclarationOnly": true,
+    "outDir": "dist",
+    "skipLibCheck": true,
+    "types": ["vitest/globals", "@testing-library/jest-dom"]
+  },
+  "include": ["src", ".storybook"]
+}
+'''
+
+"vite.config.ts" = '''
+import { defineConfig } from "vite";
+import react from "@vitejs/plugin-react";
+import dts from "vite-plugin-dts";
+import { resolve } from "node:path";
+
+export default defineConfig({
+  plugins: [react(), dts({ rollupTypes: true, tsconfigPath: "./tsconfig.json" })],
+  build: {
+    lib: {
+      entry: resolve(__dirname, "src/index.ts"),
+      name: "{{pascal}}",
+      formats: ["es", "cjs"],
+      fileName: (format) => `{{snake}}.${format === "es" ? "js" : "cjs"}`,
+    },
+    rollupOptions: {
+      external: ["react", "react-dom", "react/jsx-runtime"],
+    },
+  },
+  test: {
+    environment: "jsdom",
+    globals: true,
+    setupFiles: ["./src/test-setup.ts"],
+  },
+});
+'''
+
+".storybook/main.ts" = '''
+import type { StorybookConfig } from "@storybook/react-vite";
+
+const config: StorybookConfig = {
+  stories: ["../src/**/*.stories.@(ts|tsx)"],
+  addons: ["@storybook/addon-essentials"],
+  framework: {
+    name: "@storybook/react-vite",
+    options: {},
+  },
+};
+
+export default config;
+'''
+
+".storybook/preview.ts" = '''
+import type { Preview } from "@storybook/react";
+
+const preview: Preview = {
+  parameters: {
+    controls: {
+      matchers: {
+        color: /(background|color)$/i,
+        date: /Date$/i,
+      },
+    },
+  },
+};
+
+export default preview;
+'''
+
+"src/test-setup.ts" = '''
+import "@testing-library/jest-dom/vitest";
+'''
+
+"src/index.ts" = '''
+export { Button } from "./components/Button";
+export type { ButtonProps } from "./components/Button";
+'''
+
+"src/components/Button.tsx" = '''
+import type { ButtonHTMLAttributes } from "react";
+
+export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
+  variant?: "primary" | "secondary" | "ghost";
+  size?: "sm" | "md" | "lg";
+}
+
+const base =
+  "inline-flex items-center justify-center rounded-md font-medium transition-colors disabled:opacity-50";
+
+const styles: Record<string, string> = {
+  primary: "bg-slate-900 text-white hover:bg-slate-700",
+  secondary: "bg-slate-100 text-slate-900 hover:bg-slate-200",
+  ghost: "bg-transparent text-slate-700 hover:bg-slate-100",
+};
+
+export function Button({ variant = "primary", size = "md", className = "", ...rest }: ButtonProps) {
+  const sizeCls = size === "sm" ? "px-2.5 py-1 text-sm" : size === "lg" ? "px-5 py-2.5 text-lg" : "px-4 py-2";
+  return <button className={`${base} ${styles[variant]} ${sizeCls} ${className}`} {...rest} />;
+}
+'''
+
+"src/components/Button.stories.tsx" = '''
+import type { Meta, StoryObj } from "@storybook/react";
+import { Button } from "./Button";
+
+const meta = {
+  title: "Components/Button",
+  component: Button,
+  args: { children: "按钮" },
+} satisfies Meta<typeof Button>;
+
+export default meta;
+type Story = StoryObj<typeof meta>;
+
+export const Primary: Story = { args: { variant: "primary" } };
+export const Secondary: Story = { args: { variant: "secondary" } };
+export const Ghost: Story = { args: { variant: "ghost" } };
+export const Large: Story = { args: { size: "lg", children: "大号按钮" } };
+'''
+
+"src/components/Button.test.tsx" = '''
+import { render, screen } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
+import { Button } from "./Button";
+
+describe("Button", () => {
+  it("渲染文本并响应点击", () => {
+    let clicks = 0;
+    render(<Button onClick={() => clicks++}>保存</Button>);
+    const btn = screen.getByRole("button", { name: "保存" });
+    btn.click();
+    expect(clicks).toBe(1);
+  });
+
+  it("支持 primary 变体", () => {
+    render(<Button variant="primary">确定</Button>);
+    expect(screen.getByRole("button", { name: "确定" }).className).toContain("bg-slate-900");
+  });
+});
+'''
+
+".gitignore" = '''
+node_modules/
+dist/
+storybook-static/
+*.local
+.DS_Store
+'''
+
+"README.md" = '''
+# {{project_name}}
+
+{{description}}
+
+```bash
+npm install
+npm run storybook     # 组件文档 http://localhost:6006
+npm test              # Vitest + Testing Library
+npm run build         # 产出 dist/（ESM + CJS + d.ts）
+```
+
+## 添加组件
+
+1. 在 `src/components/` 新建 `Xxx.tsx` + `Xxx.stories.tsx` + `Xxx.test.tsx`
+2. 在 `src/index.ts` 导出
+
+创建于 {{date}} · 作者 {{author}}
+'''
+
+[[template]]
+id = "graphql-api"
+name = "GraphQL API（Apollo Server 4 + TypeScript）"
+language = "TypeScript"
+aliases = ["graphql", "apollo", "apollo-server", "gql"]
+tags = ["backend", "api", "graphql", "typescript", "node", "server"]
+default_name = "graphql-api"
+requires = ["node", "npm"]
+description = "Apollo Server 4 独立服务：SDL 类型定义、resolver 分层、内存数据仓库、分页与输入校验、健康查询。"
+notes = ["cd {{project_name}}", "npm install", "npm run dev", "打开 http://localhost:4000 使用 Apollo Sandbox"]
+
+[template.files]
+"package.json" = '''
+{
+  "name": "{{slug}}",
+  "version": "{{version}}",
+  "private": true,
+  "type": "module",
+  "description": "{{description}}",
+  "license": "{{license}}",
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "start": "node --experimental-strip-types src/index.ts",
+    "build": "tsc",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@apollo/server": "^4.11.0",
+    "graphql": "^16.9.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "tsx": "^4.19.0",
+    "typescript": "^5.6.0"
+  }
+}
+'''
+
+"tsconfig.json" = '''
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "strict": true,
+    "outDir": "dist",
+    "rootDir": "src",
+    "esModuleInterop": true,
+    "skipLibCheck": true
+  },
+  "include": ["src"]
+}
+'''
+
+"src/data/store.ts" = '''
+export interface Todo {
+  id: string;
+  title: string;
+  done: boolean;
+  createdAt: string;
+}
+
+const seed: Todo[] = [
+  { id: "1", title: "了解 GraphQL Schema", done: true, createdAt: new Date().toISOString() },
+  { id: "2", title: "实现第一个 Resolver", done: false, createdAt: new Date().toISOString() },
+];
+
+export class TodoStore {
+  private items = new Map<string, Todo>(seed.map((t) => [t.id, t]));
+  private seq = seed.length;
+
+  list(limit = 20, offset = 0): Todo[] {
+    return [...this.items.values()].slice(offset, offset + limit);
+  }
+
+  count(): number {
+    return this.items.size;
+  }
+
+  find(id: string): Todo | undefined {
+    return this.items.get(id);
+  }
+
+  create(title: string): Todo {
+    const clean = title.trim();
+    if (clean.length < 1 || clean.length > 120) {
+      throw new Error("标题长度需要在 1~120 之间");
+    }
+    const todo: Todo = {
+      id: String(++this.seq),
+      title: clean,
+      done: false,
+      createdAt: new Date().toISOString(),
+    };
+    this.items.set(todo.id, todo);
+    return todo;
+  }
+
+  toggle(id: string, done?: boolean): Todo {
+    const todo = this.items.get(id);
+    if (!todo) throw new Error(`Todo ${id} 不存在`);
+    todo.done = done ?? !todo.done;
+    return todo;
+  }
+
+  remove(id: string): boolean {
+    return this.items.delete(id);
+  }
+}
+'''
+
+"src/schema/typeDefs.ts" = '''
+export const typeDefs = `#graphql
+  type Todo {
+    id: ID!
+    title: String!
+    done: Boolean!
+    createdAt: String!
+  }
+
+  type Query {
+    health: String!
+    todos(limit: Int = 20, offset: Int = 0): [Todo!]!
+    todoCount: Int!
+    todo(id: ID!): Todo
+  }
+
+  type Mutation {
+    createTodo(title: String!): Todo!
+    toggleTodo(id: ID!, done: Boolean): Todo!
+    deleteTodo(id: ID!): Boolean!
+  }
+`;
+'''
+
+"src/schema/resolvers.ts" = '''
+import { TodoStore, type Todo } from "../data/store.js";
+
+export function createResolvers(store: TodoStore) {
+  return {
+    Query: {
+      health: () => "ok",
+      todos: (_: unknown, args: { limit?: number; offset?: number }) =>
+        store.list(args.limit ?? 20, args.offset ?? 0),
+      todoCount: () => store.count(),
+      todo: (_: unknown, args: { id: string }) => store.find(args.id) ?? null,
+    },
+    Mutation: {
+      createTodo: (_: unknown, args: { title: string }) => store.create(args.title),
+      toggleTodo: (_: unknown, args: { id: string; done?: boolean | null }) =>
+        store.toggle(args.id, args.done ?? undefined),
+      deleteTodo: (_: unknown, args: { id: string }) => store.remove(args.id),
+    },
+    Todo: {
+      createdAt: (parent: Todo) => parent.createdAt,
+    },
+  };
+}
+'''
+
+"src/index.ts" = '''
+import { ApolloServer } from "@apollo/server";
+import { startStandaloneServer } from "@apollo/server/standalone";
+import { TodoStore } from "./data/store.js";
+import { typeDefs } from "./schema/typeDefs.js";
+import { createResolvers } from "./schema/resolvers.js";
+
+const PORT = Number(process.env.PORT ?? 4000);
+
+const server = new ApolloServer({
+  typeDefs,
+  resolvers: createResolvers(new TodoStore()),
+});
+
+const { url } = await startStandaloneServer(server, {
+  listen: { port: PORT },
+});
+
+console.log(`🚀 {{project_name}} GraphQL 服务已启动：${url}`);
+'''
+
+".gitignore" = '''
+node_modules/
+dist/
+.env
+.DS_Store
+'''
+
+"README.md" = '''
+# {{project_name}}
+
+{{description}}
+
+```bash
+npm install
+npm run dev       # http://localhost:4000
+```
+
+## 示例查询
+
+```graphql
+query {
+  health
+  todos(limit: 10) { id title done createdAt }
+  todoCount
+}
+
+mutation {
+  createTodo(title: "写文档") { id title done }
+}
+```
+
+## 结构
+
+- `src/schema/typeDefs.ts`：SDL 类型定义
+- `src/schema/resolvers.ts`：Resolver 工厂
+- `src/data/store.ts`：数据仓库（可替换为数据库）
+
+创建于 {{date}} · 作者 {{author}}
+'''

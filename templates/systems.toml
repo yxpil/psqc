@@ -1,0 +1,800 @@
+# =====================================================================
+# 系统程序 / WebAssembly / 嵌入式 / 轻量编译型 CLI（Zig、Nim）
+# =====================================================================
+
+[[template]]
+id = "wasm-rust"
+name = "Rust → WebAssembly（wasm-bindgen + Vite 演示页）"
+language = "Rust"
+aliases = ["wasm", "wasm-bindgen", "rust-wasm", "webassembly"]
+tags = ["wasm", "rust", "web", "frontend", "library"]
+default_name = "wasm-lib"
+requires = ["cargo", "node"]
+description = "wasm-bindgen 库模板：导出函数与结构体（Counter）、原生单元测试、wasm-pack 构建脚本与一个可直接打开的演示页。"
+notes = ["cd {{project_name}}", "cargo test（原生逻辑测试）", "npm run build（需要 wasm-pack：cargo install wasm-pack）", "npx serve . 后打开 index.html"]
+
+[template.files]
+"Cargo.toml" = '''
+[package]
+name = "{{snake}}"
+version = "{{version}}"
+edition = "2021"
+description = "{{description}}"
+license = "{{license}}"
+repository = "https://github.com/{{author_slug}}/{{slug}}"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+wasm-bindgen = "0.2"
+
+[dev-dependencies]
+wasm-bindgen-test = "0.3"
+
+[profile.release]
+opt-level = "s"
+lto = true
+'''
+
+"src/lib.rs" = '''
+use wasm_bindgen::prelude::*;
+
+/// 在 JS 中通过 `console.log` 输出（仅 wasm 目标生效）
+#[wasm_bindgen]
+extern "C" {
+    #[wasm_bindgen(js_namespace = console)]
+    fn log(s: &str);
+}
+
+/// 返回带项目名的问候语
+#[wasm_bindgen]
+pub fn greet(name: &str) -> String {
+    let who = if name.trim().is_empty() { "World" } else { name.trim() };
+    format!("你好，{who}！来自 {{project_name}} 的 WebAssembly")
+}
+
+/// 简单计数器：演示导出结构体与 getter/setter
+#[wasm_bindgen]
+#[derive(Debug, Default, Clone)]
+pub struct Counter {
+    value: i32,
+}
+
+#[wasm_bindgen]
+impl Counter {
+    #[wasm_bindgen(constructor)]
+    pub fn new(initial: i32) -> Counter {
+        Counter { value: initial }
+    }
+
+    pub fn increment(&mut self) -> i32 {
+        self.value += 1;
+        self.value
+    }
+
+    pub fn add(&mut self, n: i32) -> i32 {
+        self.value += n;
+        self.value
+    }
+
+    pub fn reset(&mut self) {
+        self.value = 0;
+    }
+
+    #[wasm_bindgen(getter)]
+    pub fn value(&self) -> i32 {
+        self.value
+    }
+
+    /// 打印当前值到浏览器控制台
+    pub fn debug(&self) {
+        log(&format!("Counter = {}", self.value));
+    }
+}
+
+#[wasm_bindgen(start)]
+pub fn start() {
+    log("{{project_name}} wasm module loaded");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn greet_uses_name() {
+        assert!(greet("Rust").contains("Rust"));
+        assert!(greet("  ").contains("World"));
+    }
+
+    #[test]
+    fn counter_works() {
+        let mut c = Counter::new(10);
+        assert_eq!(c.increment(), 11);
+        assert_eq!(c.add(4), 15);
+        assert_eq!(c.value(), 15);
+        c.reset();
+        assert_eq!(c.value(), 0);
+    }
+}
+'''
+
+"package.json" = '''
+{
+  "name": "{{slug}}",
+  "private": true,
+  "version": "{{version}}",
+  "description": "{{description}}",
+  "type": "module",
+  "scripts": {
+    "build": "wasm-pack build --target web --out-dir pkg --release",
+    "build:dev": "wasm-pack build --target web --out-dir pkg --dev",
+    "test": "cargo test",
+    "serve": "npx --yes serve . -l 8080"
+  }
+}
+'''
+
+"index.html" = '''
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>{{project_name}} · wasm-bindgen</title>
+    <style>
+      body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #171614; color: #efeae3; font-family: system-ui, sans-serif; }
+      main { width: min(520px, 90vw); text-align: center; }
+      .card { margin-top: 20px; padding: 24px; border-radius: 16px; background: #23211e; }
+      input, button { padding: 10px 14px; border-radius: 10px; border: 1px solid #45403a; font-size: 15px; }
+      input { background: #171614; color: #efeae3; }
+      button { background: #d97757; border: 0; color: #fff; cursor: pointer; margin-left: 8px; }
+      .count { font-size: 44px; font-weight: 700; margin: 12px 0; color: #f2c4a8; }
+      .muted { color: #9c968e; font-size: 14px; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>{{project_name}}</h1>
+      <p class="muted">Rust + wasm-bindgen + WebAssembly</p>
+
+      <div class="card">
+        <input id="name" placeholder="输入名字" />
+        <button id="greetBtn">打招呼</button>
+        <p id="greeting">点击按钮调用 Rust 函数</p>
+      </div>
+
+      <div class="card">
+        <div class="count" id="count">0</div>
+        <button id="incBtn">+1（Rust 结构体）</button>
+        <button id="resetBtn" style="background:#3a3631">重置</button>
+      </div>
+    </main>
+
+    <script type="module">
+      import init, { greet, Counter } from "./pkg/{{snake}}.js";
+
+      const status = (text) => (document.getElementById("greeting").textContent = text);
+
+      try {
+        await init();
+        const counter = new Counter(0);
+        const countEl = document.getElementById("count");
+        const render = () => (countEl.textContent = String(counter.value));
+
+        document.getElementById("greetBtn").addEventListener("click", () => {
+          status(greet(document.getElementById("name").value));
+        });
+        document.getElementById("incBtn").addEventListener("click", () => {
+          counter.increment();
+          render();
+        });
+        document.getElementById("resetBtn").addEventListener("click", () => {
+          counter.reset();
+          render();
+        });
+        status("WASM 已加载，试试上面的按钮");
+      } catch (err) {
+        status("请先运行 npm run build 生成 pkg/ 目录（" + err + "）");
+      }
+    </script>
+  </body>
+</html>
+'''
+
+".gitignore" = '''
+/target
+/pkg
+Cargo.lock
+.DS_Store
+'''
+
+"README.md" = '''
+# {{project_name}}
+
+{{description}}
+
+```bash
+cargo test                     # 原生单元测试
+cargo install wasm-pack        # 如尚未安装
+npm run build                  # 生成 pkg/（ESM + d.ts + .wasm）
+npm run serve                  # http://localhost:8080
+```
+
+## 导出接口
+
+- `greet(name: string): string`
+- `class Counter { constructor(initial?: number); increment(): number; add(n: number): number; reset(): void; get value(): number }`
+
+创建于 {{date}} · 作者 {{author}}
+'''
+
+[[template]]
+id = "platformio-esp32"
+name = "PlatformIO ESP32 固件（Arduino 框架）"
+language = "C++"
+aliases = ["esp32", "platformio", "pio", "iot", "embedded"]
+tags = ["embedded", "iot", "esp32", "platformio", "cpp", "hardware"]
+default_name = "esp32-firmware"
+requires = ["pio"]
+description = "ESP32 固件工程：platformio.ini、板载 LED 闪烁 + 串口遥测、配置头文件、lib/test 目录与上传/监视说明。"
+notes = ["cd {{project_name}}", "pio run", "pio run -t upload", "pio device monitor"]
+
+[template.files]
+"platformio.ini" = '''
+; PlatformIO 工程配置
+[env:esp32dev]
+platform = espressif32
+board = esp32dev
+framework = arduino
+monitor_speed = 115200
+upload_speed = 921600
+build_flags =
+    -D PROJECT_NAME=\\"{{slug}}\\"
+    -D CORE_DEBUG_LEVEL=2
+monitor_filters = esp32_exception_decoder, time
+'''
+
+"include/config.h" = '''
+#pragma once
+
+// ===== 可调参数 =====
+#define SERIAL_BAUD 115200
+#define BLINK_INTERVAL_MS 500
+#define TELEMETRY_INTERVAL_MS 2000
+
+// ESP32 DevKit 板载 LED 一般为 GPIO2
+#define STATUS_LED_PIN 2
+
+// 如使用外部传感器，可在此定义引脚
+#define SENSOR_PIN 34
+'''
+
+"src/main.cpp" = '''
+#include <Arduino.h>
+#include "config.h"
+
+#ifndef PROJECT_NAME
+#define PROJECT_NAME "{{project_name}}"
+#endif
+
+static unsigned long lastBlink = 0;
+static unsigned long lastTelemetry = 0;
+static bool ledOn = false;
+
+void setup() {
+    Serial.begin(SERIAL_BAUD);
+    delay(200);
+    pinMode(STATUS_LED_PIN, OUTPUT);
+    digitalWrite(STATUS_LED_PIN, LOW);
+
+    Serial.println();
+    Serial.println("======================================");
+    Serial.println("  {{project_name}}");
+    Serial.print("  Firmware : {{version}} (" __DATE__ " " __TIME__ ")\\n");
+    Serial.print("  Chip     : ");
+    Serial.println(ESP.getChipModel());
+    Serial.print("  Flash    : ");
+    Serial.print(ESP.getFlashChipSize() / 1024 / 1024);
+    Serial.println(" MB");
+    Serial.println("======================================");
+}
+
+void loop() {
+    const unsigned long now = millis();
+
+    if (now - lastBlink >= BLINK_INTERVAL_MS) {
+        lastBlink = now;
+        ledOn = !ledOn;
+        digitalWrite(STATUS_LED_PIN, ledOn ? HIGH : LOW);
+    }
+
+    if (now - lastTelemetry >= TELEMETRY_INTERVAL_MS) {
+        lastTelemetry = now;
+        const int raw = analogRead(SENSOR_PIN);
+        Serial.printf("[telemetry] uptime=%lus heap=%uB sensor=%d\\n",
+                      now / 1000, ESP.getFreeHeap(), raw);
+    }
+
+    // 其他任务可在此非阻塞执行
+    delay(1);
+}
+'''
+
+"lib/README" = '''
+把自研或第三方库放在 lib/<库名>/ 下（PlatformIO 会自动发现并加入 include 路径）。
+'''
+
+"test/README" = '''
+单元测试目录：可放置 PlatformIO Unity 测试（test/test_xxx.cpp），运行 `pio test`。
+'''
+
+".gitignore" = '''
+.pio/
+.vscode/
+*.bin
+*.elf
+*.map
+.DS_Store
+'''
+
+"README.md" = '''
+# {{project_name}}
+
+{{description}}
+
+## 构建与烧录
+
+```bash
+pio run                # 编译
+pio run -t upload      # 烧录到开发板（USB 连接）
+pio device monitor     # 查看串口日志（115200）
+```
+
+## 说明
+
+- 目标板：`esp32dev`（可在 `platformio.ini` 增加其他 env）
+- 可调参数集中在 `include/config.h`
+- `src/main.cpp`：非阻塞闪烁 + 每 2 秒输出堆内存与传感器采样
+- `lib/`、`test/` 为自定义库与测试预留
+
+创建于 {{date}} · 作者 {{author}}
+'''
+
+[[template]]
+id = "arduino-sketch"
+name = "Arduino 草图（C++）"
+language = "Arduino"
+aliases = ["arduino", "ino", "avr"]
+tags = ["embedded", "arduino", "cpp", "hardware", "iot"]
+default_name = "arduino-sketch"
+requires = []
+description = "Arduino IDE 草图：主 .ino 文件名与工程同名、config.h 参数集中、非阻塞 millis 闪烁与串口心跳，复制到 Arduino IDE 即可编译。"
+notes = ["用 Arduino IDE 打开本目录（草图文件名 {{slug}}.ino 与文件夹同名）", "选择开发板与端口后点击「上传」", "串口监视器波特率 115200"]
+
+[template.files]
+"{{slug}}.ino" = '''
+/*
+  {{project_name}} — {{description}}
+  创建于 {{date}} · 作者 {{author}}
+*/
+
+#include "config.h"
+
+static unsigned long lastBlink = 0;
+static unsigned long lastBeat = 0;
+static bool ledOn = false;
+
+void setup() {
+  Serial.begin(SERIAL_BAUD);
+  while (!Serial && millis() < 1500) {
+    // 等待串口就绪（原生 USB 的板子），超时后继续
+  }
+  pinMode(LED_BUILTIN, OUTPUT);
+  Serial.println();
+  Serial.println(F("=== {{project_name}} ==="));
+  Serial.println(F("固件版本 {{version}} / 创建于 {{date}}"));
+}
+
+void loop() {
+  const unsigned long now = millis();
+
+  if (now - lastBlink >= BLINK_INTERVAL_MS) {
+    lastBlink = now;
+    ledOn = !ledOn;
+    digitalWrite(LED_BUILTIN, ledOn ? HIGH : LOW);
+  }
+
+  if (now - lastBeat >= HEARTBEAT_INTERVAL_MS) {
+    lastBeat = now;
+    Serial.print(F("uptime="));
+    Serial.print(now / 1000);
+    Serial.print(F("s led="));
+    Serial.println(ledOn ? F("ON") : F("OFF"));
+  }
+}
+'''
+
+"config.h" = '''
+#pragma once
+
+// ===== 可调参数 =====
+#define SERIAL_BAUD 115200
+#define BLINK_INTERVAL_MS 500
+#define HEARTBEAT_INTERVAL_MS 3000
+
+// 如使用外接 LED，可改为实际引脚，例如 13
+// #define LED_BUILTIN 13
+'''
+
+"README.md" = '''
+# {{project_name}}
+
+{{description}}
+
+## 使用
+
+1. 用 Arduino IDE 打开 `{{slug}}.ino`（Arduino 要求 .ino 与所在文件夹同名）
+2. 选择开发板与端口，点击「上传」
+3. 打开串口监视器（115200 波特率）查看心跳输出
+
+## 文件
+
+- `{{slug}}.ino`：setup / loop，非阻塞 `millis()` 闪烁与心跳
+- `config.h`：波特率、闪烁与心跳间隔
+
+创建于 {{date}} · 作者 {{author}}
+'''
+
+[[template]]
+id = "zig-cli"
+name = "Zig 命令行工具"
+language = "Zig"
+aliases = ["zig", "zig-cli"]
+tags = ["cli", "zig", "systems", "command"]
+default_name = "zig-cli"
+requires = ["zig"]
+description = "Zig 0.13+ 命令行工程：build.zig 含 run / test 步骤、参数解析模块、彩色帮助输出与单元测试。"
+notes = ["cd {{project_name}}", "zig build run -- --name Zig", "zig build test"]
+
+[template.files]
+"build.zig" = '''
+const std = @import("std");
+
+pub fn build(b: *std.Build) void {
+    const target = b.standardTargetOptions(.{});
+    const optimize = b.standardOptimizeOption(.{});
+
+    const exe = b.addExecutable(.{
+        .name = "{{slug}}",
+        .root_source_file = b.path("src/main.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+    b.installArtifact(exe);
+
+    const run_cmd = b.addRunArtifact(exe);
+    run_cmd.step.dependOn(b.getInstallStep());
+    if (b.args) |args| run_cmd.addArgs(args);
+    const run_step = b.step("run", "运行 {{slug}}");
+    run_step.dependOn(&run_cmd.step);
+
+    const unit_tests = b.addTest(.{
+        .root_source_file = b.path("src/args.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+    const run_unit_tests = b.addRunArtifact(unit_tests);
+    const test_step = b.step("test", "运行单元测试");
+    test_step.dependOn(&run_unit_tests.step);
+}
+'''
+
+"build.zig.zon" = '''
+.{
+    .name = "{{slug}}",
+    .version = "{{version}}",
+    .minimum_zig_version = "0.13.0",
+    .dependencies = .{},
+    .paths = .{
+        "build.zig",
+        "build.zig.zon",
+        "src",
+        "README.md",
+    },
+}
+'''
+
+"src/args.zig" = '''
+const std = @import("std");
+
+pub const Options = struct {
+    name: []const u8 = "world",
+    excited: bool = false,
+    help: bool = false,
+};
+
+pub const ParseError = error{ MissingValue, UnknownOption };
+
+/// 解析 `--name <value>` / `-n <value>` / `--excited` / `--help`
+pub fn parse(args: []const []const u8) ParseError!Options {
+    var opts = Options{};
+    var i: usize = 0;
+    while (i < args.len) : (i += 1) {
+        const arg = args[i];
+        if (std.mem.eql(u8, arg, "--help") or std.mem.eql(u8, arg, "-h")) {
+            opts.help = true;
+        } else if (std.mem.eql(u8, arg, "--excited") or std.mem.eql(u8, arg, "-e")) {
+            opts.excited = true;
+        } else if (std.mem.eql(u8, arg, "--name") or std.mem.eql(u8, arg, "-n")) {
+            i += 1;
+            if (i >= args.len) return error.MissingValue;
+            opts.name = args[i];
+        } else if (std.mem.startsWith(u8, arg, "--name=")) {
+            opts.name = arg["--name=".len..];
+        } else {
+            return error.UnknownOption;
+        }
+    }
+    return opts;
+}
+
+pub fn greet(buf: []u8, name: []const u8, excited: bool) []const u8 {
+    const suffix = if (excited) "!" else ".";
+    return std.fmt.bufPrint(buf, "Hello, {s}{s}", .{ name, suffix }) catch "Hello.";
+}
+
+test "parse defaults and flags" {
+    const opts = try parse(&.{ "--name", "Zig", "--excited" });
+    try std.testing.expectEqualStrings("Zig", opts.name);
+    try std.testing.expect(opts.excited);
+    try std.testing.expect(!opts.help);
+}
+
+test "parse --name=value and errors" {
+    const opts = try parse(&.{"--name=world"});
+    try std.testing.expectEqualStrings("world", opts.name);
+    try std.testing.expectError(error.MissingValue, parse(&.{"--name"}));
+    try std.testing.expectError(error.UnknownOption, parse(&.{"--nope"}));
+}
+
+test "greet format" {
+    var buf: [64]u8 = undefined;
+    try std.testing.expectEqualStrings("Hello, Zig!", greet(&buf, "Zig", true));
+}
+'''
+
+"src/main.zig" = '''
+const std = @import("std");
+const args_mod = @import("args.zig");
+
+const usage =
+    \\\\{{project_name}} — {{description}}
+    \\\\
+    \\\\用法:
+    \\\\  {{slug}} [--name <名字>] [--excited] [--help]
+    \\\\
+    \\\\选项:
+    \\\\  -n, --name <名字>   要问候的名字（默认 world）
+    \\\\  -e, --excited       使用感叹号结尾
+    \\\\  -h, --help          显示本帮助
+    \\\\
+;
+
+pub fn main() !void {
+    var gpa = std.heap.GeneralPurposeAllocator(.{}){};
+    defer _ = gpa.deinit();
+    const allocator = gpa.allocator();
+
+    const argv = try std.process.argsAlloc(allocator);
+    defer std.process.argsFree(allocator, argv);
+
+    const stdout = std.io.getStdOut().writer();
+    const stderr = std.io.getStdErr().writer();
+
+    const opts = args_mod.parse(argv[1..]) catch |err| {
+        switch (err) {
+            error.MissingValue => try stderr.print("错误：--name 需要一个值\\n", .{}),
+            error.UnknownOption => try stderr.print("错误：未知选项。使用 --help 查看用法\\n", .{}),
+        }
+        std.process.exit(2);
+    };
+
+    if (opts.help) {
+        try stdout.print("{s}", .{usage});
+        return;
+    }
+
+    var buf: [256]u8 = undefined;
+    try stdout.print("{s}  (v{{version}})\\n", .{args_mod.greet(&buf, opts.name, opts.excited)});
+}
+'''
+
+".gitignore" = '''
+zig-out/
+.zig-cache/
+zig-cache/
+.DS_Store
+'''
+
+"README.md" = '''
+# {{project_name}}
+
+{{description}}
+
+```bash
+zig build run -- --name Zig --excited
+zig build test
+```
+
+## 结构
+
+- `build.zig`：可执行文件、run 与 test 步骤
+- `src/args.zig`：参数解析与纯函数（附带单元测试）
+- `src/main.zig`：入口与帮助文本
+
+创建于 {{date}} · 作者 {{author}}
+'''
+
+[[template]]
+id = "nim-cli"
+name = "Nim 命令行工具"
+language = "Nim"
+aliases = ["nim", "nim-cli", "nimble"]
+tags = ["cli", "nim", "systems", "command"]
+default_name = "nim-cli"
+requires = ["nim"]
+description = "Nim 2 命令行工程：.nimble 包描述、std/parseopt 参数解析、可测试的 cli 模块与 unittest 用例。"
+notes = ["cd {{project_name}}", "nimble run", "nimble test"]
+
+[template.files]
+"{{slug}}.nimble" = '''
+# Package
+
+version       = "{{version}}"
+author        = "{{author}}"
+description   = "{{description}}"
+license       = "{{license}}"
+srcDir        = "src"
+bin           = @["{{snake}}"]
+
+# Dependencies
+
+requires "nim >= 2.0.0"
+'''
+
+"config.nims" = '''
+switch("path", "src")
+switch("hints", "off")
+
+task test, "运行单元测试":
+  exec "nim c -r --path:src tests/test_cli.nim"
+'''
+
+"src/{{snake}}/cli.nim" = '''
+import std/[parseopt, strutils]
+
+type
+  Options* = object
+    name*: string
+    excited*: bool
+    help*: bool
+
+proc parseArgs*(args: seq[string]): Options =
+  ## 解析 --name/-n、--excited/-e、--help/-h
+  result = Options(name: "world")
+  var i = 0
+  while i < args.len:
+    case args[i]
+    of "--help", "-h":
+      result.help = true
+    of "--excited", "-e":
+      result.excited = true
+    of "--name", "-n":
+      inc i
+      if i >= args.len:
+        raise newException(ValueError, "--name 需要一个值")
+      result.name = args[i]
+    else:
+      if args[i].startsWith("--name="):
+        result.name = args[i]["--name=".len .. ^1]
+      else:
+        raise newException(ValueError, "未知选项：" & args[i])
+    inc i
+
+proc greet*(name: string, excited = false): string =
+  let who = if name.strip().len == 0: "world" else: name.strip()
+  let suffix = if excited: "!" else: "."
+  result = "Hello, " & who & suffix
+'''
+
+"src/{{snake}}.nim" = '''
+import std/[os, strutils]
+import {{snake}}/cli
+
+const usage = """
+{{project_name}} — {{description}}
+
+用法:
+  {{snake}} [--name <名字>] [--excited] [--help]
+
+选项:
+  -n, --name <名字>   要问候的名字（默认 world）
+  -e, --excited       使用感叹号结尾
+  -h, --help          显示本帮助
+"""
+
+proc main() =
+  let args = commandLineParams()
+  var opts: Options
+  try:
+    opts = parseArgs(args)
+  except ValueError as e:
+    stderr.writeLine("错误：" & e.msg)
+    quit(2)
+
+  if opts.help:
+    echo usage
+    return
+
+  echo greet(opts.name, opts.excited)
+
+when isMainModule:
+  main()
+'''
+
+"tests/test_cli.nim" = '''
+import std/unittest
+import {{snake}}/cli
+
+suite "cli":
+  test "默认选项":
+    let opts = parseArgs(@[])
+    check opts.name == "world"
+    check not opts.excited
+    check not opts.help
+
+  test "解析 name 与 excited":
+    let opts = parseArgs(@["--name", "Nim", "--excited"])
+    check opts.name == "Nim"
+    check opts.excited
+
+  test "--name=value 形式":
+    let opts = parseArgs(@["--name=World"])
+    check opts.name == "World"
+
+  test "未知选项报错":
+    expect ValueError:
+      discard parseArgs(@["--nope"])
+
+  test "greet":
+    check greet("Nim", true) == "Hello, Nim!"
+    check greet("  ") == "Hello, world."
+'''
+
+".gitignore" = '''
+nimcache/
+*.exe
+*.out
+.DS_Store
+'''
+
+"README.md" = '''
+# {{project_name}}
+
+{{description}}
+
+```bash
+nimble run -- --name Nim --excited
+nimble test
+```
+
+## 结构
+
+- `src/{{snake}}/cli.nim`：参数解析与 `greet` 纯函数
+- `src/{{snake}}.nim`：入口与帮助
+- `tests/test_cli.nim`：unittest 用例
+
+创建于 {{date}} · 作者 {{author}}
+'''

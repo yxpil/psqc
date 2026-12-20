@@ -1,0 +1,278 @@
+# =====================================================================
+# Python 库 / 可发布包（hatchling + src 布局 + 严格 mypy）
+# =====================================================================
+
+[[template]]
+id = "python-lib"
+name = "Python 库（可发布）"
+language = "Python"
+aliases = ["py-lib", "pylib", "pypackage"]
+tags = ["python", "library", "package"]
+default_name = "py-lib"
+requires = ["python"]
+description = "可发布的 Python 包：hatchling 构建、src 布局、py.typed 类型标记、ruff/mypy 严格、pytest、pre-commit。"
+notes = [
+  "cd {{project_name}}",
+  "python -m venv .venv",
+  "pip install -e .[dev]",
+  "pytest",
+]
+dirs = [
+  "docs",
+]
+
+[template.files]
+"pyproject.toml" = '''
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "{{slug}}"
+version = "{{version}}"
+description = "{{project_name}}"
+authors = [{ name = "{{author}}", email = "{{email}}" }]
+license = { text = "{{license}}" }
+readme = "README.md"
+requires-python = ">=3.10"
+keywords = ["{{slug}}"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Typing :: Typed",
+]
+
+[project.urls]
+Homepage = "https://github.com/{{author_slug}}/{{slug}}"
+
+[project.optional-dependencies]
+dev = [
+    "build>=1.2",
+    "mypy>=1.11",
+    "pre-commit>=3.8",
+    "pytest>=8.3",
+    "pytest-cov>=5.0",
+    "ruff>=0.6.5",
+    "twine>=5.1",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/{{snake}}"]
+
+[tool.hatch.build.targets.sdist]
+include = ["src/{{snake}}", "README.md", "LICENSE"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "D"]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.mypy]
+python_version = "3.10"
+strict = true
+files = ["src", "tests"]
+'''
+
+"src/{{snake}}/__init__.py" = '''
+"""{{project_name}}
+
+一个可发布的 Python 库骨架。
+"""
+
+from .core import chunk, normalize
+
+__version__ = "{{version}}"
+__all__ = ["chunk", "normalize", "__version__"]
+'''
+
+"src/{{snake}}/py.typed" = '''
+'''
+
+"src/{{snake}}/core.py" = '''
+"""纯函数实现，不依赖任何第三方库。"""
+
+from __future__ import annotations
+
+from collections.abc import Iterable, Iterator, Sequence
+from typing import TypeVar
+
+T = TypeVar("T")
+
+
+def normalize(text: str) -> str:
+    """去掉首尾空白并把连续空白压成一个空格。
+
+    Args:
+        text: 原始文本。
+
+    Returns:
+        规范化后的文本。
+
+    Examples:
+        >>> normalize("  hello   world  ")
+        'hello world'
+    """
+    return " ".join(text.split())
+
+
+def chunk(items: Sequence[T] | Iterable[T], size: int) -> Iterator[list[T]]:
+    """把序列按 size 切块。
+
+    Args:
+        items: 任意可迭代对象。
+        size: 每块长度，必须为正。
+
+    Yields:
+        长度不超过 size 的列表。
+
+    Raises:
+        ValueError: size 不是正数。
+    """
+    if size <= 0:
+        raise ValueError("size 必须为正数")
+
+    buffer: list[T] = []
+    for item in items:
+        buffer.append(item)
+        if len(buffer) == size:
+            yield buffer
+            buffer = []
+    if buffer:
+        yield buffer
+'''
+
+"tests/test_core.py" = '''
+import pytest
+
+from {{snake}} import __version__, chunk, normalize
+
+
+def test_version() -> None:
+    assert __version__ == "{{version}}"
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ("  hello   world  ", "hello world"),
+        ("单行", "单行"),
+        ("", ""),
+    ],
+)
+def test_normalize(raw: str, expected: str) -> None:
+    assert normalize(raw) == expected
+
+
+def test_chunk() -> None:
+    assert list(chunk([1, 2, 3, 4, 5], 2)) == [[1, 2], [3, 4], [5]]
+
+
+def test_chunk_invalid_size() -> None:
+    with pytest.raises(ValueError):
+        list(chunk([1], 0))
+'''
+
+"docs/index.md" = '''
+# {{project_name}}
+
+## 安装
+
+```bash
+pip install {{slug}}
+```
+
+## 用法
+
+```python
+from {{snake}} import chunk, normalize
+
+print(normalize("  hello   world  "))
+for part in chunk(range(5), 2):
+    print(part)
+```
+
+API 文档可用 mkdocs / pdoc 从这里生成。
+'''
+
+"README.md" = '''
+# {{project_name}}
+
+可发布的 Python 库，由 psqc 生成。
+
+```bash
+python -m venv .venv
+.venv\Scripts\activate       # macOS/Linux: source .venv/bin/activate
+pip install -e .[dev]
+
+pytest --cov={{snake}}
+ruff check .
+mypy
+python -m build              # 产出 dist/*.whl 与 sdist
+```
+
+## 约定
+
+- `src/{{snake}}/` 源码，`py.typed` 声明自带类型
+- 公开 API 在 `__init__.py` 里用 `__all__` 明确导出
+- 版本号只改 `pyproject.toml` 与 `__init__.py` 两处（或用 hatch-vcs）
+
+作者：{{author}} · 生成于 {{date}}
+'''
+
+".gitignore" = '''
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+*.egg-info/
+dist/
+build/
+'''
+
+".pre-commit-config.yaml" = '''
+repos:
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.6.5
+    hooks:
+      - id: ruff
+        args: [--fix]
+      - id: ruff-format
+  - repo: https://github.com/pre-commit/mirrors-mypy
+    rev: v1.11.2
+    hooks:
+      - id: mypy
+        additional_dependencies: []
+'''
+
+"Makefile" = '''
+.PHONY: install test lint fmt build clean
+
+install:
+	python -m pip install -e .[dev]
+
+test:
+	pytest --cov={{snake}} --cov-report=term-missing
+
+lint:
+	ruff check .
+	mypy
+
+fmt:
+	ruff format .
+	ruff check --fix .
+
+build:
+	python -m build
+
+clean:
+	rm -rf dist build .pytest_cache .ruff_cache .mypy_cache
+'''

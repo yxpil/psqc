@@ -1,0 +1,960 @@
+# =====================================================================
+# 桌面端 / 浏览器扩展
+# =====================================================================
+
+[[template]]
+id = "tauri-app"
+name = "Tauri 2 桌面应用（React + Rust）"
+language = "Rust"
+aliases = ["tauri", "tauri-react", "desktop"]
+tags = ["desktop", "rust", "tauri", "react", "cross-platform", "gui"]
+default_name = "tauri-app"
+requires = ["cargo", "node", "npm"]
+description = "Tauri 2 + React + TypeScript：前端 Vite、Rust 命令（greet）与权限配置，安装包体积远小于 Electron。"
+notes = ["cd {{project_name}}", "npm install", "npm run tauri dev", "打包：npm run tauri build（图标可用 npx tauri icon 生成）"]
+
+[template.files]
+"package.json" = '''
+{
+  "name": "{{slug}}",
+  "private": true,
+  "version": "{{version}}",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc && vite build",
+    "preview": "vite preview",
+    "tauri": "tauri"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "^2.0.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.0.0",
+    "@types/react": "^18.3.0",
+    "@types/react-dom": "^18.3.0",
+    "@vitejs/plugin-react": "^4.3.0",
+    "typescript": "^5.6.0",
+    "vite": "^5.4.0"
+  }
+}
+'''
+
+"vite.config.ts" = '''
+import { defineConfig } from "vite";
+import react from "@vitejs/plugin-react";
+
+// Tauri 开发时前端固定端口，且不清屏
+export default defineConfig({
+  plugins: [react()],
+  clearScreen: false,
+  server: {
+    port: 1420,
+    strictPort: true,
+    watch: { ignored: ["**/src-tauri/**"] },
+  },
+});
+'''
+
+"tsconfig.json" = '''
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "jsx": "react-jsx",
+    "strict": true,
+    "noUnusedLocals": true,
+    "skipLibCheck": true,
+    "noEmit": true
+  },
+  "include": ["src"]
+}
+'''
+
+"index.html" = '''
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>{{project_name}}</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
+'''
+
+"src/main.tsx" = '''
+import React from "react";
+import ReactDOM from "react-dom/client";
+import App from "./App";
+import "./styles.css";
+
+ReactDOM.createRoot(document.getElementById("root")!).render(
+  <React.StrictMode>
+    <App />
+  </React.StrictMode>,
+);
+'''
+
+"src/App.tsx" = '''
+import { useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
+
+export default function App() {
+  const [name, setName] = useState("");
+  const [reply, setReply] = useState("点击按钮调用 Rust 命令");
+
+  async function greet() {
+    const target = name.trim() || "Tauri";
+    try {
+      const msg = await invoke<string>("greet", { name: target });
+      setReply(msg);
+    } catch (err) {
+      setReply(`调用失败：${String(err)}`);
+    }
+  }
+
+  return (
+    <main className="app">
+      <h1>{{project_name}}</h1>
+      <p className="muted">Tauri 2 + React + TypeScript · {{date}}</p>
+      <div className="card">
+        <input
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          placeholder="输入名字"
+          onKeyDown={(e) => e.key === "Enter" && greet()}
+        />
+        <button type="button" onClick={greet}>打招呼</button>
+      </div>
+      <p className="reply">{reply}</p>
+    </main>
+  );
+}
+'''
+
+"src/styles.css" = '''
+:root { font-family: "Segoe UI", system-ui, sans-serif; color-scheme: light dark; }
+body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #f4f2ef; color: #1f2328; }
+.app { width: min(520px, 90vw); text-align: center; }
+.muted { color: #77726b; }
+.card { display: flex; gap: 8px; margin: 20px 0; }
+.card input { flex: 1; padding: 10px 12px; border: 1px solid #d6d1c9; border-radius: 8px; }
+.card button { padding: 10px 18px; border: 0; border-radius: 8px; background: #d97757; color: #fff; cursor: pointer; }
+.reply { font-size: 18px; font-weight: 600; }
+@media (prefers-color-scheme: dark) {
+  body { background: #1c1b19; color: #eee9e2; }
+  .card input { background: #2a2825; color: #eee9e2; border-color: #45413c; }
+}
+'''
+
+"src-tauri/Cargo.toml" = '''
+[package]
+name = "{{snake}}"
+version = "{{version}}"
+description = "{{description}}"
+authors = ["{{author}}"]
+edition = "2021"
+
+[lib]
+name = "{{snake}}_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+'''
+
+"src-tauri/build.rs" = '''
+fn main() {
+    tauri_build::build()
+}
+'''
+
+"src-tauri/src/main.rs" = '''
+// 发布版不弹出额外的控制台窗口
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+fn main() {
+    {{snake}}_lib::run()
+}
+'''
+
+"src-tauri/src/lib.rs" = '''
+use serde::Serialize;
+
+#[derive(Serialize)]
+pub struct Greeting {
+    pub message: String,
+    pub length: usize,
+}
+
+#[tauri::command]
+fn greet(name: &str) -> String {
+    format!("你好，{name}！来自 Rust 的问候 👋")
+}
+
+#[tauri::command]
+fn greet_info(name: &str) -> Greeting {
+    let message = greet(name);
+    Greeting {
+        length: message.chars().count(),
+        message,
+    }
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        .invoke_handler(tauri::generate_handler![greet, greet_info])
+        .run(tauri::generate_context!())
+        .expect("启动 Tauri 应用失败");
+}
+'''
+
+"src-tauri/tauri.conf.json" = '''
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "{{project_name}}",
+  "version": "{{version}}",
+  "identifier": "com.example.{{snake}}",
+  "build": {
+    "beforeDevCommand": "npm run dev",
+    "devUrl": "http://localhost:1420",
+    "beforeBuildCommand": "npm run build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "{{project_name}}",
+        "width": 1000,
+        "height": 700,
+        "resizable": true
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "icon": []
+  }
+}
+'''
+
+"src-tauri/capabilities/default.json" = '''
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "主窗口默认权限",
+  "windows": ["main"],
+  "permissions": ["core:default"]
+}
+'''
+
+".gitignore" = '''
+node_modules/
+dist/
+src-tauri/target/
+src-tauri/gen/
+.DS_Store
+'''
+
+"README.md" = '''
+# {{project_name}}
+
+{{description}}
+
+## 开发
+
+```bash
+npm install
+npm run tauri dev
+```
+
+## 打包
+
+```bash
+npx tauri icon path/to/icon.png   # 生成各平台图标
+npm run tauri build
+```
+
+- 前端：`src/`（React + Vite，端口 1420）
+- 原生端：`src-tauri/`（Rust，命令位于 `src/lib.rs`）
+- 配置：`src-tauri/tauri.conf.json`
+
+创建于 {{date}} · 作者 {{author}} · 许可 {{license}}
+'''
+
+[[template]]
+id = "chrome-ext"
+name = "Chrome 扩展（Manifest V3 + TypeScript）"
+language = "TypeScript"
+aliases = ["chrome-extension", "browser-extension", "mv3"]
+tags = ["extension", "chrome", "browser", "typescript", "plugin"]
+default_name = "chrome-ext"
+requires = ["node", "npm"]
+description = "Manifest V3 扩展：popup 弹窗、Service Worker 后台、内容脚本、storage 计数，tsc 直接产出 dist 加载即可。"
+notes = ["cd {{project_name}}", "npm install", "npm run build", "打开 chrome://extensions → 开启开发者模式 → 加载已解压的扩展程序 → 选择本目录"]
+
+[template.files]
+"manifest.json" = '''
+{
+  "manifest_version": 3,
+  "name": "{{project_name}}",
+  "version": "{{version}}",
+  "description": "{{description}}",
+  "author": "{{author}}",
+  "action": {
+    "default_title": "{{project_name}}",
+    "default_popup": "popup.html"
+  },
+  "background": {
+    "service_worker": "dist/background.js",
+    "type": "module"
+  },
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": ["dist/content.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "permissions": ["storage", "activeTab"],
+  "host_permissions": ["<all_urls>"]
+}
+'''
+
+"package.json" = '''
+{
+  "name": "{{slug}}",
+  "private": true,
+  "version": "{{version}}",
+  "description": "{{description}}",
+  "scripts": {
+    "build": "tsc",
+    "watch": "tsc -w",
+    "clean": "node -e \"require('fs').rmSync('dist', { recursive: true, force: true })\""
+  },
+  "devDependencies": {
+    "@types/chrome": "^0.0.280",
+    "typescript": "^5.6.0"
+  }
+}
+'''
+
+"tsconfig.json" = '''
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ES2022",
+    "moduleResolution": "bundler",
+    "lib": ["ES2022", "DOM"],
+    "types": ["chrome"],
+    "strict": true,
+    "outDir": "dist",
+    "rootDir": "src",
+    "skipLibCheck": true
+  },
+  "include": ["src"]
+}
+'''
+
+"popup.html" = '''
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <style>
+      body { width: 280px; margin: 0; padding: 16px; font: 14px/1.5 system-ui, sans-serif; }
+      h1 { margin: 0 0 8px; font-size: 16px; }
+      .stat { display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid #eee; }
+      .row { display: flex; gap: 8px; margin-top: 12px; }
+      button { flex: 1; padding: 8px; border: 0; border-radius: 6px; background: #1a73e8; color: #fff; cursor: pointer; }
+      button.secondary { background: #e8eaed; color: #202124; }
+    </style>
+  </head>
+  <body>
+    <h1>{{project_name}}</h1>
+    <div class="stat"><span>点击计数</span><strong id="clicks">0</strong></div>
+    <div class="stat"><span>当前页面</span><span id="title">-</span></div>
+    <div class="row">
+      <button id="countBtn" type="button">+1 计数</button>
+      <button id="resetBtn" class="secondary" type="button">重置</button>
+    </div>
+    <script type="module" src="dist/popup.js"></script>
+  </body>
+</html>
+'''
+
+"src/background.ts" = '''
+// Service Worker：安装时初始化计数，并向内容脚本广播状态
+chrome.runtime.onInstalled.addListener(async () => {
+  const { clicks = 0 } = await chrome.storage.local.get("clicks");
+  await chrome.storage.local.set({ clicks, installedAt: new Date().toISOString() });
+  console.log("[{{slug}}] installed, clicks =", clicks);
+});
+
+chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+  if (message?.type === "PING") {
+    sendResponse({ ok: true, from: "background" });
+  }
+  return false;
+});
+'''
+
+"src/content.ts" = '''
+// 内容脚本：在页面右下角显示一个可关闭的小徽标，演示与页面 DOM 交互
+const badge = document.createElement("button");
+badge.textContent = "{{project_name}}";
+badge.title = "点击隐藏";
+Object.assign(badge.style, {
+  position: "fixed",
+  right: "16px",
+  bottom: "16px",
+  zIndex: "2147483647",
+  padding: "6px 10px",
+  border: "0",
+  borderRadius: "999px",
+  background: "#1a73e8",
+  color: "#fff",
+  fontSize: "12px",
+  boxShadow: "0 4px 14px rgba(0,0,0,.25)",
+  cursor: "pointer",
+});
+badge.addEventListener("click", () => badge.remove());
+document.body.appendChild(badge);
+'''
+
+"src/popup.ts" = '''
+async function getClicks(): Promise<number> {
+  const { clicks = 0 } = await chrome.storage.local.get("clicks");
+  return Number(clicks);
+}
+
+async function refresh() {
+  const clicks = await getClicks();
+  document.getElementById("clicks")!.textContent = String(clicks);
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  document.getElementById("title")!.textContent = (tab?.title ?? "无标题").slice(0, 18);
+}
+
+document.getElementById("countBtn")!.addEventListener("click", async () => {
+  const next = (await getClicks()) + 1;
+  await chrome.storage.local.set({ clicks: next });
+  await refresh();
+});
+
+document.getElementById("resetBtn")!.addEventListener("click", async () => {
+  await chrome.storage.local.set({ clicks: 0 });
+  await refresh();
+});
+
+void refresh();
+'''
+
+".gitignore" = '''
+node_modules/
+dist/
+*.zip
+.DS_Store
+'''
+
+"README.md" = '''
+# {{project_name}}
+
+{{description}}
+
+## 构建与加载
+
+```bash
+npm install
+npm run build       # 输出 dist/*.js
+```
+
+然后打开 `chrome://extensions` → 打开右上角「开发者模式」→「加载已解压的扩展程序」→ 选择本项目根目录。
+
+## 入口
+
+| 文件 | 作用 |
+| --- | --- |
+| `manifest.json` | MV3 清单 |
+| `src/background.ts` | Service Worker |
+| `src/content.ts` | 页面内容脚本 |
+| `src/popup.ts` + `popup.html` | 工具栏弹窗 |
+
+创建于 {{date}} · 作者 {{author}}
+'''
+
+[[template]]
+id = "vscode-ext"
+name = "VS Code 扩展（TypeScript）"
+language = "TypeScript"
+aliases = ["vscode", "vscode-extension", "vs-code"]
+tags = ["extension", "vscode", "plugin", "typescript", "editor"]
+default_name = "vscode-ext"
+requires = ["node", "npm"]
+description = "VS Code 扩展骨架：命令注册、选区处理、配置项、输出通道、调试配置与 vsce 打包脚本。"
+notes = ["cd {{project_name}}", "npm install", "在 VS Code 中按 F5 启动扩展开发宿主", "打包：npm run package"]
+
+[template.files]
+"package.json" = '''
+{
+  "name": "{{slug}}",
+  "displayName": "{{project_name}}",
+  "description": "{{description}}",
+  "version": "{{version}}",
+  "publisher": "{{author_slug}}",
+  "license": "{{license}}",
+  "engines": { "vscode": "^1.90.0" },
+  "categories": ["Other"],
+  "activationEvents": [],
+  "main": "./out/extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "{{slug}}.hello",
+        "title": "{{project_name}}: 打招呼"
+      },
+      {
+        "command": "{{slug}}.countSelection",
+        "title": "{{project_name}}: 统计选中文本"
+      }
+    ],
+    "configuration": {
+      "title": "{{project_name}}",
+      "properties": {
+        "{{slug}}.greeting": {
+          "type": "string",
+          "default": "你好",
+          "description": "打招呼使用的前缀"
+        }
+      }
+    }
+  },
+  "scripts": {
+    "vscode:prepublish": "npm run compile",
+    "compile": "tsc -p ./",
+    "watch": "tsc -watch -p ./",
+    "package": "vsce package"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@types/vscode": "^1.90.0",
+    "@vscode/vsce": "^3.0.0",
+    "typescript": "^5.6.0"
+  }
+}
+'''
+
+"tsconfig.json" = '''
+{
+  "compilerOptions": {
+    "module": "CommonJS",
+    "target": "ES2022",
+    "lib": ["ES2022"],
+    "outDir": "out",
+    "rootDir": "src",
+    "sourceMap": true,
+    "strict": true,
+    "skipLibCheck": true
+  },
+  "include": ["src"]
+}
+'''
+
+"src/extension.ts" = '''
+import * as vscode from "vscode";
+
+export function activate(context: vscode.ExtensionContext) {
+  const output = vscode.window.createOutputChannel("{{project_name}}");
+  context.subscriptions.push(output);
+
+  const hello = vscode.commands.registerCommand("{{slug}}.hello", async () => {
+    const prefix = vscode.workspace.getConfiguration("{{slug}}").get<string>("greeting", "你好");
+    const name = await vscode.window.showInputBox({
+      prompt: "输入名字",
+      placeHolder: "世界",
+    });
+    const message = `${prefix}，${name?.trim() || "世界"}！`;
+    output.appendLine(`[${new Date().toLocaleTimeString()}] ${message}`);
+    void vscode.window.showInformationMessage(message);
+  });
+
+  const countSelection = vscode.commands.registerCommand("{{slug}}.countSelection", () => {
+    const editor = vscode.window.activeTextEditor;
+    if (!editor) {
+      void vscode.window.showWarningMessage("请先打开一个文件");
+      return;
+    }
+    const text = editor.document.getText(editor.selection);
+    const chars = [...text].length;
+    const lines = text ? text.split(/\r?\n/).length : 0;
+    void vscode.window.showInformationMessage(`选中 ${chars} 个字符 / ${lines} 行`);
+  });
+
+  context.subscriptions.push(hello, countSelection);
+  output.appendLine("{{project_name}} 扩展已激活");
+}
+
+export function deactivate() {}
+'''
+
+".vscode/launch.json" = '''
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "运行扩展",
+      "type": "extensionHost",
+      "request": "launch",
+      "args": ["--extensionDevelopmentPath=${workspaceFolder}"],
+      "outFiles": ["${workspaceFolder}/out/**/*.js"],
+      "preLaunchTask": "npm: compile"
+    }
+  ]
+}
+'''
+
+".vscode/tasks.json" = '''
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "type": "npm",
+      "script": "compile",
+      "group": { "kind": "build", "isDefault": true },
+      "problemMatcher": "$tsc"
+    },
+    {
+      "type": "npm",
+      "script": "watch",
+      "isBackground": true,
+      "problemMatcher": "$tsc-watch"
+    }
+  ]
+}
+'''
+
+".vscodeignore" = '''
+.vscode/**
+src/**
+tsconfig.json
+node_modules/**
+**/*.map
+.gitignore
+'''
+
+"CHANGELOG.md" = '''
+# Changelog
+
+## {{version}}
+
+- 初始版本：两个命令（打招呼 / 统计选中文本）与一个配置项
+'''
+
+".gitignore" = '''
+node_modules/
+out/
+*.vsix
+.DS_Store
+'''
+
+"README.md" = '''
+# {{project_name}}
+
+{{description}}
+
+## 开发
+
+```bash
+npm install
+npm run watch     # 或 npm run compile
+```
+
+在 VS Code 中按 `F5` 打开「运行扩展」窗口，然后按 `Ctrl+Shift+P` 执行 `{{project_name}}: 打招呼`。
+
+## 打包
+
+```bash
+npm run package   # 生成 .vsix，可拖进 VS Code 安装
+```
+
+创建于 {{date}} · 作者 {{author}}
+'''
+
+[[template]]
+id = "obsidian-plugin"
+name = "Obsidian 插件（TypeScript + esbuild）"
+language = "TypeScript"
+aliases = ["obsidian", "obsidian-ext"]
+tags = ["extension", "plugin", "obsidian", "typescript", "notes", "markdown"]
+default_name = "obsidian-plugin"
+requires = ["node", "npm"]
+description = "Obsidian 社区插件模板：manifest、命令面板命令、设置页、常用选中文本操作、esbuild 单文件打包与热更新。"
+notes = ["cd {{project_name}}", "npm install", "npm run dev", "把整个文件夹放进 <你的仓库>/.obsidian/plugins/{{slug}} 后在 Obsidian 里启用"]
+
+[template.files]
+"manifest.json" = '''
+{
+  "id": "{{slug}}",
+  "name": "{{project_name}}",
+  "version": "{{version}}",
+  "minAppVersion": "1.5.0",
+  "description": "{{description}}",
+  "author": "{{author}}",
+  "authorUrl": "",
+  "isDesktopOnly": false
+}
+'''
+
+"versions.json" = '''
+{
+  "{{version}}": "1.5.0"
+}
+'''
+
+"package.json" = '''
+{
+  "name": "{{slug}}",
+  "version": "{{version}}",
+  "description": "{{description}}",
+  "main": "main.js",
+  "scripts": {
+    "dev": "node esbuild.config.mjs",
+    "build": "tsc -noEmit -skipLibCheck && node esbuild.config.mjs production"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "builtin-modules": "^3.3.0",
+    "esbuild": "^0.24.0",
+    "obsidian": "latest",
+    "typescript": "^5.6.0"
+  }
+}
+'''
+
+"tsconfig.json" = '''
+{
+  "compilerOptions": {
+    "baseUrl": ".",
+    "module": "ESNext",
+    "target": "ES2022",
+    "moduleResolution": "bundler",
+    "importHelpers": false,
+    "isolatedModules": true,
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "lib": ["DOM", "ES2022"]
+  },
+  "include": ["**/*.ts"]
+}
+'''
+
+"esbuild.config.mjs" = '''
+import esbuild from "esbuild";
+import process from "node:process";
+import builtins from "builtin-modules";
+
+const production = process.argv[2] === "production";
+
+const context = await esbuild.context({
+  entryPoints: ["main.ts"],
+  bundle: true,
+  external: [
+    "obsidian",
+    "electron",
+    "@codemirror/autocomplete",
+    "@codemirror/collab",
+    "@codemirror/commands",
+    "@codemirror/language",
+    "@codemirror/lint",
+    "@codemirror/search",
+    "@codemirror/state",
+    "@codemirror/view",
+    "@lezer/common",
+    "@lezer/highlight",
+    "@lezer/lr",
+    ...builtins,
+  ],
+  format: "cjs",
+  target: "es2022",
+  logLevel: "info",
+  sourcemap: production ? false : "inline",
+  treeShaking: true,
+  outfile: "main.js",
+  minify: production,
+});
+
+if (production) {
+  await context.rebuild();
+  process.exit(0);
+} else {
+  await context.watch();
+}
+'''
+
+"main.ts" = '''
+import { Notice, Plugin, PluginSettingTab, Setting, type App, type Editor } from "obsidian";
+
+interface Settings {
+  dateFormat: "iso" | "date" | "time" | "datetime";
+  prefix: string;
+}
+
+const DEFAULT_SETTINGS: Settings = {
+  dateFormat: "datetime",
+  prefix: "",
+};
+
+export default class {{pascal}}Plugin extends Plugin {
+  settings: Settings = DEFAULT_SETTINGS;
+
+  async onload() {
+    await this.loadSettings();
+
+    this.addCommand({
+      id: "insert-timestamp",
+      name: "插入当前时间",
+      editorCallback: (editor: Editor) => this.insertTimestamp(editor),
+    });
+
+    this.addCommand({
+      id: "wrap-selection",
+      name: "给选中文本加高亮 ==...==",
+      editorCallback: (editor: Editor) => this.wrapSelection(editor, "==", "=="),
+    });
+
+    this.addRibbonIcon("clock", "插入当前时间", () => {
+      const editor = this.app.workspace.activeEditor?.editor;
+      if (editor) this.insertTimestamp(editor);
+      else new Notice("请先打开一篇笔记");
+    });
+
+    this.addSettingTab(new {{pascal}}SettingTab(this.app, this));
+  }
+
+  insertTimestamp(editor: Editor) {
+    const now = new Date();
+    const pad = (n: number) => String(n).padStart(2, "0");
+    const date = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+    const time = `${pad(now.getHours())}:${pad(now.getMinutes())}`;
+    const text =
+      this.settings.dateFormat === "iso"
+        ? now.toISOString()
+        : this.settings.dateFormat === "date"
+          ? date
+          : this.settings.dateFormat === "time"
+            ? time
+            : `${date} ${time}`;
+    editor.replaceSelection(`${this.settings.prefix}${text}`);
+  }
+
+  wrapSelection(editor: Editor, before: string, after: string) {
+    const selected = editor.getSelection();
+    if (!selected) {
+      new Notice("请先选中一段文本");
+      return;
+    }
+    editor.replaceSelection(`${before}${selected}${after}`);
+  }
+
+  async loadSettings() {
+    this.settings = Object.assign({}, DEFAULT_SETTINGS, await this.loadData());
+  }
+
+  async saveSettings() {
+    await this.saveData(this.settings);
+  }
+}
+
+class {{pascal}}SettingTab extends PluginSettingTab {
+  plugin: {{pascal}}Plugin;
+
+  constructor(app: App, plugin: {{pascal}}Plugin) {
+    super(app, plugin);
+    this.plugin = plugin;
+  }
+
+  display() {
+    const { containerEl } = this;
+    containerEl.empty();
+
+    new Setting(containerEl)
+      .setName("时间格式")
+      .setDesc("插入时间命令使用的格式")
+      .addDropdown((dd) =>
+        dd
+          .addOptions({ iso: "ISO 8601", date: "仅日期", time: "仅时间", datetime: "日期 + 时间" })
+          .setValue(this.plugin.settings.dateFormat)
+          .onChange(async (value) => {
+            this.plugin.settings.dateFormat = value as Settings["dateFormat"];
+            await this.plugin.saveSettings();
+          }),
+      );
+
+    new Setting(containerEl)
+      .setName("前缀")
+      .setDesc("插入时间前自动加上的文本，例如「更新于：」")
+      .addText((text) =>
+        text
+          .setPlaceholder("")
+          .setValue(this.plugin.settings.prefix)
+          .onChange(async (value) => {
+            this.plugin.settings.prefix = value;
+            await this.plugin.saveSettings();
+          }),
+      );
+  }
+}
+'''
+
+"styles.css" = '''
+/* 插件界面样式（可选） */
+'''
+
+".gitignore" = '''
+node_modules/
+main.js
+*.map
+data.json
+.DS_Store
+'''
+
+"README.md" = '''
+# {{project_name}}
+
+{{description}}
+
+## 开发
+
+```bash
+npm install
+npm run dev      # 监听 main.ts 并输出 main.js
+```
+
+把整个文件夹（或软链接）放到 `<仓库>/.obsidian/plugins/{{slug}}/`，然后在 Obsidian「设置 → 第三方插件」中启用。
+
+## 功能
+
+- 命令面板：`插入当前时间`、`给选中文本加高亮`
+- 左侧 Ribbon 时钟图标
+- 设置页：时间格式（ISO / 日期 / 时间 / 日期+时间）与前缀
+
+创建于 {{date}} · 作者 {{author}}
+'''

@@ -1,0 +1,771 @@
+# =====================================================================
+# 其它语言：PHP Slim、Ruby Sinatra、C++ 头文件库、Rust 嵌入式、Swift 包
+# =====================================================================
+
+[[template]]
+id = "php-slim"
+name = "PHP Slim API"
+language = "PHP"
+aliases = ["php", "slim", "php-api"]
+tags = ["php", "backend", "api"]
+default_name = "php-api"
+requires = ["php", "composer"]
+description = "Slim 4 微框架：PSR-7/PSR-15、路由与中间件、JSON 响应、PHPUnit 测试、Composer PSR-4 自动加载。"
+notes = ["cd {{project_name}}", "composer install", "php -S localhost:8080 -t public"]
+
+[template.files]
+"composer.json" = '''
+{
+  "name": "{{author_slug}}/{{slug}}",
+  "description": "{{project_name}}",
+  "type": "project",
+  "license": "{{license}}",
+  "require": {
+    "php": "^8.2",
+    "slim/slim": "^4.13",
+    "slim/psr7": "^1.7"
+  },
+  "require-dev": {
+    "phpunit/phpunit": "^11.3"
+  },
+  "autoload": {
+    "psr-4": {
+      "App\\": "src/"
+    }
+  },
+  "autoload-dev": {
+    "psr-4": {
+      "Tests\\": "tests/"
+    }
+  },
+  "scripts": {
+    "start": "php -S localhost:8080 -t public",
+    "test": "phpunit"
+  }
+}
+'''
+
+"public/index.php" = '''
+<?php
+
+declare(strict_types=1);
+
+use Slim\Factory\AppFactory;
+
+require __DIR__ . '/../vendor/autoload.php';
+
+$app = AppFactory::create();
+$app->addBodyParsingMiddleware();
+$app->addRoutingMiddleware();
+$app->addErrorMiddleware(true, true, true);
+
+(require __DIR__ . '/../src/routes.php')($app);
+
+$app->run();
+'''
+
+"src/routes.php" = '''
+<?php
+
+declare(strict_types=1);
+
+use Psr\Http\Message\ResponseInterface as Response;
+use Psr\Http\Message\ServerRequestInterface as Request;
+use Slim\App;
+
+return static function (App $app): void {
+    $app->get('/', static function (Request $request, Response $response): Response {
+        $payload = [
+            'name' => '{{project_name}}',
+            'version' => '{{version}}',
+            'time' => date(DATE_ATOM),
+        ];
+        $response->getBody()->write(json_encode($payload, JSON_UNESCAPED_UNICODE));
+
+        return $response->withHeader('Content-Type', 'application/json');
+    });
+
+    $app->get('/health', static function (Request $request, Response $response): Response {
+        $response->getBody()->write(json_encode(['status' => 'ok']));
+
+        return $response->withHeader('Content-Type', 'application/json');
+    });
+
+    $app->get('/greet/{name}', static function (Request $request, Response $response, array $args): Response {
+        $name = trim((string) ($args['name'] ?? ''));
+        if ($name === '') {
+            $response->getBody()->write(json_encode(['error' => 'name 不能为空'], JSON_UNESCAPED_UNICODE));
+
+            return $response->withStatus(400)->withHeader('Content-Type', 'application/json');
+        }
+
+        $response->getBody()->write(json_encode(['message' => "你好，{$name}！"], JSON_UNESCAPED_UNICODE));
+
+        return $response->withHeader('Content-Type', 'application/json');
+    });
+};
+'''
+
+"tests/HealthTest.php" = '''
+<?php
+
+declare(strict_types=1);
+
+namespace Tests;
+
+use PHPUnit\Framework\TestCase;
+use Slim\Factory\AppFactory;
+use Slim\Psr7\Factory\ServerRequestFactory;
+
+final class HealthTest extends TestCase
+{
+    public function testHealthReturnsOk(): void
+    {
+        $app = AppFactory::create();
+        (require __DIR__ . '/../src/routes.php')($app);
+
+        $request = (new ServerRequestFactory())->createServerRequest('GET', '/health');
+        $response = $app->handle($request);
+
+        self::assertSame(200, $response->getStatusCode());
+        self::assertStringContainsString('ok', (string) $response->getBody());
+    }
+
+    public function testGreetRejectsEmptyName(): void
+    {
+        $app = AppFactory::create();
+        (require __DIR__ . '/../src/routes.php')($app);
+
+        $request = (new ServerRequestFactory())->createServerRequest('GET', '/greet/%20');
+        $response = $app->handle($request);
+
+        self::assertSame(400, $response->getStatusCode());
+    }
+}
+'''
+
+"phpunit.xml" = '''
+<?xml version="1.0" encoding="UTF-8"?>
+<phpunit xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:noNamespaceSchemaLocation="vendor/phpunit/phpunit/phpunit.xsd"
+         bootstrap="vendor/autoload.php"
+         colors="true">
+  <testsuites>
+    <testsuite name="Tests">
+      <directory>tests</directory>
+    </testsuite>
+  </testsuites>
+</phpunit>
+'''
+
+"README.md" = '''
+# {{project_name}}
+
+PHP Slim 4 API，由 psqc 生成。
+
+```bash
+composer install
+composer start            # http://localhost:8080
+vendor/bin/phpunit
+```
+
+- `public/` 是唯一的 Web 根目录，只暴露 `index.php`
+- `src/routes.php` 集中注册路由，复杂项目按资源拆文件后统一 `require`
+- PSR-7 请求/响应，中间件可自由插拔
+
+作者：{{author}} · 生成于 {{date}}
+'''
+
+".gitignore" = '''
+/vendor/
+composer.lock
+.phpunit.cache/
+.env
+'''
+
+[[template]]
+id = "ruby-sinatra"
+name = "Ruby Sinatra 服务"
+language = "Ruby"
+aliases = ["ruby", "sinatra"]
+tags = ["ruby", "backend", "api"]
+default_name = "sinatra-app"
+requires = ["ruby"]
+description = "Sinatra + Rack：模块化应用、JSON 接口、RSpec 测试、Rake 任务、Puma 配置提示。"
+notes = ["cd {{project_name}}", "bundle install", "bundle exec rackup -p 9292"]
+
+[template.files]
+"Gemfile" = '''
+source "https://rubygems.org"
+
+ruby ">= 3.2"
+
+gem "sinatra", "~> 4.0"
+gem "rackup", "~> 2.1"
+gem "puma", "~> 6.4"
+gem "json"
+
+group :development, :test do
+  gem "rack-test", "~> 2.1"
+  gem "rspec", "~> 3.13"
+  gem "rake", "~> 13.2"
+end
+'''
+
+"config.ru" = '''
+require_relative "app"
+
+run App
+'''
+
+"app.rb" = '''
+# frozen_string_literal: true
+
+require "sinatra/base"
+require "json"
+
+class App < Sinatra::Base
+  set :show_exceptions, false
+
+  before do
+    content_type :json
+  end
+
+  get "/" do
+    {
+      name: "{{project_name}}",
+      version: "{{version}}",
+      time: Time.now.iso8601
+    }.to_json
+  end
+
+  get "/health" do
+    { status: "ok" }.to_json
+  end
+
+  get "/greet/:name" do
+    name = params[:name].to_s.strip
+    halt 400, { error: "name 不能为空" }.to_json if name.empty?
+
+    { message: "你好，#{name}！" }.to_json
+  end
+
+  error do
+    status 500
+    { error: env["sinatra.error"]&.message || "内部错误" }.to_json
+  end
+end
+'''
+
+"spec/spec_helper.rb" = '''
+require "rack/test"
+require "rspec"
+require_relative "../app"
+
+ENV["RACK_ENV"] = "test"
+
+module AppHelper
+  include Rack::Test::Methods
+
+  def app
+    App
+  end
+end
+
+RSpec.configure do |config|
+  config.include AppHelper
+  config.expect_with :rspec do |c|
+    c.syntax = :expect
+  end
+end
+'''
+
+"spec/app_spec.rb" = '''
+require "spec_helper"
+
+RSpec.describe "App" do
+  it "健康检查返回 ok" do
+    get "/health"
+    expect(last_response.status).to eq(200)
+    expect(JSON.parse(last_response.body)).to include("status" => "ok")
+  end
+
+  it "greet 返回问候" do
+    get "/greet/psqc"
+    expect(last_response.status).to eq(200)
+    expect(JSON.parse(last_response.body)["message"]).to include("psqc")
+  end
+
+  it "空名字返回 400" do
+    get "/greet/%20"
+    expect(last_response.status).to eq(400)
+  end
+end
+'''
+
+"Rakefile" = '''
+require "rspec/core/rake_task"
+
+RSpec::Core::RakeTask.new(:spec)
+
+task default: :spec
+'''
+
+".ruby-version" = '''
+3.3.5
+'''
+
+"README.md" = '''
+# {{project_name}}
+
+Ruby + Sinatra 服务，由 psqc 生成。
+
+```bash
+bundle install
+bundle exec rackup -p 9292     # http://localhost:9292
+bundle exec rspec
+```
+
+- `app.rb` 模块化 Sinatra 应用（`Sinatra::Base`）
+- `config.ru` 给 Rack 服务器入口
+- `spec/` RSpec + rack-test，直接发请求断言
+- 生产用 `bundle exec puma -C puma.rb`，记得配 `workers` 与 `preload_app!`
+
+作者：{{author}} · 生成于 {{date}}
+'''
+
+".gitignore" = '''
+.bundle/
+vendor/bundle/
+Gemfile.lock
+.rspec_status
+.env
+*.log
+'''
+
+[[template]]
+id = "cpp-lib"
+name = "C++ 头文件库（可安装）"
+language = "C++"
+aliases = ["cpp-lib", "header-only", "cpp-header"]
+tags = ["cpp", "library", "cmake"]
+default_name = "cpp-lib"
+requires = ["cmake"]
+description = "header-only C++17 库：INTERFACE target、install/export 配置、find_package 可用、CTest 测试。"
+notes = ["cd {{project_name}}", "cmake -S . -B build", "cmake --build build && ctest --test-dir build"]
+
+[template.files]
+"CMakeLists.txt" = '''
+cmake_minimum_required(VERSION 3.20)
+project({{slug}} VERSION {{version}} LANGUAGES CXX)
+
+include(GNUInstallDirs)
+include(CMakePackageConfigHelpers)
+
+add_library({{snake}} INTERFACE)
+add_library({{slug}}::{{snake}} ALIAS {{snake}})
+
+target_compile_features({{snake}} INTERFACE cxx_std_17)
+target_include_directories({{snake}} INTERFACE
+  $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+  $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
+)
+
+# 安装头文件与导出目标，供 find_package({{slug}}) 使用
+install(TARGETS {{snake}} EXPORT {{slug}}Targets)
+install(DIRECTORY include/ DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
+install(EXPORT {{slug}}Targets
+  FILE {{slug}}Targets.cmake
+  NAMESPACE {{slug}}::
+  DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/{{slug}}
+)
+
+configure_package_config_file(
+  cmake/{{slug}}Config.cmake.in
+  ${CMAKE_CURRENT_BINARY_DIR}/{{slug}}Config.cmake
+  INSTALL_DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/{{slug}}
+)
+write_basic_package_version_file(
+  ${CMAKE_CURRENT_BINARY_DIR}/{{slug}}ConfigVersion.cmake
+  VERSION ${PROJECT_VERSION}
+  COMPATIBILITY SameMajorVersion
+)
+install(FILES
+  ${CMAKE_CURRENT_BINARY_DIR}/{{slug}}Config.cmake
+  ${CMAKE_CURRENT_BINARY_DIR}/{{slug}}ConfigVersion.cmake
+  DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/{{slug}}
+)
+
+enable_testing()
+add_executable(test_{{snake}} tests/test_{{snake}}.cpp)
+target_link_libraries(test_{{snake}} PRIVATE {{snake}})
+add_test(NAME {{snake}} COMMAND test_{{snake}})
+'''
+
+"include/{{snake}}/{{snake}}.hpp" = '''
+#pragma once
+
+#include <algorithm>
+#include <cstddef>
+#include <string>
+#include <vector>
+
+namespace {{snake}} {
+
+/// 去掉首尾空白（原地返回新串）。
+inline std::string trim(std::string text) {
+    const auto not_space = [](unsigned char ch) { return ch != ' ' && ch != '\t' && ch != '\n' && ch != '\r'; };
+    text.erase(text.begin(), std::find_if(text.begin(), text.end(), not_space));
+    text.erase(std::find_if(text.rbegin(), text.rend(), not_space).base(), text.end());
+    return text;
+}
+
+/// 按分隔符切分，忽略空片段。
+inline std::vector<std::string> split(const std::string &text, char sep) {
+    std::vector<std::string> parts;
+    std::size_t start = 0;
+
+    while (start <= text.size()) {
+        const auto end = text.find(sep, start);
+        auto piece = trim(text.substr(start, end == std::string::npos ? std::string::npos : end - start));
+        if (!piece.empty()) {
+            parts.push_back(std::move(piece));
+        }
+        if (end == std::string::npos) {
+            break;
+        }
+        start = end + 1;
+    }
+    return parts;
+}
+
+} // namespace {{snake}}
+'''
+
+"tests/test_{{snake}}.cpp" = '''
+#include <cstdio>
+#include <string>
+
+#include "{{snake}}/{{snake}}.hpp"
+
+static int failures = 0;
+
+static void expect(bool ok, const char *label) {
+    if (!ok) {
+        std::fprintf(stderr, "FAIL %s\n", label);
+        ++failures;
+    }
+}
+
+int main() {
+    expect({{snake}}::trim("  hi  ") == "hi", "trim 去空白");
+    expect({{snake}}::trim("   ") == "", "trim 全空白");
+
+    const auto parts = {{snake}}::split("a, b ,,c", ',');
+    expect(parts.size() == 3, "split 片段数");
+    expect(parts[0] == "a" && parts[2] == "c", "split 内容");
+
+    if (failures == 0) {
+        std::puts("ok");
+        return 0;
+    }
+    return 1;
+}
+'''
+
+"cmake/{{slug}}Config.cmake.in" = '''
+@PACKAGE_INIT@
+
+include("${CMAKE_CURRENT_LIST_DIR}/{{slug}}Targets.cmake")
+
+check_required_components({{slug}})
+'''
+
+"README.md" = '''
+# {{project_name}}
+
+header-only C++17 库，由 psqc 生成。
+
+```bash
+cmake -S . -B build
+cmake --build build
+ctest --test-dir build --output-on-failure
+
+cmake --install build --prefix /your/prefix   # 之后 find_package 可用
+```
+
+## 使用方
+
+```cmake
+find_package({{slug}} REQUIRED)
+target_link_libraries(app PRIVATE {{slug}}::{{snake}})
+```
+
+`INTERFACE` target 不带编译产物，安装时只拷贝头文件 + 导出配置，用户侧零成本接入。
+
+作者：{{author}} · 生成于 {{date}}
+'''
+
+".gitignore" = '''
+build/
+cmake-build-*/
+compile_commands.json
+'''
+
+[[template]]
+id = "rust-embedded"
+name = "Rust 嵌入式（RP2040）"
+language = "Rust"
+aliases = ["rp2040", "embassy", "mcu"]
+tags = ["rust", "embedded", "hardware"]
+default_name = "rp2040-fw"
+requires = ["cargo"]
+description = "embassy-rp 固件骨架：blink 示例、memory.x 链接脚本、probe-rs 烧录、defmt 日志，适配 Pico / RP2040。"
+notes = [
+  "cd {{project_name}}",
+  "rustup target add thumbv6m-none-eabi",
+  "cargo run --release   # 需 probe-rs 与调试器",
+]  
+
+[template.files]
+"Cargo.toml" = '''
+[package]
+name = "{{snake}}"
+version = "{{version}}"
+edition = "2021"
+rust-version = "1.75"
+description = "{{project_name}} - RP2040 固件"
+authors = ["{{author}} <{{email}}>"]
+license = "{{license}}"
+
+[dependencies]
+embassy-executor = { version = "0.6", features = [
+    "arch-cortex-m",
+    "executor-thread",
+    "integrated-timers",
+] }
+embassy-time = { version = "0.3", features = ["tick-hz-1_000_000"] }
+embassy-rp = { version = "0.2", features = ["time-driver"] }
+cortex-m = "0.7"
+cortex-m-rt = "0.7"
+defmt = "0.3"
+defmt-rtt = "0.4"
+panic-probe = { version = "0.3", features = ["print-defmt"] }
+
+[profile.release]
+opt-level = "s"
+lto = true
+debug = 2
+'''
+
+"build.rs" = '''
+use std::env;
+use std::fs::File;
+use std::io::Write;
+use std::path::PathBuf;
+
+fn main() {
+    let out = PathBuf::from(env::var("OUT_DIR").expect("OUT_DIR"));
+    File::create(out.join("memory.x"))
+        .expect("创建 memory.x 失败")
+        .write_all(include_bytes!("memory.x"))
+        .expect("写入 memory.x 失败");
+
+    println!("cargo:rustc-link-search={}", out.display());
+    println!("cargo:rerun-if-changed=memory.x");
+}
+'''
+
+"memory.x" = '''
+MEMORY
+{
+    FLASH : ORIGIN = 0x10000000, LENGTH = 2048K
+    RAM   : ORIGIN = 0x20000000, LENGTH = 264K
+}
+'''
+
+".cargo/config.toml" = '''
+[target.thumbv6m-none-eabi]
+runner = "probe-rs run --chip RP2040"
+
+[build]
+target = "thumbv6m-none-eabi"
+
+[env]
+DEFMT_LOG = "debug"
+'''
+
+"src/main.rs" = '''
+#![no_std]
+#![no_main]
+
+use defmt_rtt as _;
+use embassy_executor::Spawner;
+use embassy_rp::gpio::{Level, Output};
+use embassy_time::Timer;
+use panic_probe as _;
+
+#[embassy_executor::main]
+async fn main(_spawner: Spawner) {
+    let p = embassy_rp::init(Default::default());
+    defmt::info!("{{project_name}} 启动");
+
+    // Pico 板载 LED 在 GPIO25
+    let mut led = Output::new(p.PIN_25, Level::Low);
+    let mut tick: u32 = 0;
+
+    loop {
+        led.toggle();
+        tick = tick.wrapping_add(1);
+        if tick % 10 == 0 {
+            defmt::info!("闪烁 {} 次", tick);
+        }
+        Timer::after_millis(500).await;
+    }
+}
+'''
+
+"README.md" = '''
+# {{project_name}}
+
+Rust 嵌入式固件（RP2040 / Pico），由 psqc 生成。
+
+```bash
+rustup target add thumbv6m-none-eabi
+cargo install probe-rs-tools --locked
+
+cargo build --release   # 只编译
+cargo run --release     # 编译 + 烧录 + RTT 日志（probe 接好）
+```
+
+## 说明
+
+- `embassy-rp` 提供异步 HAL，`Timer::after` 即非阻塞延时
+- `memory.x` 声明 Pico 的 2MB Flash / 264KB RAM，`build.rs` 把它交给链接器
+- `.cargo/config.toml` 固定目标三元组与 `probe-rs` 运行器
+- 日志走 `defmt` + RTT，比串口省一根线
+
+换别的板子（RP2350、STM32）时替换 HAL crate 与 `memory.x` 即可。
+
+作者：{{author}} · 生成于 {{date}}
+'''
+
+".gitignore" = '''
+/target
+Cargo.lock
+'''
+
+[[template]]
+id = "swift-package"
+name = "Swift Package（库）"
+language = "Swift"
+aliases = ["spm", "swiftpm", "swift-package"]
+tags = ["swift", "library", "package"]
+default_name = "swift-lib"
+requires = ["swift"]
+description = "Swift Package Manager 库：多平台声明、公开 API、XCTest 测试、DocC 注释示例。"
+notes = ["cd {{project_name}}", "swift build", "swift test"]
+
+[template.files]
+"Package.swift" = '''
+// swift-tools-version: 5.9
+import PackageDescription
+
+let package = Package(
+    name: "{{pascal}}",
+    platforms: [
+        .macOS(.v13),
+        .iOS(.v16),
+        .watchOS(.v9),
+        .tvOS(.v16),
+    ],
+    products: [
+        .library(name: "{{pascal}}", targets: ["{{pascal}}"]),
+    ],
+    targets: [
+        .target(name: "{{pascal}}"),
+        .testTarget(name: "{{pascal}}Tests", dependencies: ["{{pascal}}"]),
+    ]
+)
+'''
+
+"Sources/{{pascal}}/{{pascal}}.swift" = '''
+import Foundation
+
+/// {{project_name}}
+///
+/// 一个可复用的 Swift Package 骨架。
+public struct {{pascal}} {
+    public init() {}
+
+    /// 规范化文本：去首尾空白，把连续空白压成一个空格。
+    /// - Parameter text: 原始文本
+    /// - Returns: 规范化结果
+    public func normalize(_ text: String) -> String {
+        text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+    }
+
+    /// 把数组按容量切块。
+    /// - Parameters:
+    ///   - items: 任意数组
+    ///   - size: 每块容量，必须大于 0
+    /// - Returns: 切好的块
+    public func chunk<T>(_ items: [T], size: Int) -> [[T]] {
+        precondition(size > 0, "size 必须大于 0")
+        return stride(from: 0, to: items.count, by: size).map {
+            Array(items[$0..<min($0 + size, items.count)])
+        }
+    }
+}
+'''
+
+"Tests/{{pascal}}Tests/{{pascal}}Tests.swift" = '''
+import XCTest
+@testable import {{pascal}}
+
+final class {{pascal}}Tests: XCTestCase {
+    private let subject = {{pascal}}()
+
+    func testNormalize() {
+        XCTAssertEqual(subject.normalize("  hello   world  "), "hello world")
+        XCTAssertEqual(subject.normalize("   "), "")
+    }
+
+    func testChunk() {
+        XCTAssertEqual(subject.chunk([1, 2, 3, 4, 5], size: 2), [[1, 2], [3, 4], [5]])
+    }
+}
+'''
+
+"README.md" = '''
+# {{project_name}}
+
+Swift Package，由 psqc 生成。
+
+```bash
+swift build
+swift test
+swift package generate-documentation   # 需要 DocC
+```
+
+## 接入
+
+在 Xcode：`File > Add Package Dependencies`，填仓库地址；
+或 SPM 项目里 `.package(path: "../{{slug}}")`。
+
+```swift
+import {{pascal}}
+
+let helper = {{pascal}}()
+print(helper.normalize("  a   b  "))
+```
+
+作者：{{author}} · 生成于 {{date}}
+'''
+
+".gitignore" = '''
+.build/
+.swiftpm/
+Package.resolved
+.DS_Store
+'''

@@ -1,0 +1,274 @@
+# =====================================================================
+# Go CLI（cobra 子命令）
+# =====================================================================
+
+[[template]]
+id = "go-cli"
+name = "Go CLI 工具（cobra）"
+language = "Go"
+aliases = ["gocli", "go-cobra", "cobra"]
+tags = ["go", "cli", "tool"]
+default_name = "gocli"
+requires = ["go"]
+description = "Go CLI：cobra 命令树、internal 分层、表驱动测试、Makefile（build/test/lint）。"
+notes = [
+  "cd {{project_name}}",
+  "go mod tidy",
+  "go run . greet 世界",
+]
+dirs = [
+  "cmd",
+  "internal/config",
+  "internal/greet",
+]
+
+[template.files]
+"go.mod" = '''
+module github.com/{{author_slug}}/{{slug}}
+
+go 1.22
+
+require github.com/spf13/cobra v1.8.1
+'''
+
+"main.go" = '''
+package main
+
+import (
+	"os"
+
+	"github.com/{{author_slug}}/{{slug}}/cmd"
+)
+
+func main() {
+	if err := cmd.Execute(); err != nil {
+		os.Exit(1)
+	}
+}
+'''
+
+"cmd/root.go" = '''
+package cmd
+
+import (
+	"fmt"
+
+	"github.com/spf13/cobra"
+)
+
+var (
+	// 全局参数，持久化到所有子命令
+	verbose bool
+)
+
+var rootCmd = &cobra.Command{
+	Use:   "{{slug}}",
+	Short: "{{project_name}}",
+	Long:  "{{project_name}} - 由 psqc 生成的 Go CLI",
+	RunE: func(cmd *cobra.Command, args []string) error {
+		return cmd.Help()
+	},
+	SilenceUsage:  true,
+	SilenceErrors: true,
+}
+
+// Execute 是 main 的唯一入口，返回错误由 main 决定退出码。
+func Execute() error {
+	if err := rootCmd.Execute(); err != nil {
+		fmt.Fprintln(rootCmd.ErrOrStderr(), "错误:", err)
+		return err
+	}
+	return nil
+}
+
+func init() {
+	rootCmd.PersistentFlags().BoolVarP(&verbose, "verbose", "v", false, "输出更多日志")
+	rootCmd.AddCommand(greetCmd())
+	rootCmd.AddCommand(versionCmd())
+}
+'''
+
+"cmd/greet.go" = '''
+package cmd
+
+import (
+	"fmt"
+	"strings"
+
+	"github.com/spf13/cobra"
+
+	"github.com/{{author_slug}}/{{slug}}/internal/greet"
+)
+
+func greetCmd() *cobra.Command {
+	var upper bool
+
+	c := &cobra.Command{
+		Use:   "greet <name>",
+		Short: "打印一句问候",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			text, err := greet.Hello(args[0])
+			if err != nil {
+				return err
+			}
+			if upper {
+				text = strings.ToUpper(text)
+			}
+			fmt.Fprintln(cmd.OutOrStdout(), text)
+			return nil
+		},
+	}
+
+	c.Flags().BoolVarP(&upper, "upper", "u", false, "输出大写")
+	return c
+}
+'''
+
+"cmd/version.go" = '''
+package cmd
+
+import (
+	"fmt"
+
+	"github.com/spf13/cobra"
+)
+
+// 构建时可用 -ldflags "-X .../cmd.version=..." 覆盖
+var version = "{{version}}"
+
+func versionCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:   "version",
+		Short: "显示版本号",
+		Run: func(cmd *cobra.Command, args []string) {
+			fmt.Fprintf(cmd.OutOrStdout(), "{{slug}} %s\n", version)
+		},
+	}
+}
+'''
+
+"internal/greet/greet.go" = '''
+// Package greet 提供与命令行无关的问候逻辑。
+package greet
+
+import (
+	"errors"
+	"strings"
+)
+
+// Hello 返回一句问候；name 为空时报错。
+func Hello(name string) (string, error) {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return "", errors.New("name 不能为空")
+	}
+	return "你好，" + name + "！", nil
+}
+'''
+
+"internal/greet/greet_test.go" = '''
+package greet
+
+import "testing"
+
+func TestHello(t *testing.T) {
+	tests := []struct {
+		name    string
+		input   string
+		want    string
+		wantErr bool
+	}{
+		{name: "正常", input: "世界", want: "你好，世界！"},
+		{name: "去空格", input: "  psqc  ", want: "你好，psqc！"},
+		{name: "空输入", input: "   ", wantErr: true},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := Hello(tc.input)
+			if tc.wantErr {
+				if err == nil {
+					t.Fatal("期望报错，实际为 nil")
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("意外错误: %v", err)
+			}
+			if got != tc.want {
+				t.Fatalf("got %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+'''
+
+"internal/config/config.go" = '''
+// Package config 读取环境变量配置。
+package config
+
+import (
+	"os"
+	"strconv"
+)
+
+type Config struct {
+	Debug bool
+}
+
+func Load() Config {
+	debug, _ := strconv.ParseBool(os.Getenv("DEBUG"))
+	return Config{Debug: debug}
+}
+'''
+
+"Makefile" = '''
+BINARY := {{slug}}
+
+.PHONY: build test lint run clean
+
+build:
+	go build -trimpath -ldflags "-s -w" -o bin/$(BINARY) .
+
+test:
+	go test ./... -count=1
+
+lint:
+	go vet ./...
+	gofmt -l .
+
+run:
+	go run . greet 世界
+
+clean:
+	rm -rf bin
+'''
+
+"README.md" = '''
+# {{project_name}}
+
+Go CLI（cobra），由 psqc 生成。
+
+```bash
+go mod tidy
+go run . greet 世界
+go run . version
+go run . --help
+make build     # 产出 bin/{{slug}}
+make test
+```
+
+## 加子命令
+
+在 `cmd/` 新建 `xxx.go`，导出 `xxxCmd() *cobra.Command`，在 `cmd/root.go` 的 `init()` 里 `AddCommand`。
+
+作者：{{author}} · 生成于 {{date}}
+'''
+
+".gitignore" = '''
+bin/
+*.exe
+*.out
+.env
+'''

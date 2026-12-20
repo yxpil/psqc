@@ -1,0 +1,1033 @@
+# =====================================================================
+# Bun / 边缘计算 / Monorepo / CI
+# =====================================================================
+
+[[template]]
+id = "bun-elysia"
+name = "Bun + Elysia API"
+language = "TypeScript"
+aliases = ["elysia", "bun", "bun-api"]
+tags = ["backend", "api", "bun", "elysia", "typescript", "server"]
+default_name = "bun-api"
+requires = ["bun"]
+description = "Bun 原生服务器 + Elysia：路由插件、服务层、Elysia t 校验、bun test 测试用例，启动只需 bun run dev。"
+notes = ["cd {{project_name}}", "bun install", "bun run dev", "curl http://localhost:3000/api/health"]
+
+[template.files]
+"package.json" = '''
+{
+  "name": "{{slug}}",
+  "version": "{{version}}",
+  "private": true,
+  "type": "module",
+  "description": "{{description}}",
+  "scripts": {
+    "dev": "bun run --watch src/index.ts",
+    "start": "bun run src/index.ts",
+    "test": "bun test",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "elysia": "^1.1.0"
+  },
+  "devDependencies": {
+    "@types/bun": "latest",
+    "typescript": "^5.6.0"
+  }
+}
+'''
+
+"tsconfig.json" = '''
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "strict": true,
+    "noUnusedLocals": true,
+    "skipLibCheck": true,
+    "types": ["bun"],
+    "noEmit": true
+  },
+  "include": ["src", "test"]
+}
+'''
+
+"src/services/todo-service.ts" = '''
+export interface Todo {
+  id: number;
+  title: string;
+  done: boolean;
+}
+
+export class TodoService {
+  private items: Todo[] = [];
+  private seq = 0;
+
+  list(): Todo[] {
+    return this.items;
+  }
+
+  create(title: string): Todo {
+    const todo: Todo = { id: ++this.seq, title: title.trim(), done: false };
+    this.items.push(todo);
+    return todo;
+  }
+
+  toggle(id: number): Todo | undefined {
+    const todo = this.items.find((t) => t.id === id);
+    if (!todo) return undefined;
+    todo.done = !todo.done;
+    return todo;
+  }
+
+  remove(id: number): boolean {
+    const before = this.items.length;
+    this.items = this.items.filter((t) => t.id !== id);
+    return this.items.length !== before;
+  }
+}
+'''
+
+"src/routes/health.ts" = '''
+import { Elysia } from "elysia";
+
+export const healthRoutes = new Elysia({ prefix: "/health" }).get("/", () => ({
+  status: "ok",
+  service: "{{slug}}",
+  uptime: Math.round(process.uptime() * 100) / 100,
+  time: new Date().toISOString(),
+}));
+'''
+
+"src/routes/todos.ts" = '''
+import { Elysia, t } from "elysia";
+import { TodoService } from "../services/todo-service";
+
+export function todoRoutes(service: TodoService) {
+  return new Elysia({ prefix: "/todos" })
+    .get("/", () => service.list())
+    .post(
+      "/",
+      ({ body, error }) => {
+        const title = body.title.trim();
+        if (!title) return error(422, { message: "title 不能为空" });
+        return service.create(title);
+      },
+      { body: t.Object({ title: t.String({ maxLength: 120 }) }) },
+    )
+    .patch(
+      "/:id/toggle",
+      ({ params, error }) => {
+        const todo = service.toggle(Number(params.id));
+        return todo ?? error(404, { message: "Todo 不存在" });
+      },
+      { params: t.Object({ id: t.String() }) },
+    )
+    .delete(
+      "/:id",
+      ({ params, error }) => {
+        return service.remove(Number(params.id)) || error(404, { message: "Todo 不存在" });
+      },
+      { params: t.Object({ id: t.String() }) },
+    );
+}
+'''
+
+"src/app.ts" = '''
+import { Elysia } from "elysia";
+import { healthRoutes } from "./routes/health";
+import { todoRoutes } from "./routes/todos";
+import { TodoService } from "./services/todo-service";
+
+export function createApp(service = new TodoService()) {
+  return new Elysia({ prefix: "/api" })
+    .get("/", () => ({ name: "{{project_name}}", docs: ["/api/health", "/api/todos"] }))
+    .use(healthRoutes)
+    .use(todoRoutes(service))
+    .onError(({ code, error }) => {
+      if (code === "VALIDATION") {
+        return new Response(JSON.stringify({ message: "参数校验失败" }), {
+          status: 422,
+          headers: { "content-type": "application/json" },
+        });
+      }
+      console.error("[error]", error);
+    });
+}
+
+export const app = createApp();
+'''
+
+"src/index.ts" = '''
+import { app } from "./app";
+
+const port = Number(process.env.PORT ?? 3000);
+
+app.listen(port);
+
+console.log(`🦊 {{project_name}} 运行在 http://localhost:${port}`);
+console.log(`   健康检查  http://localhost:${port}/api/health`);
+'''
+
+"test/todos.test.ts" = '''
+import { describe, expect, it } from "bun:test";
+import { createApp } from "../src/app";
+
+describe("todos API", () => {
+  it("健康检查返回 ok", async () => {
+    const app = createApp();
+    const res = await app.handle(new Request("http://localhost/api/health"));
+    expect(res.status).toBe(200);
+    const json = (await res.json()) as { status: string };
+    expect(json.status).toBe("ok");
+  });
+
+  it("创建、切换并删除 todo", async () => {
+    const app = createApp();
+    const createRes = await app.handle(
+      new Request("http://localhost/api/todos", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ title: "写测试" }),
+      }),
+    );
+    expect(createRes.status).toBe(200);
+    const created = (await createRes.json()) as { id: number; title: string; done: boolean };
+    expect(created.title).toBe("写测试");
+    expect(created.done).toBe(false);
+
+    const toggleRes = await app.handle(
+      new Request(`http://localhost/api/todos/${created.id}/toggle`, { method: "PATCH" }),
+    );
+    const toggled = (await toggleRes.json()) as { done: boolean };
+    expect(toggled.done).toBe(true);
+
+    const delRes = await app.handle(
+      new Request(`http://localhost/api/todos/${created.id}`, { method: "DELETE" }),
+    );
+    expect(await delRes.json()).toBe(true);
+  });
+});
+'''
+
+".env.example" = '''
+PORT=3000
+'''
+
+".gitignore" = '''
+node_modules/
+.env
+*.log
+.DS_Store
+'''
+
+"README.md" = '''
+# {{project_name}}
+
+{{description}}
+
+```bash
+bun install
+bun run dev        # http://localhost:3000
+bun test
+bun run typecheck
+```
+
+## 接口
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/api/health` | 健康检查 |
+| GET | `/api/todos` | 列表 |
+| POST | `/api/todos` | 新建（body: `{ "title": "..." }`） |
+| PATCH | `/api/todos/:id/toggle` | 切换完成状态 |
+| DELETE | `/api/todos/:id` | 删除 |
+
+创建于 {{date}} · 作者 {{author}}
+'''
+
+[[template]]
+id = "cloudflare-worker"
+name = "Cloudflare Workers（Hono + Wrangler）"
+language = "TypeScript"
+aliases = ["worker", "cf-worker", "cloudflare", "edge", "hono-worker"]
+tags = ["backend", "serverless", "edge", "cloudflare", "hono", "api"]
+default_name = "cf-worker"
+requires = ["node", "npm"]
+description = "边缘函数模板：Hono 路由、KV 风格环境变量绑定、Wrangler 配置、Vitest 单元测试，wrangler deploy 一键上线。"
+notes = ["cd {{project_name}}", "npm install", "npm run dev", "部署：npm run deploy（需先 npx wrangler login）"]
+
+[template.files]
+"package.json" = '''
+{
+  "name": "{{slug}}",
+  "private": true,
+  "version": "{{version}}",
+  "type": "module",
+  "description": "{{description}}",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "hono": "^4.6.0"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20241000.0",
+    "typescript": "^5.6.0",
+    "vitest": "^2.1.0",
+    "wrangler": "^3.90.0"
+  }
+}
+'''
+
+"wrangler.toml" = '''
+name = "{{slug}}"
+main = "src/index.ts"
+compatibility_date = "2026-01-01"
+compatibility_flags = ["nodejs_compat"]
+
+[vars]
+APP_NAME = "{{project_name}}"
+ENVIRONMENT = "development"
+
+# KV 示例：在 Cloudflare 控制台创建命名空间后取消注释
+# [[kv_namespaces]]
+# binding = "CACHE"
+# id = "your-kv-namespace-id"
+'''
+
+"tsconfig.json" = '''
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "lib": ["ES2022"],
+    "types": ["@cloudflare/workers-types"],
+    "strict": true,
+    "noUnusedLocals": true,
+    "skipLibCheck": true,
+    "noEmit": true
+  },
+  "include": ["src", "test"]
+}
+'''
+
+"src/routes/notes.ts" = '''
+import { Hono } from "hono";
+
+export interface Note {
+  id: string;
+  text: string;
+  createdAt: string;
+}
+
+export function notesRoutes(store: Map<string, Note>) {
+  const app = new Hono();
+
+  app.get("/", (c) => c.json([...store.values()]));
+
+  app.post("/", async (c) => {
+    const body = await c.req.json<{ text?: string }>().catch(() => ({ text: undefined }));
+    const text = (body.text ?? "").trim();
+    if (!text) return c.json({ error: "text 不能为空" }, 400);
+    const note: Note = { id: crypto.randomUUID(), text, createdAt: new Date().toISOString() };
+    store.set(note.id, note);
+    return c.json(note, 201);
+  });
+
+  app.delete("/:id", (c) => {
+    const ok = store.delete(c.req.param("id"));
+    return ok ? c.json({ ok: true }) : c.json({ error: "不存在" }, 404);
+  });
+
+  return app;
+}
+'''
+
+"src/index.ts" = '''
+import { Hono } from "hono";
+import { cors } from "hono/cors";
+import { logger } from "hono/logger";
+import { notesRoutes, type Note } from "./routes/notes";
+
+export interface Env {
+  APP_NAME: string;
+  ENVIRONMENT: string;
+}
+
+const app = new Hono<{ Bindings: Env }>();
+
+app.use("*", logger());
+app.use("/api/*", cors());
+
+app.get("/", (c) =>
+  c.json({
+    name: c.env.APP_NAME,
+    env: c.env.ENVIRONMENT,
+    edge: c.req.header("cf-ray") ? "cloudflare" : "local",
+    endpoints: ["/api/health", "/api/notes"],
+  }),
+);
+
+app.get("/api/health", (c) => c.json({ ok: true, time: new Date().toISOString() }));
+
+// 演示用内存存储；生产环境请替换为 KV / D1 / Durable Objects
+const notes = new Map<string, Note>();
+app.route("/api/notes", notesRoutes(notes));
+
+app.notFound((c) => c.json({ error: "Not Found" }, 404));
+app.onError((err, c) => {
+  console.error(err);
+  return c.json({ error: "Internal Server Error" }, 500);
+});
+
+export default app;
+'''
+
+"test/index.test.ts" = '''
+import { describe, expect, it } from "vitest";
+import app from "../src/index";
+
+const env = { APP_NAME: "{{project_name}}", ENVIRONMENT: "test" };
+
+describe("worker", () => {
+  it("根路径返回服务信息", async () => {
+    const res = await app.request("http://localhost/", {}, env);
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { name: string };
+    expect(body.name).toBe("{{project_name}}");
+  });
+
+  it("支持笔记增查删", async () => {
+    const created = await app.request(
+      "http://localhost/api/notes",
+      { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: "hello edge" }) },
+      env,
+    );
+    expect(created.status).toBe(201);
+    const note = (await created.json()) as { id: string; text: string };
+    expect(note.text).toBe("hello edge");
+
+    const list = await app.request("http://localhost/api/notes", {}, env);
+    expect(((await list.json()) as unknown[]).length).toBe(1);
+
+    const del = await app.request(`http://localhost/api/notes/${note.id}`, { method: "DELETE" }, env);
+    expect(del.status).toBe(200);
+  });
+});
+'''
+
+".dev.vars.example" = '''
+# wrangler dev 的本地环境变量（不要提交 .dev.vars）
+API_TOKEN=replace-me
+'''
+
+".gitignore" = '''
+node_modules/
+.wrangler/
+.dev.vars
+dist/
+.DS_Store
+'''
+
+"README.md" = '''
+# {{project_name}}
+
+{{description}}
+
+```bash
+npm install
+npm run dev        # 本地 edge 运行时
+npm test           # Vitest
+npm run deploy     # 部署到 Cloudflare（先 npx wrangler login）
+```
+
+## 说明
+
+- 路由入口：`src/index.ts`（Hono）
+- 业务路由：`src/routes/notes.ts`（内存 Map，可换成 KV/D1）
+- 环境变量：`wrangler.toml` 的 `[vars]` 与 `.dev.vars`
+- 本地密钥：复制 `.dev.vars.example` 为 `.dev.vars`
+
+创建于 {{date}} · 作者 {{author}}
+'''
+
+[[template]]
+id = "turborepo"
+name = "Turborepo Monorepo（pnpm workspace）"
+language = "TypeScript"
+aliases = ["turbo", "monorepo", "pnpm-turbo", "mono"]
+tags = ["monorepo", "turborepo", "pnpm", "typescript", "fullstack", "workspace"]
+default_name = "turbo-repo"
+requires = ["node", "pnpm"]
+description = "pnpm + Turborepo 单仓：apps/web（Vite React）、apps/api（Node HTTP）、packages/ui 共享组件库，任务依赖与缓存开箱配置。"
+notes = ["cd {{project_name}}", "pnpm install", "pnpm dev", "pnpm build"]
+
+[template.files]
+"package.json" = '''
+{
+  "name": "{{slug}}",
+  "private": true,
+  "version": "{{version}}",
+  "packageManager": "pnpm@9.15.0",
+  "scripts": {
+    "dev": "turbo dev",
+    "build": "turbo build",
+    "typecheck": "turbo typecheck",
+    "clean": "turbo clean && rimraf node_modules"
+  },
+  "devDependencies": {
+    "rimraf": "^6.0.0",
+    "turbo": "^2.3.0",
+    "typescript": "^5.6.0"
+  }
+}
+'''
+
+"pnpm-workspace.yaml" = '''
+packages:
+  - "apps/*"
+  - "packages/*"
+'''
+
+"turbo.json" = '''
+{
+  "$schema": "https://turbo.build/schema.json",
+  "ui": "tui",
+  "tasks": {
+    "build": {
+      "dependsOn": ["^build"],
+      "outputs": ["dist/**"]
+    },
+    "typecheck": {
+      "dependsOn": ["^build"]
+    },
+    "dev": {
+      "cache": false,
+      "persistent": true
+    },
+    "clean": {
+      "cache": false
+    }
+  }
+}
+'''
+
+"tsconfig.base.json" = '''
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022"],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "skipLibCheck": true,
+    "esModuleInterop": true,
+    "resolveJsonModule": true
+  }
+}
+'''
+
+"packages/ui/package.json" = '''
+{
+  "name": "@{{slug}}/ui",
+  "version": "{{version}}",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": ["dist"],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "clean": "rimraf dist"
+  },
+  "peerDependencies": {
+    "react": ">=18"
+  },
+  "devDependencies": {
+    "@types/react": "^18.3.0",
+    "react": "^18.3.1",
+    "rimraf": "^6.0.0",
+    "typescript": "^5.6.0"
+  }
+}
+'''
+
+"packages/ui/tsconfig.json" = '''
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2022", "DOM"],
+    "jsx": "react-jsx",
+    "declaration": true,
+    "outDir": "dist",
+    "rootDir": "src"
+  },
+  "include": ["src"]
+}
+'''
+
+"packages/ui/src/index.tsx" = '''
+import type { ButtonHTMLAttributes } from "react";
+
+export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
+  tone?: "brand" | "neutral";
+}
+
+export function Button({ tone = "brand", style, ...rest }: ButtonProps) {
+  return (
+    <button
+      {...rest}
+      style={{
+        padding: "8px 14px",
+        borderRadius: 8,
+        border: 0,
+        cursor: "pointer",
+        color: tone === "brand" ? "#fff" : "#1f2328",
+        background: tone === "brand" ? "#d97757" : "#e9e6e1",
+        ...style,
+      }}
+    />
+  );
+}
+
+export function Badge({ children }: { children: React.ReactNode }) {
+  return (
+    <span style={{ fontSize: 12, padding: "2px 8px", borderRadius: 999, background: "#f0ebe5" }}>
+      {children}
+    </span>
+  );
+}
+'''
+
+"apps/web/package.json" = '''
+{
+  "name": "@{{slug}}/web",
+  "version": "{{version}}",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "clean": "rimraf dist"
+  },
+  "dependencies": {
+    "@{{slug}}/ui": "workspace:*",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "^18.3.0",
+    "@types/react-dom": "^18.3.0",
+    "@vitejs/plugin-react": "^4.3.0",
+    "rimraf": "^6.0.0",
+    "typescript": "^5.6.0",
+    "vite": "^5.4.0"
+  }
+}
+'''
+
+"apps/web/tsconfig.json" = '''
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "jsx": "react-jsx",
+    "noEmit": true
+  },
+  "include": ["src"]
+}
+'''
+
+"apps/web/vite.config.ts" = '''
+import { defineConfig } from "vite";
+import react from "@vitejs/plugin-react";
+
+export default defineConfig({
+  plugins: [react()],
+  server: {
+    port: 5173,
+    proxy: {
+      "/api": "http://localhost:3001",
+    },
+  },
+});
+'''
+
+"apps/web/index.html" = '''
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>{{project_name}}</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
+'''
+
+"apps/web/src/main.tsx" = '''
+import React from "react";
+import ReactDOM from "react-dom/client";
+import App from "./App";
+
+ReactDOM.createRoot(document.getElementById("root")!).render(
+  <React.StrictMode>
+    <App />
+  </React.StrictMode>,
+);
+'''
+
+"apps/web/src/App.tsx" = '''
+import { useEffect, useState } from "react";
+import { Badge, Button } from "@{{slug}}/ui";
+
+export default function App() {
+  const [health, setHealth] = useState("检查中…");
+
+  useEffect(() => {
+    fetch("/api/health")
+      .then((r) => r.json())
+      .then((d: { service: string; ok: boolean }) => setHealth(d.ok ? `${d.service} 正常` : "异常"))
+      .catch(() => setHealth("API 未启动"));
+  }, []);
+
+  return (
+    <main style={{ fontFamily: "system-ui", maxWidth: 560, margin: "4rem auto", padding: "0 1rem" }}>
+      <h1>{{project_name}}</h1>
+      <p><Badge>API：{health}</Badge></p>
+      <Button onClick={() => location.reload()}>刷新</Button>
+    </main>
+  );
+}
+'''
+
+"apps/api/package.json" = '''
+{
+  "name": "@{{slug}}/api",
+  "version": "{{version}}",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "build": "tsc -p tsconfig.json",
+    "start": "node dist/index.js",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "clean": "rimraf dist"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "rimraf": "^6.0.0",
+    "tsx": "^4.19.0",
+    "typescript": "^5.6.0"
+  }
+}
+'''
+
+"apps/api/tsconfig.json" = '''
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "types": ["node"],
+    "outDir": "dist",
+    "rootDir": "src"
+  },
+  "include": ["src"]
+}
+'''
+
+"apps/api/src/index.ts" = '''
+import { createServer } from "node:http";
+
+const port = Number(process.env.PORT ?? 3001);
+
+const server = createServer((req, res) => {
+  const url = new URL(req.url ?? "/", `http://${req.headers.host ?? "localhost"}`);
+  res.setHeader("content-type", "application/json; charset=utf-8");
+
+  if (url.pathname === "/api/health") {
+    res.end(JSON.stringify({ ok: true, service: "{{slug}}", time: new Date().toISOString() }));
+    return;
+  }
+  if (url.pathname === "/api/hello") {
+    const name = url.searchParams.get("name") ?? "world";
+    res.end(JSON.stringify({ message: `hello, ${name}` }));
+    return;
+  }
+  res.statusCode = 404;
+  res.end(JSON.stringify({ error: "Not Found" }));
+});
+
+server.listen(port, () => {
+  console.log(`API 已启动：http://localhost:${port}/api/health`);
+});
+'''
+
+".gitignore" = '''
+node_modules/
+dist/
+.turbo/
+*.log
+.env
+.DS_Store
+'''
+
+"README.md" = '''
+# {{project_name}}
+
+{{description}}
+
+```bash
+pnpm install
+pnpm dev        # 同时启动 web(5173) 与 api(3001)
+pnpm build      # 依赖拓扑顺序构建
+pnpm typecheck
+```
+
+## 结构
+
+```
+apps/
+  web/   React + Vite 前端（/api 代理到 3001）
+  api/   Node 原生 HTTP 服务
+packages/
+  ui/    共享 React 组件库（先构建再被 apps 引用）
+turbo.json  任务管线与缓存
+```
+
+新增包：在 `apps/` 或 `packages/` 下建目录，填写 `package.json` 即可被 pnpm workspace 识别。
+
+创建于 {{date}} · 作者 {{author}}
+'''
+
+[[template]]
+id = "github-actions"
+name = "GitHub Actions 工作流合集（CI / 发布 / 依赖机器人）"
+language = "YAML"
+aliases = ["actions", "ci", "workflow", "github", "gha"]
+tags = ["devops", "ci", "github", "workflow", "automation", "yaml"]
+default_name = "ci"
+requires = []
+description = "开箱即用的 .github 目录：Node CI（lint/test/build）、标签发布 Release、Dependabot、PR 模板与 Issue 表单，也可用 psqc sync 补进已有仓库。"
+notes = [
+  "在仓库根目录生成后提交并推送，GitHub 会自动运行工作流",
+  "已有仓库可直接补齐：psqc sync github-actions --dir <仓库路径>",
+  "如项目不是 Node，可删掉 ci.yml 里的 npm 步骤，换成 python/ruby 片段（README 内有示例）",
+]
+
+[template.files]
+".github/workflows/ci.yml" = '''
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  node:
+    name: Node ${{ matrix.node }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [20, 22]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+
+      - name: 安装依赖
+        run: npm ci
+
+      - name: 代码检查
+        run: npm run lint --if-present
+
+      - name: 类型检查
+        run: npm run typecheck --if-present
+
+      - name: 测试
+        run: npm test --if-present
+
+      - name: 构建
+        run: npm run build --if-present
+'''
+
+".github/workflows/release.yml" = '''
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: 生成发布说明并创建 Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          NOTES=$(git log --pretty=format:"- %s (%h)" "$(git describe --tags --abbrev=0 HEAD^ 2>/dev/null || echo HEAD~20)..HEAD")
+          gh release create "${GITHUB_REF_NAME}" --title "${GITHUB_REF_NAME}" --notes "$NOTES"
+'''
+
+".github/workflows/ci-python.yml.example" = '''
+# Python 项目可把本文件改名为 ci-python.yml 并删掉 ci.yml 的 node 相关步骤
+name: Python CI
+
+on: [push, pull_request]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: 安装
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]" || pip install -r requirements.txt
+      - name: 测试
+        run: pytest -q
+'''
+
+".github/dependabot.yml" = '''
+version: 2
+updates:
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 10
+    groups:
+      dev-dependencies:
+        dependency-type: "development"
+
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "monthly"
+'''
+
+".github/pull_request_template.md" = '''
+## 改动说明
+
+<!-- 这个 PR 做了什么、为什么 -->
+
+## 检查清单
+
+- [ ] 本地已运行测试 / 类型检查
+- [ ] 已补充或更新相关文档
+- [ ] 没有提交密钥、日志或无关文件
+
+## 关联 Issue
+
+Closes #
+'''
+
+".github/ISSUE_TEMPLATE/bug_report.yml" = '''
+name: Bug 反馈
+description: 报告一个问题，帮助我们复现并修复
+labels: ["bug"]
+body:
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: 发生了什么？
+      placeholder: 清楚描述现象与期望结果
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: 复现步骤
+      placeholder: |
+        1. 执行 ...
+        2. 看到 ...
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: 环境
+      placeholder: 操作系统 / 运行时版本
+'''
+
+".github/ISSUE_TEMPLATE/feature_request.yml" = '''
+name: 功能建议
+description: 提出一个新想法
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: 想解决什么问题？
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: 期望的方案
+'''
+
+"README.md" = '''
+# {{project_name}}
+
+{{description}}
+
+## 已包含
+
+| 文件 | 作用 |
+| --- | --- |
+| `.github/workflows/ci.yml` | push / PR 时跑 lint、typecheck、test、build |
+| `.github/workflows/release.yml` | 推送 `v*` 标签自动创建 GitHub Release |
+| `.github/workflows/ci-python.yml.example` | Python 项目的 CI 片段 |
+| `.github/dependabot.yml` | 每周检查 npm 依赖、每月检查 Actions |
+| `.github/pull_request_template.md` | PR 模板 |
+| `.github/ISSUE_TEMPLATE/` | Bug / 功能建议表单 |
+
+## 使用
+
+```bash
+psqc github-actions my-ci          # 生成独立目录
+psqc sync github-actions --dir .   # 给当前仓库补齐缺少的文件
+```
+
+创建于 {{date}} · 作者 {{author}}
+'''

@@ -1,0 +1,972 @@
+# =====================================================================
+# 游戏开发模板：Godot / LÖVE / Pygame / raylib / Bevy
+# =====================================================================
+
+[[template]]
+id = "godot-game"
+name = "Godot 4 游戏（GDScript）"
+language = "GDScript"
+aliases = ["godot", "gdscript", "godot4"]
+tags = ["game", "godot", "gdscript", "2d", "gamedev"]
+default_name = "godot-game"
+requires = []
+description = "Godot 4 2D 小游戏骨架：玩家移动、可收集金币、全局计分 Autoload、像素风配置，用 Godot 打开即可运行。"
+notes = ["用 Godot 4.3+ 导入本目录的 project.godot", "按 F5 运行，方向键 / WASD 移动方块吃金币"]
+
+[template.files]
+"project.godot" = '''
+; Engine configuration file.
+; 用 Godot 编辑器打开会自动补全其余配置。
+
+config_version=5
+
+[application]
+
+config/name="{{project_name}}"
+run/main_scene="res://scenes/main.tscn"
+config/features=PackedStringArray("4.3", "GL Compatibility")
+config/icon="res://icon.svg"
+
+[autoload]
+
+GameState="*res://scripts/game_state.gd"
+
+[display]
+
+window/size/viewport_width=960
+window/size/viewport_height=540
+window/stretch/mode="canvas_items"
+
+[rendering]
+
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
+environment/defaults/default_clear_color=Color(0.086, 0.082, 0.075, 1)
+'''
+
+"icon.svg" = '''
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <rect width="128" height="128" rx="24" fill="#1f1e1b"/>
+  <rect x="30" y="30" width="68" height="68" rx="10" fill="#d97757"/>
+  <circle cx="88" cy="40" r="10" fill="#f2c14e"/>
+</svg>
+'''
+
+"scenes/main.tscn" = '''
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://scripts/main.gd" id="1_main"]
+[ext_resource type="Script" path="res://scripts/player.gd" id="2_player"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_player"]
+size = Vector2(32, 32)
+
+[node name="Main" type="Node2D"]
+script = ExtResource("1_main")
+
+[node name="Player" type="CharacterBody2D" parent="."]
+position = Vector2(480, 270)
+script = ExtResource("2_player")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Player"]
+shape = SubResource("RectangleShape2D_player")
+'''
+
+"scripts/game_state.gd" = '''
+extends Node
+## 全局游戏状态（在 project.godot 中注册为 Autoload：GameState）
+
+var score: int = 0
+var best: int = 0
+
+func add_score(amount: int = 1) -> void:
+	score += amount
+	if score > best:
+		best = score
+	print("得分：%d（最高 %d）" % [score, best])
+
+func reset() -> void:
+	score = 0
+'''
+
+"scripts/player.gd" = '''
+extends CharacterBody2D
+
+@export var speed: float = 260.0
+@export var color: Color = Color("#d97757")
+
+func _physics_process(_delta: float) -> void:
+	var dir := Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
+	velocity = dir * speed
+	move_and_slide()
+	position = position.clamp(Vector2(24, 24), Vector2(936, 516))
+	queue_redraw()
+
+func _draw() -> void:
+	draw_rect(Rect2(-16, -16, 32, 32), color)
+	draw_rect(Rect2(-16, -16, 32, 32), Color(1, 1, 1, 0.25), false, 2.0)
+'''
+
+"scripts/coin.gd" = '''
+extends Area2D
+## 金币：玩家碰到后发出 collected 信号并销毁自己
+
+signal collected
+
+func _ready() -> void:
+	body_entered.connect(_on_body_entered)
+	queue_redraw()
+
+func _on_body_entered(body: Node2D) -> void:
+	if body.name == "Player":
+		collected.emit()
+		queue_free()
+
+func _draw() -> void:
+	draw_circle(Vector2.ZERO, 11.0, Color("#f2c14e"))
+	draw_circle(Vector2.ZERO, 6.0, Color("#fff3c4"))
+'''
+
+"scripts/main.gd" = '''
+extends Node2D
+## 主场景：生成金币，吃到后计分并在随机位置刷新
+
+const CoinScript := preload("res://scripts/coin.gd")
+const COIN_RADIUS := 12.0
+
+func _ready() -> void:
+	randomize()
+	_spawn_coin(Vector2(680, 180))
+
+func _spawn_coin(at: Vector2) -> void:
+	var coin := Area2D.new()
+	coin.name = "Coin"
+	coin.set_script(CoinScript)
+	coin.position = at
+
+	var shape := CollisionShape2D.new()
+	var circle := CircleShape2D.new()
+	circle.radius = COIN_RADIUS
+	shape.shape = circle
+	coin.add_child(shape)
+
+	add_child(coin)
+	coin.collected.connect(_on_coin_collected)
+
+func _on_coin_collected() -> void:
+	GameState.add_score(1)
+	_spawn_coin(Vector2(randf_range(60, 900), randf_range(60, 480)))
+'''
+
+".gitignore" = '''
+.godot/
+*.import
+export_presets.cfg
+build/
+.DS_Store
+'''
+
+"README.md" = '''
+# {{project_name}}
+
+{{description}}
+
+## 运行
+
+1. 用 Godot 4.3+ 打开本目录（选择 `project.godot`）
+2. 按 `F5` 运行；方向键或 WASD 移动橙色方块，碰到金币得分
+
+## 结构
+
+- `scenes/main.tscn`：主场景（Main + Player）
+- `scripts/player.gd`：`CharacterBody2D` 移动
+- `scripts/coin.gd`：`Area2D` 金币与信号
+- `scripts/main.gd`：生成金币、计分
+- `scripts/game_state.gd`：Autoload 全局状态
+
+创建于 {{date}} · 作者 {{author}}
+'''
+
+[[template]]
+id = "love2d-game"
+name = "LÖVE (Love2D) 游戏（Lua）"
+language = "Lua"
+aliases = ["love2d", "love", "lua-game"]
+tags = ["game", "lua", "love2d", "2d", "gamedev"]
+default_name = "love2d-game"
+requires = []
+description = "LÖVE 11 游戏骨架：玩家移动、金币收集、渐变背景、计分与模块拆分，安装 LÖVE 后拖入即可运行。"
+notes = ["安装 LÖVE 11.x 后：love .（或把本目录拖到 love.exe 上）"]
+
+[template.files]
+"conf.lua" = '''
+function love.conf(t)
+    t.identity = "{{slug}}"
+    t.version = "11.4"
+    t.window.title = "{{project_name}}"
+    t.window.width = 960
+    t.window.height = 540
+    t.window.resizable = false
+    t.window.vsync = 1
+    t.modules.joystick = false
+    t.modules.physics = false
+end
+'''
+
+"main.lua" = '''
+local Player = require("src.player")
+local Coin = require("src.coin")
+local Utils = require("src.utils")
+
+local game = {
+    score = 0,
+    best = 0,
+    player = nil,
+    coin = nil,
+}
+
+local function spawnCoin()
+    local w, h = love.graphics.getDimensions()
+    game.coin = Coin.new(Utils.randFloat(60, w - 60), Utils.randFloat(60, h - 60))
+end
+
+function love.load()
+    math.randomseed(os.time())
+    love.graphics.setBackgroundColor(0.086, 0.082, 0.075)
+    game.player = Player.new(480, 270)
+    spawnCoin()
+end
+
+function love.update(dt)
+    game.player:update(dt)
+    if game.player:collidesWith(game.coin) then
+        game.score = game.score + 1
+        game.best = math.max(game.best, game.score)
+        spawnCoin()
+    end
+end
+
+function love.draw()
+    -- 顶部信息
+    love.graphics.setColor(0.96, 0.93, 0.88)
+    love.graphics.print("{{project_name}}", 20, 16)
+    love.graphics.setColor(0.75, 0.72, 0.68)
+    love.graphics.print(string.format("得分 %d   最高 %d", game.score, game.best), 20, 40)
+
+    game.coin:draw()
+    game.player:draw()
+end
+
+function love.keypressed(key)
+    if key == "r" then
+        game.score = 0
+    elseif key == "escape" then
+        love.event.quit()
+    end
+end
+'''
+
+"src/utils.lua" = '''
+local Utils = {}
+
+function Utils.clamp(v, lo, hi)
+    return math.max(lo, math.min(hi, v))
+end
+
+function Utils.randFloat(lo, hi)
+    return lo + math.random() * (hi - lo)
+end
+
+return Utils
+'''
+
+"src/player.lua" = '''
+local Utils = require("src.utils")
+
+local Player = {}
+Player.__index = Player
+
+local SPEED = 280
+local SIZE = 34
+
+function Player.new(x, y)
+    return setmetatable({ x = x, y = y, w = SIZE, h = SIZE }, Player)
+end
+
+function Player:update(dt)
+    local dx, dy = 0, 0
+    if love.keyboard.isDown("left", "a") then dx = dx - 1 end
+    if love.keyboard.isDown("right", "d") then dx = dx + 1 end
+    if love.keyboard.isDown("up", "w") then dy = dy - 1 end
+    if love.keyboard.isDown("down", "s") then dy = dy + 1 end
+
+    if dx ~= 0 or dy ~= 0 then
+        local len = math.sqrt(dx * dx + dy * dy)
+        self.x = self.x + (dx / len) * SPEED * dt
+        self.y = self.y + (dy / len) * SPEED * dt
+    end
+
+    local w, h = love.graphics.getDimensions()
+    self.x = Utils.clamp(self.x, self.w / 2, w - self.w / 2)
+    self.y = Utils.clamp(self.y, self.h / 2 + 30, h - self.h / 2)
+end
+
+function Player:collidesWith(coin)
+    return math.abs(self.x - coin.x) < (self.w / 2 + coin.r) and
+           math.abs(self.y - coin.y) < (self.h / 2 + coin.r)
+end
+
+function Player:draw()
+    love.graphics.setColor(0.851, 0.467, 0.341)
+    love.graphics.rectangle("fill", self.x - self.w / 2, self.y - self.h / 2, self.w, self.h, 6, 6)
+    love.graphics.setColor(1, 1, 1, 0.25)
+    love.graphics.rectangle("line", self.x - self.w / 2, self.y - self.h / 2, self.w, self.h, 6, 6)
+end
+
+return Player
+'''
+
+"src/coin.lua" = '''
+local Coin = {}
+Coin.__index = Coin
+
+function Coin.new(x, y)
+    return setmetatable({ x = x, y = y, r = 12, t = 0 }, Coin)
+end
+
+function Coin:draw()
+    self.t = self.t + 0.06
+    local pulse = 1 + math.sin(self.t) * 0.12
+    love.graphics.setColor(0.949, 0.757, 0.306)
+    love.graphics.circle("fill", self.x, self.y, self.r * pulse)
+    love.graphics.setColor(1, 0.953, 0.769)
+    love.graphics.circle("fill", self.x - 3, self.y - 3, self.r * 0.35)
+end
+
+return Coin
+'''
+
+".gitignore" = '''
+*.love
+build/
+.DS_Store
+'''
+
+"README.md" = '''
+# {{project_name}}
+
+{{description}}
+
+```bash
+love .          # 运行（需要 LÖVE 11.x 在 PATH 中）
+```
+
+- 方向键 / WASD 移动，吃到金色圆点得分
+- `R` 重置分数，`Esc` 退出
+- `main.lua` 游戏循环，`src/player.lua`、`src/coin.lua`、`src/utils.lua` 模块
+
+创建于 {{date}} · 作者 {{author}}
+'''
+
+[[template]]
+id = "pygame-game"
+name = "Pygame 2D 游戏（Python）"
+language = "Python"
+aliases = ["pygame", "python-game", "py-game"]
+tags = ["game", "python", "pygame", "2d", "gamedev"]
+default_name = "pygame-game"
+requires = ["python"]
+description = "Pygame 2D 模板：Game 类主循环、Player 可测试的移动逻辑、金币与 HUD、pytest 单元测试，uv/pip 均可安装。"
+notes = ["cd {{project_name}}", "python -m venv .venv 并激活（Windows 用 .venv/Scripts/activate）", "pip install -e .[dev]", "python main.py"]
+
+[template.files]
+"pyproject.toml" = '''
+[project]
+name = "{{slug}}"
+version = "{{version}}"
+description = "{{description}}"
+requires-python = ">=3.10"
+authors = [{ name = "{{author}}" }]
+license = { text = "{{license}}" }
+dependencies = [
+    "pygame>=2.5",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+    "ruff>=0.6",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+'''
+
+".gitignore" = '''
+.venv/
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+dist/
+build/
+.DS_Store
+'''
+
+"game/__init__.py" = '''
+"""{{project_name}} 游戏包。"""
+
+__version__ = "{{version}}"
+'''
+
+"game/settings.py" = '''
+"""集中管理可调参数。"""
+
+WIDTH = 960
+HEIGHT = 540
+FPS = 60
+TITLE = "{{project_name}}"
+
+BG_COLOR = (22, 21, 19)
+PLAYER_COLOR = (217, 119, 87)
+COIN_COLOR = (242, 193, 78)
+TEXT_COLOR = (238, 233, 226)
+
+PLAYER_SIZE = 34
+PLAYER_SPEED = 280.0
+COIN_RADIUS = 11
+'''
+
+"game/player.py" = '''
+"""玩家逻辑：移动计算与边界约束（不依赖显示设备，便于测试）。"""
+
+from __future__ import annotations
+
+import pygame
+
+from .settings import HEIGHT, PLAYER_SIZE, PLAYER_SPEED, WIDTH
+
+
+class Player:
+    def __init__(self, x: float, y: float) -> None:
+        self.rect = pygame.Rect(0, 0, PLAYER_SIZE, PLAYER_SIZE)
+        self.rect.center = (int(x), int(y))
+
+    def move(self, dx: float, dy: float, dt: float) -> None:
+        if dx or dy:
+            length = (dx * dx + dy * dy) ** 0.5
+            dx, dy = dx / length, dy / length
+            self.rect.x += round(dx * PLAYER_SPEED * dt)
+            self.rect.y += round(dy * PLAYER_SPEED * dt)
+        self.rect.clamp_ip(pygame.Rect(0, 44, WIDTH, HEIGHT - 44))
+
+    def collides(self, center: tuple[int, int], radius: int) -> bool:
+        return self.rect.collidepoint(center[0] - radius // 2, center[1]) or self.rect.contains(
+            pygame.Rect(center[0] - radius, center[1] - radius, radius * 2, radius * 2)
+        )
+'''
+
+"game/app.py" = '''
+"""主循环：事件处理、更新、绘制。"""
+
+from __future__ import annotations
+
+import random
+import sys
+
+import pygame
+
+from .settings import (
+    BG_COLOR,
+    COIN_COLOR,
+    COIN_RADIUS,
+    FPS,
+    HEIGHT,
+    PLAYER_COLOR,
+    TEXT_COLOR,
+    TITLE,
+    WIDTH,
+)
+from .player import Player
+
+
+class Game:
+    def __init__(self) -> None:
+        pygame.init()
+        self.screen = pygame.display.set_mode((WIDTH, HEIGHT))
+        pygame.display.set_caption(TITLE)
+        self.clock = pygame.time.Clock()
+        self.font = pygame.font.SysFont("consolas,microsoftyahei", 20)
+        self.player = Player(WIDTH / 2, HEIGHT / 2)
+        self.score = 0
+        self.best = 0
+        self.coin = self._random_coin()
+
+    def _random_coin(self) -> tuple[int, int]:
+        return (random.randint(60, WIDTH - 60), random.randint(70, HEIGHT - 60))
+
+    def handle_events(self) -> bool:
+        for event in pygame.event.get():
+            if event.type == pygame.QUIT:
+                return False
+            if event.type == pygame.KEYDOWN:
+                if event.key == pygame.K_ESCAPE:
+                    return False
+                if event.key == pygame.K_r:
+                    self.score = 0
+        return True
+
+    def update(self, dt: float) -> None:
+        keys = pygame.key.get_pressed()
+        dx = (keys[pygame.K_RIGHT] or keys[pygame.K_d]) - (keys[pygame.K_LEFT] or keys[pygame.K_a])
+        dy = (keys[pygame.K_DOWN] or keys[pygame.K_s]) - (keys[pygame.K_UP] or keys[pygame.K_w])
+        self.player.move(dx, dy, dt)
+
+        if self.player.collides(self.coin, COIN_RADIUS):
+            self.score += 1
+            self.best = max(self.best, self.score)
+            self.coin = self._random_coin()
+
+    def draw(self) -> None:
+        self.screen.fill(BG_COLOR)
+        title = self.font.render(TITLE, True, TEXT_COLOR)
+        hud = self.font.render(f"得分 {self.score}    最高 {self.best}    R 重置 / Esc 退出", True, (170, 164, 156))
+        self.screen.blit(title, (20, 12))
+        self.screen.blit(hud, (20, 34))
+
+        pygame.draw.circle(self.screen, COIN_COLOR, self.coin, COIN_RADIUS)
+        pygame.draw.circle(self.screen, (255, 243, 196), (self.coin[0] - 3, self.coin[1] - 3), 4)
+        pygame.draw.rect(self.screen, PLAYER_COLOR, self.player.rect, border_radius=6)
+        pygame.display.flip()
+
+    def run(self) -> None:
+        running = True
+        while running:
+            dt = min(self.clock.tick(FPS) / 1000.0, 0.05)
+            running = self.handle_events()
+            self.update(dt)
+            self.draw()
+        pygame.quit()
+        sys.exit(0)
+'''
+
+"main.py" = '''
+"""入口：python main.py"""
+
+from game.app import Game
+
+if __name__ == "__main__":
+    Game().run()
+'''
+
+"tests/test_player.py" = '''
+import pygame
+
+from game.player import Player
+from game.settings import HEIGHT, WIDTH
+
+
+def test_move_right():
+    p = Player(100, 200)
+    p.move(1, 0, 0.5)
+    assert p.rect.centerx > 100
+    assert p.rect.centery == 200
+
+
+def test_clamped_to_screen():
+    p = Player(WIDTH - 10, HEIGHT - 10)
+    p.move(1, 1, 10.0)
+    assert p.rect.right <= WIDTH
+    assert p.rect.bottom <= HEIGHT
+
+
+def test_collision():
+    p = Player(300, 300)
+    assert p.collides((300, 300), 11)
+    assert not p.collides((50, 50), 11)
+'''
+
+"README.md" = '''
+# {{project_name}}
+
+{{description}}
+
+```bash
+python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
+pip install -e ".[dev]"
+python main.py
+pytest
+```
+
+- 方向键 / WASD 移动，吃金币得分；`R` 重置，`Esc` 退出
+- `game/player.py`：纯逻辑（可在无窗口环境测试）
+- `game/app.py`：主循环与绘制
+
+创建于 {{date}} · 作者 {{author}}
+'''
+
+[[template]]
+id = "raylib-game"
+name = "raylib C++ 游戏（CMake）"
+language = "C++"
+aliases = ["raylib", "cpp-raylib", "c-game"]
+tags = ["game", "cpp", "raylib", "cmake", "2d", "gamedev"]
+default_name = "raylib-game"
+requires = ["cmake"]
+description = "C++17 + raylib 5：CMake FetchContent 自动拉取依赖，Game 类封装更新/绘制，玩家移动、金币与计分。"
+notes = ["cd {{project_name}}", "cmake -B build", "cmake --build build --config Release", "运行 build/Release/{{slug}}.exe（或 build/{{slug}}）"]
+
+[template.files]
+"CMakeLists.txt" = '''
+cmake_minimum_required(VERSION 3.20)
+project({{pascal}} VERSION {{version}} LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+include(FetchContent)
+FetchContent_Declare(
+  raylib
+  GIT_REPOSITORY https://github.com/raysan5/raylib.git
+  GIT_TAG 5.5
+  GIT_SHALLOW TRUE
+)
+set(BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+set(BUILD_GAMES OFF CACHE BOOL "" FORCE)
+FetchContent_MakeAvailable(raylib)
+
+add_executable({{slug}}
+  src/main.cpp
+  src/game.cpp
+)
+
+target_include_directories({{slug}} PRIVATE src)
+target_link_libraries({{slug}} PRIVATE raylib)
+
+if(MSVC)
+  target_compile_options({{slug}} PRIVATE /W4)
+else()
+  target_compile_options({{slug}} PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+'''
+
+"src/game.hpp" = '''
+#pragma once
+
+#include "raylib.h"
+
+class Game {
+public:
+    Game();
+    void Update(float dt);
+    void Draw() const;
+    bool ShouldClose() const;
+
+private:
+    Vector2 player_{480.0f, 300.0f};
+    Vector2 coin_{700.0f, 180.0f};
+    float playerSize_ = 34.0f;
+    float coinRadius_ = 12.0f;
+    float speed_ = 280.0f;
+    int score_ = 0;
+    int best_ = 0;
+    bool closeRequested_ = false;
+
+    void RespawnCoin();
+};
+'''
+
+"src/game.cpp" = '''
+#include "game.hpp"
+
+#include <cmath>
+#include <cstdlib>
+
+namespace {
+constexpr int kWidth = 960;
+constexpr int kHeight = 540;
+}
+
+Game::Game() {
+    RespawnCoin();
+}
+
+void Game::RespawnCoin() {
+    coin_.x = static_cast<float>(GetRandomValue(60, kWidth - 60));
+    coin_.y = static_cast<float>(GetRandomValue(70, kHeight - 60));
+}
+
+void Game::Update(float dt) {
+    Vector2 dir{0.0f, 0.0f};
+    if (IsKeyDown(KEY_LEFT) || IsKeyDown(KEY_A)) dir.x -= 1.0f;
+    if (IsKeyDown(KEY_RIGHT) || IsKeyDown(KEY_D)) dir.x += 1.0f;
+    if (IsKeyDown(KEY_UP) || IsKeyDown(KEY_W)) dir.y -= 1.0f;
+    if (IsKeyDown(KEY_DOWN) || IsKeyDown(KEY_S)) dir.y += 1.0f;
+
+    const float len = std::sqrt(dir.x * dir.x + dir.y * dir.y);
+    if (len > 0.0f) {
+        player_.x += dir.x / len * speed_ * dt;
+        player_.y += dir.y / len * speed_ * dt;
+    }
+    const float half = playerSize_ / 2.0f;
+    if (player_.x < half) player_.x = half;
+    if (player_.x > kWidth - half) player_.x = kWidth - half;
+    if (player_.y < 50.0f + half) player_.y = 50.0f + half;
+    if (player_.y > kHeight - half) player_.y = kHeight - half;
+
+    const float dx = player_.x - coin_.x;
+    const float dy = player_.y - coin_.y;
+    if (std::sqrt(dx * dx + dy * dy) < half + coinRadius_) {
+        ++score_;
+        if (score_ > best_) best_ = score_;
+        RespawnCoin();
+    }
+
+    if (IsKeyPressed(KEY_R)) score_ = 0;
+    if (IsKeyPressed(KEY_ESCAPE) || WindowShouldClose()) closeRequested_ = true;
+}
+
+void Game::Draw() const {
+    ClearBackground(Color{22, 21, 19, 255});
+    DrawText("{{project_name}}", 20, 12, 20, Color{238, 233, 226, 255});
+    DrawText(TextFormat("得分 %d   最高 %d   R 重置 / Esc 退出", score_, best_), 20, 36, 16,
+             Color{170, 164, 156, 255});
+
+    DrawCircleV(coin_, coinRadius_, Color{242, 193, 78, 255});
+    DrawCircleV(Vector2{coin_.x - 3.0f, coin_.y - 3.0f}, 4.0f, Color{255, 243, 196, 255});
+
+    DrawRectangleRounded(Rectangle{player_.x - playerSize_ / 2.0f, player_.y - playerSize_ / 2.0f,
+                                    playerSize_, playerSize_},
+                         0.2f, 6, Color{217, 119, 87, 255});
+    DrawRectangleRoundedLinesEx(Rectangle{player_.x - playerSize_ / 2.0f,
+                                           player_.y - playerSize_ / 2.0f, playerSize_, playerSize_},
+                                0.2f, 6, 2.0f, Color{255, 255, 255, 70});
+}
+
+bool Game::ShouldClose() const {
+    return closeRequested_;
+}
+'''
+
+"src/main.cpp" = '''
+#include "game.hpp"
+
+int main() {
+    InitWindow(960, 540, "{{project_name}}");
+    SetTargetFPS(60);
+
+    Game game;
+    while (!game.ShouldClose()) {
+        const float dt = GetFrameTime();
+        game.Update(dt);
+        BeginDrawing();
+        game.Draw();
+        EndDrawing();
+    }
+    CloseWindow();
+    return 0;
+}
+'''
+
+".gitignore" = '''
+build/
+cmake-build-*/
+.vs/
+.vscode/
+*.exe
+.DS_Store
+'''
+
+"README.md" = '''
+# {{project_name}}
+
+{{description}}
+
+```bash
+cmake -B build
+cmake --build build --config Release
+./build/{{slug}}          # Windows: build\Release\{{slug}}.exe
+```
+
+- 方向键 / WASD 移动，吃金币得分；`R` 重置，`Esc` 退出
+- `src/game.*`：游戏状态与绘制（与 `main.cpp` 分离）
+- 首次配置会用 CMake FetchContent 下载 raylib 5.5
+
+创建于 {{date}} · 作者 {{author}}
+'''
+
+[[template]]
+id = "bevy-game"
+name = "Bevy 游戏（Rust ECS）"
+language = "Rust"
+aliases = ["bevy", "rust-game", "bevy-game"]
+tags = ["game", "rust", "bevy", "ecs", "2d", "gamedev"]
+default_name = "bevy-game"
+requires = ["cargo"]
+description = "Bevy 0.15 2D 最小可玩模板：ECS 组件、系统调度（移动 / 碰撞 / 重生金币）、窗口配置与计分打印。"
+notes = ["cd {{project_name}}", "cargo run", "首次编译 Bevy 需要几分钟，之后增量编译很快"]
+
+[template.files]
+"Cargo.toml" = '''
+[package]
+name = "{{snake}}"
+version = "{{version}}"
+edition = "2021"
+description = "{{description}}"
+license = "{{license}}"
+
+[dependencies]
+bevy = "0.15"
+rand = "0.8"
+
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 3
+'''
+
+".gitignore" = '''
+target/
+*.log
+.DS_Store
+'''
+
+"src/main.rs" = '''
+use bevy::prelude::*;
+use rand::Rng;
+
+const WIDTH: f32 = 960.0;
+const HEIGHT: f32 = 540.0;
+const PLAYER_SIZE: f32 = 36.0;
+const COIN_SIZE: f32 = 22.0;
+
+#[derive(Component)]
+struct Player;
+
+#[derive(Component)]
+struct Coin;
+
+#[derive(Resource, Default)]
+struct Score(u32);
+
+fn main() {
+    App::new()
+        .add_plugins(DefaultPlugins.set(WindowPlugin {
+            primary_window: Some(Window {
+                title: "{{project_name}}".into(),
+                resolution: (WIDTH, HEIGHT).into(),
+                resizable: false,
+                ..default()
+            }),
+            ..default()
+        }))
+        .insert_resource(ClearColor(Color::srgb(0.086, 0.082, 0.075)))
+        .insert_resource(Score(0))
+        .add_systems(Startup, setup)
+        .add_systems(Update, (move_player, collect_coin).chain())
+        .run();
+}
+
+fn setup(mut commands: Commands) {
+    commands.spawn(Camera2d);
+
+    commands.spawn((
+        Player,
+        Sprite::from_color(Color::srgb(0.851, 0.467, 0.341), Vec2::splat(PLAYER_SIZE)),
+        Transform::from_xyz(0.0, 0.0, 1.0),
+    ));
+
+    let (x, y) = random_coin_position();
+    commands.spawn((
+        Coin,
+        Sprite::from_color(Color::srgb(0.949, 0.757, 0.306), Vec2::splat(COIN_SIZE)),
+        Transform::from_xyz(x, y, 1.0),
+    ));
+}
+
+fn random_coin_position() -> (f32, f32) {
+    let mut rng = rand::thread_rng();
+    (
+        rng.gen_range(-WIDTH / 2.0 + 50.0..WIDTH / 2.0 - 50.0),
+        rng.gen_range(-HEIGHT / 2.0 + 50.0..HEIGHT / 2.0 - 50.0),
+    )
+}
+
+fn move_player(
+    time: Res<Time>,
+    keys: Res<ButtonInput<KeyCode>>,
+    mut query: Query<&mut Transform, With<Player>>,
+) {
+    let Ok(mut transform) = query.single_mut() else {
+        return;
+    };
+    let mut dir = Vec2::ZERO;
+    if keys.pressed(KeyCode::ArrowLeft) || keys.pressed(KeyCode::KeyA) {
+        dir.x -= 1.0;
+    }
+    if keys.pressed(KeyCode::ArrowRight) || keys.pressed(KeyCode::KeyD) {
+        dir.x += 1.0;
+    }
+    if keys.pressed(KeyCode::ArrowUp) || keys.pressed(KeyCode::KeyW) {
+        dir.y += 1.0;
+    }
+    if keys.pressed(KeyCode::ArrowDown) || keys.pressed(KeyCode::KeyS) {
+        dir.y -= 1.0;
+    }
+    if dir != Vec2::ZERO {
+        let delta = dir.normalize() * 300.0 * time.delta_secs();
+        transform.translation.x = (transform.translation.x + delta.x).clamp(-WIDTH / 2.0 + 24.0, WIDTH / 2.0 - 24.0);
+        transform.translation.y = (transform.translation.y + delta.y).clamp(-HEIGHT / 2.0 + 24.0, HEIGHT / 2.0 - 24.0);
+    }
+}
+
+fn collect_coin(
+    mut commands: Commands,
+    mut score: ResMut<Score>,
+    player: Query<&Transform, (With<Player>, Without<Coin>)>,
+    coins: Query<(Entity, &Transform), With<Coin>>,
+) {
+    let Ok(player_tf) = player.single() else {
+        return;
+    };
+    for (entity, coin_tf) in &coins {
+        if player_tf.translation.distance(coin_tf.translation) < (PLAYER_SIZE + COIN_SIZE) / 2.0 {
+            commands.entity(entity).despawn();
+            score.0 += 1;
+            info!("得分：{}", score.0);
+
+            let (x, y) = random_coin_position();
+            commands.spawn((
+                Coin,
+                Sprite::from_color(Color::srgb(0.949, 0.757, 0.306), Vec2::splat(COIN_SIZE)),
+                Transform::from_xyz(x, y, 1.0),
+            ));
+        }
+    }
+}
+'''
+
+"README.md" = '''
+# {{project_name}}
+
+{{description}}
+
+```bash
+cargo run       # 首次编译 Bevy 较慢
+```
+
+- 方向键 / WASD 移动橙色方块，碰到金色方块得分（输出在终端日志）
+- `src/main.rs`：组件（Player / Coin / Score）、系统（setup / move_player / collect_coin）
+- 使用 Bevy 0.15 的 `Sprite::from_color` 与 `Camera2d` 组件
+
+创建于 {{date}} · 作者 {{author}}
+'''

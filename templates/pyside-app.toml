@@ -1,0 +1,253 @@
+# =====================================================================
+# PySide6 桌面应用（Qt6 + Python）
+# =====================================================================
+
+[[template]]
+id = "pyside-app"
+name = "PySide6 桌面应用"
+language = "Python"
+aliases = ["pyside", "pyside6", "qt-python"]
+tags = ["desktop", "python", "qt"]
+default_name = "pyside-app"
+requires = ["python"]
+description = "PySide6 桌面程序：QMainWindow + 布局 + 信号槽、菜单栏、offscreen 冒烟测试、pyproject 打包入口。"
+notes = [
+  "cd {{project_name}}",
+  "python -m venv .venv",
+  "pip install -e .[dev]",
+  "{{slug}}",
+]
+dirs = [
+  "resources",
+  "app/widgets",
+]
+
+[template.files]
+"pyproject.toml" = '''
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "{{slug}}"
+version = "{{version}}"
+description = "{{project_name}}"
+authors = [{ name = "{{author}}", email = "{{email}}" }]
+license = { text = "{{license}}" }
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = ["PySide6>=6.7.2"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.3", "pytest-qt>=4.4", "ruff>=0.6.5"]
+
+[project.gui-scripts]
+{{slug}} = "app.main:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["app"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+'''
+
+"app/__init__.py" = '''
+"""{{project_name}} 桌面应用。"""
+
+__version__ = "{{version}}"
+'''
+
+"app/main.py" = '''
+"""应用入口：创建 QApplication 并显示主窗口。"""
+
+from __future__ import annotations
+
+import sys
+
+from PySide6.QtWidgets import QApplication
+
+from .main_window import MainWindow
+
+
+def main() -> int:
+    app = QApplication(sys.argv)
+    app.setApplicationName("{{project_name}}")
+    app.setApplicationVersion("{{version}}")
+    app.setOrganizationName("{{author}}")
+
+    window = MainWindow()
+    window.show()
+    return app.exec()
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
+'''
+
+"app/main_window.py" = '''
+"""主窗口：菜单、工具栏式按钮区、日志输出。"""
+
+from __future__ import annotations
+
+from datetime import datetime
+
+from PySide6.QtCore import Qt, Slot
+from PySide6.QtGui import QAction
+from PySide6.QtWidgets import (
+    QHBoxLayout,
+    QLabel,
+    QMainWindow,
+    QMessageBox,
+    QPlainTextEdit,
+    QPushButton,
+    QVBoxLayout,
+    QWidget,
+)
+
+
+class MainWindow(QMainWindow):
+    def __init__(self) -> None:
+        super().__init__()
+        self.setWindowTitle("{{project_name}}")
+        self.resize(880, 600)
+
+        self._build_menu()
+        self.setCentralWidget(self._build_central())
+
+    def _build_menu(self) -> None:
+        file_menu = self.menuBar().addMenu("文件(&F)")
+        quit_action = QAction("退出(&Q)", self)
+        quit_action.setShortcut("Ctrl+Q")
+        quit_action.triggered.connect(self.close)
+        file_menu.addAction(quit_action)
+
+        help_menu = self.menuBar().addMenu("帮助(&H)")
+        about_action = QAction("关于(&A)", self)
+        about_action.triggered.connect(self._show_about)
+        help_menu.addAction(about_action)
+
+    def _build_central(self) -> QWidget:
+        self.counter = 0
+        self.label = QLabel("点击按钮试试", self)
+        self.label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.label.setStyleSheet("font-size: 20px; padding: 12px;")
+
+        self.log = QPlainTextEdit(self)
+        self.log.setReadOnly(True)
+        self.log.setPlaceholderText("操作日志会出现在这里")
+
+        click_button = QPushButton("点我 +1", self)
+        click_button.clicked.connect(self._on_click)
+
+        clear_button = QPushButton("清空日志", self)
+        clear_button.clicked.connect(self.log.clear)
+
+        buttons = QHBoxLayout()
+        buttons.addWidget(click_button)
+        buttons.addWidget(clear_button)
+        buttons.addStretch(1)
+
+        layout = QVBoxLayout()
+        layout.addWidget(self.label)
+        layout.addLayout(buttons)
+        layout.addWidget(self.log, 1)
+
+        container = QWidget(self)
+        container.setLayout(layout)
+        return container
+
+    @Slot()
+    def _on_click(self) -> None:
+        self.counter += 1
+        self.label.setText(f"已点击 {self.counter} 次")
+        self._write_log(f"点击第 {self.counter} 次")
+
+    @Slot()
+    def _show_about(self) -> None:
+        QMessageBox.about(
+            self,
+            "关于",
+            "{{project_name}}\n\n版本 {{version}}\n作者 {{author}}",
+        )
+
+    def _write_log(self, message: str) -> None:
+        stamp = datetime.now().strftime("%H:%M:%S")
+        self.log.appendPlainText(f"[{stamp}] {message}")
+'''
+
+"app/widgets/__init__.py" = '''
+"""自定义控件放这里，例如带校验的输入框、图表卡片。"""
+
+from __future__ import annotations
+
+__all__: list[str] = []
+'''
+
+"tests/test_smoke.py" = '''
+import os
+
+# 无显示器环境（CI）用 offscreen 平台跑 GUI 测试
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+from PySide6.QtWidgets import QApplication  # noqa: E402
+
+from app.main_window import MainWindow  # noqa: E402
+
+
+def test_window_opens() -> None:
+    app = QApplication.instance() or QApplication([])
+    window = MainWindow()
+    window.show()
+
+    assert window.windowTitle() == "{{project_name}}"
+
+    window._on_click()
+    assert window.counter == 1
+    assert "1" in window.label.text()
+
+    window.close()
+    app.processEvents()
+'''
+
+"README.md" = '''
+# {{project_name}}
+
+PySide6（Qt6）桌面应用，由 psqc 生成。
+
+```bash
+python -m venv .venv
+.venv\Scripts\activate      # macOS/Linux: source .venv/bin/activate
+pip install -e .[dev]
+
+{{slug}}                    # 启动窗口
+pytest                      # offscreen 冒烟测试
+```
+
+## 结构
+
+- `app/main.py` 创建 QApplication 与主窗口
+- `app/main_window.py` 窗口装配：菜单、布局、信号槽
+- `app/widgets/` 自定义控件
+- `resources/` 图标、qss 等静态资源（打包时注意随包分发）
+
+跨平台打包可用 `pyinstaller --noconsole --name {{slug}} app/main.py` 或 `briefcase`。
+
+作者：{{author}} · 生成于 {{date}}
+'''
+
+".gitignore" = '''
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+build/
+dist/
+*.spec
+.env
+'''

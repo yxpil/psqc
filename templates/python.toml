@@ -1,0 +1,1176 @@
+# =====================================================================
+# Python 模板：Flask / FastAPI / Django
+# =====================================================================
+
+[[template]]
+id = "flask"
+name = "Flask（应用工厂 + Blueprint 分层）"
+language = "Python"
+aliases = ["py-flask", "flask-app"]
+tags = ["backend", "web", "python", "flask"]
+default_name = "flask-app"
+requires = ["python", "pip"]
+description = "Flask 3 应用工厂结构：api / services / models 分层、SQLAlchemy、Jinja 模板、pytest 用例、gunicorn 部署说明。"
+notes = [
+  "cd {{project_name}}",
+  "python -m venv .venv && .venv/Scripts/activate（Windows）",
+  "pip install -r requirements.txt",
+  "flask --app app run --debug",
+]
+dirs = [
+  "app/static/js",
+  "app/static/images",
+  "migrations",
+  "instance",
+  "docs",
+]
+
+[template.files]
+"requirements.txt" = '''
+Flask==3.0.3
+Flask-SQLAlchemy==3.1.1
+python-dotenv==1.0.1
+gunicorn==22.0.0
+pytest==8.3.3
+'''
+
+"pyproject.toml" = '''
+[project]
+name = "{{slug}}"
+version = "{{version}}"
+description = "{{project_name}}"
+requires-python = ">=3.10"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[tool.ruff]
+line-length = 100
+'''
+
+".env.example" = '''
+FLASK_ENV=development
+SECRET_KEY=change-me
+DATABASE_URL=sqlite:///{{snake}}.db
+'''
+
+".gitignore" = '''
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+instance/
+*.db
+*.sqlite3
+.env
+.pytest_cache/
+.ruff_cache/
+logs/
+.idea/
+.DS_Store
+'''
+
+"config.py" = '''
+import os
+
+
+class Config:
+    SECRET_KEY = os.getenv("SECRET_KEY", "dev-secret")
+    SQLALCHEMY_DATABASE_URI = os.getenv("DATABASE_URL", "sqlite:///{{snake}}.db")
+    SQLALCHEMY_TRACK_MODIFICATIONS = False
+    JSON_AS_ASCII = False
+
+
+class DevelopmentConfig(Config):
+    DEBUG = True
+
+
+class ProductionConfig(Config):
+    DEBUG = False
+
+
+def get_config(name: str | None = None):
+    table = {
+        "development": DevelopmentConfig,
+        "production": ProductionConfig,
+        "testing": Config,
+    }
+    return table.get((name or os.getenv("FLASK_ENV", "development")).lower(), DevelopmentConfig)
+
+
+# create_app("config.DevelopmentConfig") 这类字符串也支持
+Config.DEVELOPMENT = DevelopmentConfig
+Config.PRODUCTION = ProductionConfig
+'''
+
+"run.py" = '''
+from app import create_app
+
+app = create_app()
+
+if __name__ == "__main__":
+    app.run(host="0.0.0.0", port=5000, debug=True)
+'''
+
+"wsgi.py" = '''
+from app import create_app
+
+app = create_app()
+
+
+# gunicorn -w 4 -b 0.0.0.0:8000 wsgi:app
+'''
+
+"app/__init__.py" = '''
+from flask import Flask, jsonify
+
+from .extensions import db
+
+
+def create_app(config_object: str | object | None = None) -> Flask:
+    app = Flask(__name__)
+    if config_object is None:
+        from config import DevelopmentConfig
+
+        app.config.from_object(DevelopmentConfig)
+    elif isinstance(config_object, str):
+        app.config.from_object(config_object)
+    else:
+        app.config.from_object(config_object)
+
+    db.init_app(app)
+
+    from .api.routes import api_bp
+    from .views import web_bp
+
+    app.register_blueprint(api_bp, url_prefix="/api")
+    app.register_blueprint(web_bp)
+
+    @app.get("/health")
+    def health():
+        return jsonify({"status": "ok", "app": "{{project_name}}"})
+
+    @app.errorhandler(404)
+    def not_found(_err):
+        return jsonify({"code": 404, "message": "资源不存在"}), 404
+
+    @app.errorhandler(500)
+    def server_error(_err):
+        db.session.rollback()
+        return jsonify({"code": 500, "message": "服务器内部错误"}), 500
+
+    return app
+'''
+
+"app/extensions.py" = '''
+from flask_sqlalchemy import SQLAlchemy
+
+db = SQLAlchemy()
+'''
+
+"app/models/__init__.py" = '''
+from .user import User
+
+__all__ = ["User"]
+'''
+
+"app/models/user.py" = '''
+from datetime import datetime
+
+from ..extensions import db
+
+
+class User(db.Model):
+    __tablename__ = "sys_user"
+
+    id = db.Column(db.Integer, primary_key=True)
+    username = db.Column(db.String(32), unique=True, nullable=False)
+    email = db.Column(db.String(128))
+    created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
+
+    def to_dict(self) -> dict:
+        return {
+            "id": self.id,
+            "username": self.username,
+            "email": self.email,
+            "createdAt": self.created_at.isoformat(),
+        }
+'''
+
+"app/api/__init__.py" = '''
+from .routes import api_bp
+
+__all__ = ["api_bp"]
+'''
+
+"app/api/routes.py" = '''
+from flask import Blueprint, jsonify, request
+
+from ..services.user_service import UserService
+
+api_bp = Blueprint("api", __name__)
+service = UserService()
+
+
+@api_bp.get("/users")
+def list_users():
+    return jsonify({"code": 0, "message": "ok", "data": service.list()})
+
+
+@api_bp.get("/users/<int:user_id>")
+def get_user(user_id: int):
+    user = service.get(user_id)
+    if user is None:
+        return jsonify({"code": 404, "message": "用户不存在", "data": None}), 404
+    return jsonify({"code": 0, "message": "ok", "data": user})
+
+
+@api_bp.post("/users")
+def create_user():
+    payload = request.get_json(silent=True) or {}
+    username = (payload.get("username") or "").strip()
+    if not username:
+        return jsonify({"code": 400, "message": "用户名不能为空", "data": None}), 400
+    user = service.create(username, payload.get("email"))
+    return jsonify({"code": 0, "message": "ok", "data": user}), 201
+'''
+
+"app/services/__init__.py" = '''
+'''
+
+"app/services/user_service.py" = '''
+from ..extensions import db
+from ..models.user import User
+
+
+class UserService:
+    def list(self) -> list[dict]:
+        return [u.to_dict() for u in User.query.order_by(User.id.desc()).all()]
+
+    def get(self, user_id: int) -> dict | None:
+        user = db.session.get(User, user_id)
+        return user.to_dict() if user else None
+
+    def create(self, username: str, email: str | None = None) -> dict:
+        user = User(username=username, email=email)
+        db.session.add(user)
+        db.session.commit()
+        return user.to_dict()
+'''
+
+"app/views.py" = '''
+from flask import Blueprint, render_template
+
+web_bp = Blueprint("web", __name__)
+
+
+@web_bp.get("/")
+def index():
+    return render_template("index.html", title="{{project_name}}")
+'''
+
+"app/templates/base.html" = '''
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{% block title %}{{ title }}{% endblock %}</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}" />
+  </head>
+  <body>
+    <main class="container">{% block content %}{% endblock %}</main>
+  </body>
+</html>
+'''
+
+"app/templates/index.html" = '''
+{% extends "base.html" %}
+{% block content %}
+  <h1>{{ title }}</h1>
+  <p>Flask 应用工厂 + Blueprint，由 psqc 生成。</p>
+  <p>接口示例：<a href="/api/users">/api/users</a></p>
+{% endblock %}
+'''
+
+"app/static/css/style.css" = '''
+:root {
+  color-scheme: light dark;
+  font-family: system-ui, -apple-system, "Segoe UI", "PingFang SC", sans-serif;
+}
+
+body {
+  margin: 0;
+  line-height: 1.7;
+}
+
+.container {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 48px 24px;
+}
+'''
+
+"tests/conftest.py" = '''
+import pytest
+
+from app import create_app
+from app.extensions import db
+
+
+@pytest.fixture()
+def app():
+    app = create_app("config.Config")
+    app.config.update(SQLALCHEMY_DATABASE_URI="sqlite:///:memory:", TESTING=True)
+    with app.app_context():
+        db.create_all()
+        yield app
+        db.session.remove()
+        db.drop_all()
+
+
+@pytest.fixture()
+def client(app):
+    return app.test_client()
+'''
+
+"tests/test_health.py" = '''
+def test_health(client):
+    res = client.get("/health")
+    assert res.status_code == 200
+    assert res.get_json()["status"] == "ok"
+
+
+def test_create_and_list_user(client):
+    res = client.post("/api/users", json={"username": "psqc"})
+    assert res.status_code == 201
+    assert res.get_json()["data"]["username"] == "psqc"
+
+    res = client.get("/api/users")
+    assert len(res.get_json()["data"]) == 1
+'''
+
+"README.md" = '''
+# {{project_name}}
+
+Flask 3 工程，应用工厂 + Blueprint 分层，由 psqc 生成。
+
+```
+app/
+├── api/        蓝图与接口
+├── models/     SQLAlchemy 模型
+├── services/   业务逻辑
+├── static/     css / js / images
+├── templates/  Jinja 模板
+└── extensions.py
+```
+
+```bash
+python -m venv .venv
+pip install -r requirements.txt
+flask --app app run --debug     # http://localhost:5000
+pytest
+gunicorn -w 4 -b 0.0.0.0:8000 wsgi:app
+```
+'''
+
+# ---------------------------------------------------------------------
+
+[[template]]
+id = "fastapi"
+name = "FastAPI（分层 + SQLAlchemy + 版本化路由）"
+language = "Python"
+aliases = ["py-fastapi", "fast-api"]
+tags = ["backend", "api", "python", "fastapi", "async"]
+default_name = "fastapi-app"
+requires = ["python", "pip"]
+description = "FastAPI 生产骨架：core 配置、api/v1 版本化路由、models/schemas/services/repositories 分层、SQLAlchemy 会话、健康检查与 pytest。"
+notes = [
+  "cd {{project_name}}",
+  "pip install -r requirements.txt",
+  "uvicorn app.main:app --reload",
+  "打开 http://127.0.0.1:8000/docs",
+]
+dirs = [
+  "app/repositories",
+  "app/db",
+  "migrations/versions",
+  "tests",
+  "scripts",
+]
+
+[template.files]
+"requirements.txt" = '''
+fastapi==0.115.0
+uvicorn[standard]==0.31.0
+pydantic==2.9.2
+pydantic-settings==2.5.2
+email-validator==2.2.0
+SQLAlchemy==2.0.35
+alembic==1.13.3
+httpx==0.27.2
+pytest==8.3.3
+'''
+
+"pyproject.toml" = '''
+[project]
+name = "{{slug}}"
+version = "{{version}}"
+description = "{{project_name}}"
+requires-python = ">=3.10"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+'''
+
+".env.example" = '''
+APP_NAME={{project_name}}
+DEBUG=true
+DATABASE_URL=sqlite:///./{{snake}}.db
+CORS_ORIGINS=["http://localhost:5173","http://localhost:3000"]
+'''
+
+".gitignore" = '''
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.db
+*.sqlite3
+.env
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+.idea/
+.DS_Store
+'''
+
+"app/__init__.py" = '''
+'''
+
+"app/main.py" = '''
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+
+from app.api.v1.router import api_router
+from app.core.config import settings
+from app.db.base import Base
+from app.db.session import engine
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    Base.metadata.create_all(bind=engine)
+    yield
+
+
+app = FastAPI(
+    title=settings.app_name,
+    version="{{version}}",
+    lifespan=lifespan,
+)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=settings.cors_origins,
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+app.include_router(api_router, prefix="/api/v1")
+
+
+@app.get("/health", tags=["system"])
+def health():
+    return {"status": "ok", "app": settings.app_name}
+'''
+
+"app/core/__init__.py" = '''
+'''
+
+"app/core/config.py" = '''
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
+    app_name: str = "{{project_name}}"
+    debug: bool = False
+    database_url: str = "sqlite:///./{{snake}}.db"
+    cors_origins: list[str] = ["http://localhost:5173"]
+
+
+settings = Settings()
+'''
+
+"app/db/__init__.py" = '''
+'''
+
+"app/db/session.py" = '''
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+
+from app.core.config import settings
+
+connect_args = {"check_same_thread": False} if settings.database_url.startswith("sqlite") else {}
+
+engine = create_engine(settings.database_url, connect_args=connect_args, future=True)
+SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False, future=True)
+
+
+def get_db():
+    db = SessionLocal()
+    try:
+        yield db
+    finally:
+        db.close()
+'''
+
+"app/db/base.py" = '''
+from sqlalchemy.orm import DeclarativeBase
+
+
+class Base(DeclarativeBase):
+    pass
+
+
+# 让 alembic 能发现所有模型
+from app.models.user import User  # noqa: E402,F401
+'''
+
+"app/models/__init__.py" = '''
+from .user import User
+
+__all__ = ["User"]
+'''
+
+"app/models/user.py" = '''
+from datetime import datetime
+
+from sqlalchemy import DateTime, Integer, String
+from sqlalchemy.orm import Mapped, mapped_column
+
+from app.db.base import Base
+
+
+class User(Base):
+    __tablename__ = "sys_user"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    username: Mapped[str] = mapped_column(String(32), unique=True, index=True)
+    email: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+'''
+
+"app/schemas/__init__.py" = '''
+from .user import UserCreate, UserRead
+
+__all__ = ["UserCreate", "UserRead"]
+'''
+
+"app/schemas/user.py" = '''
+from datetime import datetime
+
+from pydantic import BaseModel, ConfigDict, EmailStr, Field
+
+
+class UserCreate(BaseModel):
+    username: str = Field(min_length=1, max_length=32)
+    email: EmailStr | None = None
+
+
+class UserRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    username: str
+    email: str | None = None
+    created_at: datetime
+'''
+
+"app/repositories/__init__.py" = '''
+from .user_repository import UserRepository
+
+__all__ = ["UserRepository"]
+'''
+
+"app/repositories/user_repository.py" = '''
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.models.user import User
+
+
+class UserRepository:
+    def __init__(self, db: Session):
+        self.db = db
+
+    def list(self) -> list[User]:
+        return list(self.db.scalars(select(User).order_by(User.id.desc())))
+
+    def get(self, user_id: int) -> User | None:
+        return self.db.get(User, user_id)
+
+    def by_username(self, username: str) -> User | None:
+        return self.db.scalar(select(User).where(User.username == username))
+
+    def create(self, username: str, email: str | None = None) -> User:
+        user = User(username=username, email=email)
+        self.db.add(user)
+        self.db.commit()
+        self.db.refresh(user)
+        return user
+'''
+
+"app/services/__init__.py" = '''
+'''
+
+"app/services/user_service.py" = '''
+from fastapi import HTTPException
+from sqlalchemy.orm import Session
+
+from app.repositories.user_repository import UserRepository
+from app.schemas.user import UserCreate
+
+
+class UserService:
+    def __init__(self, db: Session):
+        self.repo = UserRepository(db)
+
+    def list(self):
+        return self.repo.list()
+
+    def get(self, user_id: int):
+        user = self.repo.get(user_id)
+        if user is None:
+            raise HTTPException(status_code=404, detail="用户不存在")
+        return user
+
+    def create(self, payload: UserCreate):
+        if self.repo.by_username(payload.username):
+            raise HTTPException(status_code=409, detail="用户名已存在")
+        return self.repo.create(payload.username, payload.email)
+'''
+
+"app/api/__init__.py" = '''
+'''
+
+"app/api/v1/__init__.py" = '''
+'''
+
+"app/api/v1/router.py" = '''
+from fastapi import APIRouter
+
+from app.api.v1.endpoints import users
+
+api_router = APIRouter()
+api_router.include_router(users.router, prefix="/users", tags=["users"])
+'''
+
+"app/api/v1/endpoints/__init__.py" = '''
+'''
+
+"app/api/v1/endpoints/users.py" = '''
+from fastapi import APIRouter, Depends
+from sqlalchemy.orm import Session
+
+from app.db.session import get_db
+from app.schemas.user import UserCreate, UserRead
+from app.services.user_service import UserService
+
+router = APIRouter()
+
+
+@router.get("", response_model=list[UserRead])
+def list_users(db: Session = Depends(get_db)):
+    return UserService(db).list()
+
+
+@router.get("/{user_id}", response_model=UserRead)
+def get_user(user_id: int, db: Session = Depends(get_db)):
+    return UserService(db).get(user_id)
+
+
+@router.post("", response_model=UserRead, status_code=201)
+def create_user(payload: UserCreate, db: Session = Depends(get_db)):
+    return UserService(db).create(payload)
+'''
+
+"tests/conftest.py" = '''
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+
+from app.db.base import Base
+from app.db.session import get_db
+from app.main import app
+
+engine = create_engine("sqlite:///./test.db", connect_args={"check_same_thread": False})
+TestingSession = sessionmaker(bind=engine, autoflush=False, autocommit=False)
+
+
+@pytest.fixture(scope="session", autouse=True)
+def setup_db():
+    Base.metadata.create_all(bind=engine)
+    yield
+    Base.metadata.drop_all(bind=engine)
+
+
+@pytest.fixture()
+def client():
+    def override_get_db():
+        db = TestingSession()
+        try:
+            yield db
+        finally:
+            db.close()
+
+    app.dependency_overrides[get_db] = override_get_db
+    with TestClient(app) as c:
+        yield c
+    app.dependency_overrides.clear()
+'''
+
+"tests/test_users.py" = '''
+def test_health(client):
+    assert client.get("/health").json()["status"] == "ok"
+
+
+def test_create_user(client):
+    res = client.post("/api/v1/users", json={"username": "psqc"})
+    assert res.status_code == 201
+    assert res.json()["username"] == "psqc"
+
+
+def test_user_not_found(client):
+    assert client.get("/api/v1/users/9999").status_code == 404
+'''
+
+"migrations/env.py" = '''
+"""alembic 环境：init 后可在此接 app.db.base 的 metadata。"""
+
+from logging.config import fileConfig
+
+from alembic import context
+
+config = context.config
+if config.config_file_name is not None:
+    fileConfig(config.config_file_name)
+
+target_metadata = None
+
+
+def run_migrations_offline() -> None:
+    context.configure(url=config.get_main_option("sqlalchemy.url"), literal_binds=True)
+    with context.begin_transaction():
+        context.run_migrations()
+
+
+def run_migrations_online() -> None:
+    from sqlalchemy import engine_from_config, pool
+
+    connectable = engine_from_config(
+        config.get_section(config.config_ini_section, {}),
+        prefix="sqlalchemy.",
+        poolclass=pool.NullPool,
+    )
+    with connectable.connect() as connection:
+        context.configure(connection=connection, target_metadata=target_metadata)
+        with context.begin_transaction():
+            context.run_migrations()
+
+
+if context.is_offline_mode():
+    run_migrations_offline()
+else:
+    run_migrations_online()
+'''
+
+"alembic.ini" = '''
+[alembic]
+script_location = migrations
+prepend_sys_path = .
+sqlalchemy.url = sqlite:///./{{snake}}.db
+
+[loggers]
+keys = root,sqlalchemy,alembic
+
+[handlers]
+keys = console
+
+[formatters]
+keys = generic
+
+[logger_root]
+level = WARN
+handlers = console
+qualname =
+
+[logger_sqlalchemy]
+level = WARN
+handlers =
+qualname = sqlalchemy.engine
+
+[logger_alembic]
+level = INFO
+handlers =
+qualname = alembic
+
+[handler_console]
+class = StreamHandler
+args = (sys.stderr,)
+level = NOTSET
+formatter = generic
+
+[formatter_generic]
+format = %(levelname)-5.5s [%(name)s] %(message)s
+'''
+
+"README.md" = '''
+# {{project_name}}
+
+FastAPI 分层工程，由 psqc 生成。
+
+```
+app/
+├── api/v1/      版本化路由与 endpoints
+├── core/        配置（pydantic-settings）
+├── db/          engine / session / Base
+├── models/      SQLAlchemy 模型
+├── repositories/数据访问
+├── schemas/     Pydantic 出入参
+├── services/    业务逻辑
+└── main.py      应用入口
+```
+
+```bash
+pip install -r requirements.txt
+uvicorn app.main:app --reload   # http://127.0.0.1:8000/docs
+pytest
+alembic revision --autogenerate -m "init"
+```
+'''
+
+# ---------------------------------------------------------------------
+
+[[template]]
+id = "django"
+name = "Django 5（项目 + apps 目录约定）"
+language = "Python"
+aliases = ["py-django", "dj"]
+tags = ["backend", "web", "python", "django"]
+default_name = "django-app"
+requires = ["python", "pip"]
+description = "Django 5 项目骨架：config 项目包、apps/home 应用、模板与静态目录、SQLite 默认配置；新增业务只需 python manage.py startapp。"
+notes = [
+  "cd {{project_name}}",
+  "pip install -r requirements.txt",
+  "python manage.py migrate",
+  "python manage.py runserver",
+]
+dirs = [
+  "apps/home/migrations",
+  "static/css",
+  "static/js",
+  "media",
+  "templates",
+]
+
+[template.files]
+"requirements.txt" = '''
+Django==5.1.2
+python-dotenv==1.0.1
+'''
+
+".env.example" = '''
+DJANGO_DEBUG=true
+DJANGO_SECRET_KEY=change-me-in-production
+DJANGO_ALLOWED_HOSTS=127.0.0.1,localhost
+'''
+
+".gitignore" = '''
+__pycache__/
+*.py[cod]
+*.sqlite3
+.env
+media/
+staticfiles/
+.venv/
+venv/
+.idea/
+.DS_Store
+'''
+
+"manage.py" = '''
+#!/usr/bin/env python
+import os
+import sys
+
+
+def main() -> None:
+    os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
+    try:
+        from django.core.management import execute_from_command_line
+    except ImportError as exc:
+        raise ImportError("无法导入 Django，请先 pip install -r requirements.txt") from exc
+    execute_from_command_line(sys.argv)
+
+
+if __name__ == "__main__":
+    main()
+'''
+
+"config/__init__.py" = '''
+'''
+
+"config/settings.py" = '''
+import os
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+load_dotenv(BASE_DIR / ".env")
+
+SECRET_KEY = os.getenv("DJANGO_SECRET_KEY", "dev-insecure-key")
+DEBUG = os.getenv("DJANGO_DEBUG", "true").lower() == "true"
+ALLOWED_HOSTS = [h.strip() for h in os.getenv("DJANGO_ALLOWED_HOSTS", "127.0.0.1,localhost").split(",")]
+
+INSTALLED_APPS = [
+    "django.contrib.admin",
+    "django.contrib.auth",
+    "django.contrib.contenttypes",
+    "django.contrib.sessions",
+    "django.contrib.messages",
+    "django.contrib.staticfiles",
+    "apps.home",
+]
+
+MIDDLEWARE = [
+    "django.middleware.security.SecurityMiddleware",
+    "django.contrib.sessions.middleware.SessionMiddleware",
+    "django.middleware.common.CommonMiddleware",
+    "django.middleware.csrf.CsrfViewMiddleware",
+    "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "django.contrib.messages.middleware.MessageMiddleware",
+    "django.middleware.clickjacking.XFrameOptionsMiddleware",
+]
+
+ROOT_URLCONF = "config.urls"
+
+TEMPLATES = [
+    {
+        "BACKEND": "django.template.backends.django.DjangoTemplates",
+        "DIRS": [BASE_DIR / "templates"],
+        "APP_DIRS": True,
+        "OPTIONS": {
+            "context_processors": [
+                "django.template.context_processors.request",
+                "django.contrib.auth.context_processors.auth",
+                "django.contrib.messages.context_processors.messages",
+            ],
+        },
+    },
+]
+
+WSGI_APPLICATION = "config.wsgi.application"
+ASGI_APPLICATION = "config.asgi.application"
+
+DATABASES = {
+    "default": {
+        "ENGINE": "django.db.backends.sqlite3",
+        "NAME": BASE_DIR / "db.sqlite3",
+    }
+}
+
+AUTH_PASSWORD_VALIDATORS = [
+    {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
+    {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator"},
+]
+
+LANGUAGE_CODE = "zh-hans"
+TIME_ZONE = "Asia/Shanghai"
+USE_I18N = True
+USE_TZ = True
+
+STATIC_URL = "static/"
+STATICFILES_DIRS = [BASE_DIR / "static"]
+STATIC_ROOT = BASE_DIR / "staticfiles"
+
+MEDIA_URL = "media/"
+MEDIA_ROOT = BASE_DIR / "media"
+
+DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+'''
+
+"config/urls.py" = '''
+from django.contrib import admin
+from django.urls import include, path
+
+urlpatterns = [
+    path("admin/", admin.site.urls),
+    path("", include("apps.home.urls")),
+]
+'''
+
+"config/wsgi.py" = '''
+import os
+
+from django.core.wsgi import get_wsgi_application
+
+os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
+application = get_wsgi_application()
+'''
+
+"config/asgi.py" = '''
+import os
+
+from django.core.asgi import get_asgi_application
+
+os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
+application = get_asgi_application()
+'''
+
+"apps/__init__.py" = '''
+'''
+
+"apps/home/__init__.py" = '''
+'''
+
+"apps/home/apps.py" = '''
+from django.apps import AppConfig
+
+
+class HomeConfig(AppConfig):
+    default_auto_field = "django.db.models.BigAutoField"
+    name = "apps.home"
+    verbose_name = "首页"
+'''
+
+"apps/home/views.py" = '''
+from django.http import JsonResponse
+from django.shortcuts import render
+
+
+def index(request):
+    return render(request, "home/index.html", {"title": "{{project_name}}"})
+
+
+def health(request):
+    return JsonResponse({"status": "ok", "app": "{{project_name}}"})
+'''
+
+"apps/home/urls.py" = '''
+from django.urls import path
+
+from . import views
+
+app_name = "home"
+
+urlpatterns = [
+    path("", views.index, name="index"),
+    path("health", views.health, name="health"),
+]
+'''
+
+"apps/home/models.py" = '''
+from django.db import models
+
+
+class User(models.Model):
+    username = models.CharField("用户名", max_length=32, unique=True)
+    email = models.EmailField("邮箱", blank=True)
+    created_at = models.DateTimeField("创建时间", auto_now_add=True)
+
+    class Meta:
+        verbose_name = "用户"
+        verbose_name_plural = "用户"
+        db_table = "sys_user"
+
+    def __str__(self) -> str:
+        return self.username
+'''
+
+"apps/home/admin.py" = '''
+from django.contrib import admin
+
+from .models import User
+
+
+@admin.register(User)
+class UserAdmin(admin.ModelAdmin):
+    list_display = ("id", "username", "email", "created_at")
+    search_fields = ("username", "email")
+'''
+
+"apps/home/tests.py" = '''
+from django.test import TestCase
+
+
+class HealthTests(TestCase):
+    def test_health(self):
+        res = self.client.get("/health")
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res.json()["status"], "ok")
+'''
+
+"apps/home/migrations/__init__.py" = '''
+'''
+
+"templates/home/index.html" = '''
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <title>{{ title }}</title>
+  </head>
+  <body>
+    <h1>{{ title }}</h1>
+    <p>Django 5 工程，由 psqc 生成。</p>
+    <p><a href="/health">/health</a> · <a href="/admin/">管理后台</a></p>
+  </body>
+</html>
+'''
+
+"static/css/style.css" = '''
+:root { color-scheme: light dark; }
+body {
+  font-family: system-ui, -apple-system, "Segoe UI", "PingFang SC", sans-serif;
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 48px 24px;
+  line-height: 1.7;
+}
+'''
+
+"README.md" = '''
+# {{project_name}}
+
+Django 5 工程，`config` 为项目包，业务应用统一放在 `apps/` 下。
+
+```bash
+pip install -r requirements.txt
+python manage.py migrate
+python manage.py runserver       # http://127.0.0.1:8000
+python manage.py createsuperuser
+```
+
+新增业务：
+
+```bash
+mkdir apps/crm && python manage.py startapp crm apps/crm
+# 再把 apps.crm 加进 INSTALLED_APPS
+```
+'''

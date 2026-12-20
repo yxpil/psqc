@@ -1,0 +1,468 @@
+//! 生成计划与落盘（文本 / 二进制 / 从文件夹直接复制）
+
+use crate::model::{Defaults, Template};
+use crate::vars::Vars;
+use anyhow::{bail, Context, Result};
+use base64::Engine as _;
+use std::collections::BTreeSet;
+use std::path::{Component, Path, PathBuf};
+
+pub struct Plan {
+    pub template_id: String,
+    pub template_name: String,
+    pub language: String,
+    pub name: String,
+    pub root: PathBuf,
+    pub dirs: Vec<String>,
+    /// 渲染后的文本文件
+    pub files: Vec<(String, String)>,
+    /// 解码后的二进制文件（来自模板 binary_files）
+    pub binary_files: Vec<(String, Vec<u8>)>,
+    /// 直接从源文件夹复制的原始文件（文件夹即模板）
+    pub copy_files: Vec<(String, PathBuf)>,
+    pub notes: Vec<String>,
+    pub vars: Vars,
+    pub warnings: Vec<String>,
+    /// 空目录是否写 .gitkeep
+    pub gitkeep: bool,
+}
+
+#[derive(Debug, Default)]
+pub struct Summary {
+    pub created_files: usize,
+    pub updated_files: usize,
+    pub skipped_files: usize,
+    pub created_dirs: usize,
+    pub gitkeep: usize,
+    pub elapsed_ms: u128,
+    /// 本次新建的文件（相对路径），用于历史记录与安全撤销
+    pub created_paths: Vec<String>,
+}
+
+#[derive(Debug, Default)]
+pub struct SyncSummary {
+    pub added: usize,
+    pub updated: usize,
+    pub same: usize,
+    pub differs: usize,
+    pub created_dirs: usize,
+    pub added_paths: Vec<String>,
+    pub differs_paths: Vec<String>,
+    pub elapsed_ms: u128,
+}
+
+impl Plan {
+    pub fn build(
+        tpl: &Template,
+        name: &str,
+        base_dir: &Path,
+        defaults: &Defaults,
+        extra: &[(String, String)],
+    ) -> Result<Self> {
+        if name.contains('/') || name.contains('\\') {
+            bail!("工程名不能包含路径分隔符：{name}");
+        }
+        let vars = Vars::build(name, tpl, defaults, extra)?;
+        let mut unknown = BTreeSet::new();
+
+        let mut dirs = Vec::new();
+        for d in &tpl.dirs {
+            let rendered = vars.render(d, &mut unknown);
+            dirs.push(
+                normalize_rel(&rendered).with_context(|| format!("模板 {} 的目录项非法", tpl.id))?,
+            );
+        }
+
+        let mut files = Vec::new();
+        for (path, body) in &tpl.files {
+            let rp = vars.render(path, &mut unknown);
+            let rel = normalize_rel(&rp)
+                .with_context(|| format!("模板 {} 的文件路径 {} 非法", tpl.id, path))?;
+            let content = vars.render(body, &mut unknown);
+            files.push((rel, content));
+        }
+
+        let mut binary_files = Vec::new();
+        for (path, b64) in &tpl.binary_files {
+            let rp = vars.render(path, &mut unknown);
+            let rel = normalize_rel(&rp)
+                .with_context(|| format!("模板 {} 的二进制路径 {} 非法", tpl.id, path))?;
+            let data = base64::engine::general_purpose::STANDARD
+                .decode(b64.trim())
+                .with_context(|| format!("模板 {} 的二进制文件 {} 不是合法 base64", tpl.id, path))?;
+            binary_files.push((rel, data));
+        }
+
+        if files.is_empty() && dirs.is_empty() && binary_files.is_empty() {
+            bail!("模板 {} 没有定义任何文件或目录", tpl.id);
+        }
+        // 同一个路径既当目录又当文件时直接报错
+        let file_paths: Vec<&String> = files
+            .iter()
+            .map(|(p, _)| p)
+            .chain(binary_files.iter().map(|(p, _)| p))
+            .collect();
+        for f in &file_paths {
+            if dirs.iter().any(|d| d == *f) {
+                bail!("模板 {} 中路径 {f} 同时被声明为文件和目录", tpl.id);
+            }
+        }
+        for i in 0..file_paths.len() {
+            for j in (i + 1)..file_paths.len() {
+                if file_paths[i] == file_paths[j] {
+                    bail!("模板 {} 中文件路径重复：{}", tpl.id, file_paths[i]);
+                }
+            }
+        }
+
+        let mut warnings = Vec::new();
+        // 只对「像本工具变量但拼错」的占位符告警；
+        // Jinja / Django 的 {{ title }} 之类原样保留，不打扰。
+        for k in &unknown {
+            if let Some(hit) = vars.suggest(k) {
+                warnings.push(format!(
+                    "占位符 {} 没有定义，是否想用 {}？",
+                    place(k),
+                    place(hit)
+                ));
+            }
+        }
+
+        let notes = tpl
+            .notes
+            .iter()
+            .map(|n| vars.render(n, &mut BTreeSet::new()))
+            .collect();
+
+        Ok(Self {
+            template_id: tpl.id.clone(),
+            template_name: tpl.display_name().to_string(),
+            language: tpl.language.clone(),
+            name: name.trim().to_string(),
+            root: base_dir.join(name.trim()),
+            dirs,
+            files,
+            binary_files,
+            copy_files: Vec::new(),
+            notes,
+            vars,
+            warnings,
+            gitkeep: defaults.gitkeep,
+        })
+    }
+
+    /// 供预览使用的全部相对路径
+    pub fn all_paths(&self) -> Vec<String> {
+        let mut v: Vec<String> = self.dirs.clone();
+        v.extend(self.files.iter().map(|(p, _)| p.clone()));
+        v.extend(self.binary_files.iter().map(|(p, _)| p.clone()));
+        v.extend(self.copy_files.iter().map(|(p, _)| p.clone()));
+        v.sort();
+        v.dedup();
+        v
+    }
+
+    pub fn total_files(&self) -> usize {
+        self.files.len() + self.binary_files.len() + self.copy_files.len()
+    }
+}
+
+/// 格式化成 {{key}}
+fn place(key: &str) -> String {
+    format!("{{{{{key}}}}}")
+}
+
+/// 规范化模板里的相对路径：统一斜杠，禁止绝对路径与 ..
+pub fn normalize_rel(raw: &str) -> Result<String> {
+    let s = raw.trim().replace('\\', "/");
+    if s.is_empty() {
+        bail!("路径为空");
+    }
+    if s.starts_with('/') {
+        bail!("不允许绝对路径：{raw}");
+    }
+    let p = Path::new(&s);
+    for c in p.components() {
+        match c {
+            Component::ParentDir | Component::RootDir | Component::Prefix(_) => {
+                bail!("路径中不允许出现 .. 或盘符：{raw}")
+            }
+            _ => {}
+        }
+    }
+    let mut out = String::new();
+    for c in p.components() {
+        if let Component::Normal(seg) = c {
+            if !out.is_empty() {
+                out.push('/');
+            }
+            out.push_str(&seg.to_string_lossy());
+        }
+    }
+    if out.is_empty() {
+        bail!("路径为空：{raw}");
+    }
+    Ok(out)
+}
+
+pub fn execute(plan: &Plan, force: bool, dry_run: bool) -> Result<Summary> {
+    execute_with(plan, force, dry_run, &mut |_, _, _| {})
+}
+
+/// 落盘；cb(总数, 已完成, 当前文件) 用于进度条
+pub fn execute_with(
+    plan: &Plan,
+    force: bool,
+    dry_run: bool,
+    cb: &mut dyn FnMut(usize, usize, &str),
+) -> Result<Summary> {
+    let started = std::time::Instant::now();
+    let mut summary = Summary::default();
+
+    if plan.root.exists() {
+        if !plan.root.is_dir() {
+            bail!("目标路径已存在且不是目录：{}", plan.root.display());
+        }
+        let non_empty = std::fs::read_dir(&plan.root)
+            .with_context(|| format!("读取目标目录失败：{}", plan.root.display()))?
+            .next()
+            .is_some();
+        if non_empty && !force {
+            bail!(
+                "目标目录非空：{}\n      如需就地覆盖同名文件，请追加 --force；或换一个工程名",
+                plan.root.display()
+            );
+        }
+    }
+
+    if dry_run {
+        summary.elapsed_ms = started.elapsed().as_millis();
+        return Ok(summary);
+    }
+
+    std::fs::create_dir_all(&plan.root)
+        .with_context(|| format!("创建目录失败：{}", plan.root.display()))?;
+
+    for d in &plan.dirs {
+        let p = plan.root.join(d);
+        if !p.exists() {
+            std::fs::create_dir_all(&p)
+                .with_context(|| format!("创建目录失败：{}", p.display()))?;
+            summary.created_dirs += 1;
+        }
+    }
+
+    let total = plan.total_files();
+    let mut done = 0usize;
+
+    for (rel, content) in &plan.files {
+        cb(total, done, rel);
+        let p = plan.root.join(rel);
+        ensure_parent(&p, &mut summary)?;
+        if p.exists() {
+            let old = std::fs::read(&p).unwrap_or_default();
+            if old == content.as_bytes() {
+                summary.skipped_files += 1;
+            } else {
+                std::fs::write(&p, content)
+                    .with_context(|| format!("写入失败：{}", p.display()))?;
+                summary.updated_files += 1;
+            }
+        } else {
+            std::fs::write(&p, content).with_context(|| format!("写入失败：{}", p.display()))?;
+            summary.created_files += 1;
+            summary.created_paths.push(rel.clone());
+        }
+        done += 1;
+    }
+
+    for (rel, data) in &plan.binary_files {
+        cb(total, done, rel);
+        let p = plan.root.join(rel);
+        ensure_parent(&p, &mut summary)?;
+        if p.exists() {
+            let old = std::fs::read(&p).unwrap_or_default();
+            if old == *data {
+                summary.skipped_files += 1;
+            } else {
+                std::fs::write(&p, data)
+                    .with_context(|| format!("写入失败：{}", p.display()))?;
+                summary.updated_files += 1;
+            }
+        } else {
+            std::fs::write(&p, data).with_context(|| format!("写入失败：{}", p.display()))?;
+            summary.created_files += 1;
+            summary.created_paths.push(rel.clone());
+        }
+        done += 1;
+    }
+
+    for (rel, src) in &plan.copy_files {
+        cb(total, done, rel);
+        let p = plan.root.join(rel);
+        ensure_parent(&p, &mut summary)?;
+        let data = std::fs::read(src)
+            .with_context(|| format!("读取源文件失败：{}", src.display()))?;
+        if p.exists() {
+            let old = std::fs::read(&p).unwrap_or_default();
+            if old == data {
+                summary.skipped_files += 1;
+            } else {
+                std::fs::write(&p, &data)
+                    .with_context(|| format!("写入失败：{}", p.display()))?;
+                summary.updated_files += 1;
+            }
+        } else {
+            std::fs::write(&p, &data).with_context(|| format!("写入失败：{}", p.display()))?;
+            summary.created_files += 1;
+            summary.created_paths.push(rel.clone());
+        }
+        done += 1;
+    }
+    cb(total, total, "");
+
+    // 空目录用 .gitkeep 占位，保证 git 能保存结构
+    if plan.gitkeep {
+        for d in &plan.dirs {
+            let p = plan.root.join(d);
+            if !p.is_dir() {
+                continue;
+            }
+            let empty = std::fs::read_dir(&p).map(|mut i| i.next().is_none()).unwrap_or(false);
+            if empty {
+                let keep = p.join(".gitkeep");
+                if !keep.exists() {
+                    std::fs::write(&keep, "").ok();
+                    summary.gitkeep += 1;
+                }
+            }
+        }
+    }
+
+    summary.elapsed_ms = started.elapsed().as_millis();
+    Ok(summary)
+}
+
+fn ensure_parent(p: &Path, summary: &mut Summary) -> Result<()> {
+    if let Some(parent) = p.parent() {
+        if !parent.exists() {
+            std::fs::create_dir_all(parent)
+                .with_context(|| format!("创建目录失败：{}", parent.display()))?;
+            summary.created_dirs += 1;
+        }
+    }
+    Ok(())
+}
+
+/// 向已存在的工程目录补齐模板文件：
+/// 默认只新增缺失文件；`overwrite` 时同时覆盖内容不同的文件。
+pub fn sync(
+    plan: &Plan,
+    overwrite: bool,
+    dry_run: bool,
+    cb: &mut dyn FnMut(usize, usize, &str),
+) -> Result<SyncSummary> {
+    let started = std::time::Instant::now();
+    let mut sum = SyncSummary::default();
+    if plan.root.exists() && !plan.root.is_dir() {
+        bail!("目标不是目录：{}", plan.root.display());
+    }
+    if !dry_run {
+        std::fs::create_dir_all(&plan.root)
+            .with_context(|| format!("创建目录失败：{}", plan.root.display()))?;
+    }
+    for d in &plan.dirs {
+        let p = plan.root.join(d);
+        if !p.exists() {
+            sum.created_dirs += 1;
+            if !dry_run {
+                std::fs::create_dir_all(&p)
+                    .with_context(|| format!("创建目录失败：{}", p.display()))?;
+            }
+        }
+    }
+
+    let total = plan.total_files();
+    let mut done = 0usize;
+
+    let handle = |rel: &str, data: Vec<u8>, sum: &mut SyncSummary, dummy: &mut usize| -> Result<()> {
+        let p = plan.root.join(rel);
+        if !p.exists() {
+            sum.added += 1;
+            sum.added_paths.push(rel.to_string());
+            if !dry_run {
+                if let Some(parent) = p.parent() {
+                    std::fs::create_dir_all(parent)?;
+                }
+                std::fs::write(&p, &data)
+                    .with_context(|| format!("写入失败：{}", p.display()))?;
+            }
+        } else {
+            let old = std::fs::read(&p).unwrap_or_default();
+            if old == data {
+                sum.same += 1;
+            } else {
+                sum.differs += 1;
+                sum.differs_paths.push(rel.to_string());
+                if overwrite && !dry_run {
+                    std::fs::write(&p, &data)
+                        .with_context(|| format!("写入失败：{}", p.display()))?;
+                    sum.updated += 1;
+                }
+            }
+        }
+        let _ = dummy;
+        Ok(())
+    };
+
+    for (rel, content) in &plan.files {
+        cb(total, done, rel);
+        let mut dummy = 0usize;
+        handle(rel, content.as_bytes().to_vec(), &mut sum, &mut dummy)?;
+        done += 1;
+    }
+    for (rel, data) in &plan.binary_files {
+        cb(total, done, rel);
+        let mut dummy = 0usize;
+        handle(rel, data.clone(), &mut sum, &mut dummy)?;
+        done += 1;
+    }
+    for (rel, src) in &plan.copy_files {
+        cb(total, done, rel);
+        let data = std::fs::read(src)
+            .with_context(|| format!("读取源文件失败：{}", src.display()))?;
+        let mut dummy = 0usize;
+        handle(rel, data, &mut sum, &mut dummy)?;
+        done += 1;
+    }
+    cb(total, total, "");
+    sum.elapsed_ms = started.elapsed().as_millis();
+    Ok(sum)
+}
+
+/// 可选：在生成目录里执行 git init
+pub fn git_init(root: &Path) -> Result<()> {
+    let status = std::process::Command::new("git")
+        .args(["init", "-q"])
+        .current_dir(root)
+        .status()
+        .context("执行 git init 失败（本机可能未安装 git）")?;
+    if !status.success() {
+        bail!("git init 返回非零状态：{status}");
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rejects_unsafe_paths() {
+        assert!(normalize_rel("../etc/passwd").is_err());
+        assert!(normalize_rel("/abs/path").is_err());
+        assert!(normalize_rel("C:/x").is_err());
+        assert_eq!(normalize_rel("src\\main.rs").unwrap(), "src/main.rs");
+        assert_eq!(normalize_rel("./a//b").unwrap(), "a/b");
+    }
+}

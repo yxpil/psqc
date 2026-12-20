@@ -1,0 +1,514 @@
+# =====================================================================
+# Java 企业级补充：Maven 多模块、可发布库
+# =====================================================================
+
+[[template]]
+id = "java-multimodule"
+name = "Java 多模块（Spring Boot 父工程）"
+language = "Java"
+aliases = ["java-multi", "maven-multi", "spring-multi"]
+tags = ["java", "maven", "spring", "modular"]
+default_name = "multi-app"
+requires = ["java", "mvn"]
+description = "Maven 多模块：父 POM 统一版本、core 领域模块、app 可执行模块，模块间依赖清晰，方便长期演进。"
+notes = [
+  "cd {{project_name}}",
+  "mvn -q test",
+  "mvn -q -pl app spring-boot:run",
+]
+dirs = [
+  "core/src/main/resources",
+  "app/src/main/resources/static",
+]
+
+[template.files]
+"pom.xml" = '''
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <parent>
+    <groupId>org.springframework.boot</groupId>
+    <artifactId>spring-boot-starter-parent</artifactId>
+    <version>3.3.4</version>
+    <relativePath/>
+  </parent>
+
+  <groupId>{{group}}</groupId>
+  <artifactId>{{slug}}-parent</artifactId>
+  <version>{{version}}</version>
+  <packaging>pom</packaging>
+  <name>{{project_name}}</name>
+  <description>{{project_name}} - Maven 多模块工程</description>
+
+  <modules>
+    <module>core</module>
+    <module>app</module>
+  </modules>
+
+  <properties>
+    <java.version>21</java.version>
+    <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+  </properties>
+</project>
+'''
+
+"core/pom.xml" = '''
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <parent>
+    <groupId>{{group}}</groupId>
+    <artifactId>{{slug}}-parent</artifactId>
+    <version>{{version}}</version>
+  </parent>
+
+  <artifactId>{{slug}}-core</artifactId>
+  <name>{{project_name}} :: core</name>
+  <description>领域逻辑，不依赖 Web 层</description>
+
+  <dependencies>
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-validation</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-test</artifactId>
+      <scope>test</scope>
+    </dependency>
+  </dependencies>
+</project>
+'''
+
+"app/pom.xml" = '''
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <parent>
+    <groupId>{{group}}</groupId>
+    <artifactId>{{slug}}-parent</artifactId>
+    <version>{{version}}</version>
+  </parent>
+
+  <artifactId>{{slug}}-app</artifactId>
+  <name>{{project_name}} :: app</name>
+  <description>可执行入口与 Web 层</description>
+
+  <dependencies>
+    <dependency>
+      <groupId>{{group}}</groupId>
+      <artifactId>{{slug}}-core</artifactId>
+      <version>${project.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-web</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-actuator</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-test</artifactId>
+      <scope>test</scope>
+    </dependency>
+  </dependencies>
+
+  <build>
+    <plugins>
+      <plugin>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-maven-plugin</artifactId>
+      </plugin>
+    </plugins>
+  </build>
+</project>
+'''
+
+"core/src/main/java/{{package_path}}/core/Greeter.java" = '''
+package {{package}}.core;
+
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+
+import org.springframework.stereotype.Service;
+
+/**
+ * 领域服务：不依赖 Web，可被 app 模块或未来的 job 模块复用。
+ */
+@Service
+public class Greeter {
+
+    private static final DateTimeFormatter FORMATTER =
+            DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
+
+    public String greet(String name) {
+        String target = (name == null || name.isBlank()) ? "world" : name.trim();
+        return "Hello, " + target + " @ " + LocalDateTime.now().format(FORMATTER);
+    }
+}
+'''
+
+"core/src/test/java/{{package_path}}/core/GreeterTest.java" = '''
+package {{package}}.core;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import org.junit.jupiter.api.Test;
+
+class GreeterTest {
+
+    private final Greeter greeter = new Greeter();
+
+    @Test
+    void greetsWithName() {
+        assertThat(greeter.greet("psqc")).startsWith("Hello, psqc");
+    }
+
+    @Test
+    void fallsBackToWorld() {
+        assertThat(greeter.greet("  ")).startsWith("Hello, world");
+    }
+}
+'''
+
+"app/src/main/java/{{package_path}}/Application.java" = '''
+package {{package}};
+
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+
+@SpringBootApplication
+public class Application {
+
+    public static void main(String[] args) {
+        SpringApplication.run(Application.class, args);
+    }
+}
+'''
+
+"app/src/main/java/{{package_path}}/web/HelloController.java" = '''
+package {{package}}.web;
+
+import java.util.Map;
+
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+import {{package}}.core.Greeter;
+
+@RestController
+@RequestMapping("/api")
+public class HelloController {
+
+    private final Greeter greeter;
+
+    public HelloController(Greeter greeter) {
+        this.greeter = greeter;
+    }
+
+    @GetMapping("/hello")
+    public Map<String, Object> hello(@RequestParam(defaultValue = "world") String name) {
+        return Map.of(
+                "message", greeter.greet(name),
+                "project", "{{project_name}}",
+                "version", "{{version}}");
+    }
+}
+'''
+
+"app/src/main/resources/application.yml" = '''
+server:
+  port: 8080
+
+spring:
+  application:
+    name: {{slug}}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: always
+
+logging:
+  level:
+    root: info
+'''
+
+"README.md" = '''
+# {{project_name}}
+
+Maven 多模块 Spring Boot 工程，由 psqc 生成。
+
+```bash
+mvn -q test                       # 全部模块测试
+mvn -q -pl app spring-boot:run    # 只启动 app
+mvn -q package                    # 产出 app/target/{{slug}}-app-{{version}}.jar
+curl "http://localhost:8080/api/hello?name=psqc"
+```
+
+## 模块划分
+
+- `core/` 领域逻辑与校验，不依赖 Web 容器，可被其他模块复用
+- `app/` 启动类、Controller、配置文件、可执行 jar
+- 父 `pom.xml` 统一 Spring Boot 版本与 Java 版本，子模块不再重复写
+
+新增模块：建目录 + 在父 POM `<modules>` 里登记，子模块 `<parent>` 指向父工程即可。
+
+作者：{{author}} · 生成于 {{date}}
+'''
+
+".gitignore" = '''
+target/
+*.class
+.idea/
+*.iml
+.vscode/
+*.log
+.DS_Store
+'''
+
+[[template]]
+id = "java-library"
+name = "Java 库（Maven 发布）"
+language = "Java"
+aliases = ["javalib", "java-lib", "maven-lib"]
+tags = ["java", "library", "maven"]
+default_name = "java-lib"
+requires = ["java", "mvn"]
+description = "可发布的 Java 库：JUnit5 + AssertJ、Surefire、source/javadoc 插件、release profile 直接 deploy。"
+notes = [
+  "cd {{project_name}}",
+  "mvn -q test",
+  "mvn -q package",
+]
+dirs = [
+  "src/main/resources",
+]
+
+[template.files]
+"pom.xml" = '''
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <groupId>{{group}}</groupId>
+  <artifactId>{{slug}}</artifactId>
+  <version>{{version}}</version>
+  <packaging>jar</packaging>
+
+  <name>{{project_name}}</name>
+  <description>{{project_name}}</description>
+  <url>https://github.com/{{author_slug}}/{{slug}}</url>
+
+  <licenses>
+    <license>
+      <name>{{license}}</name>
+    </license>
+  </licenses>
+
+  <developers>
+    <developer>
+      <name>{{author}}</name>
+      <email>{{email}}</email>
+    </developer>
+  </developers>
+
+  <properties>
+    <maven.compiler.release>21</maven.compiler.release>
+    <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+    <junit.version>5.11.0</junit.version>
+  </properties>
+
+  <dependencies>
+    <dependency>
+      <groupId>org.junit.jupiter</groupId>
+      <artifactId>junit-jupiter</artifactId>
+      <version>${junit.version}</version>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.assertj</groupId>
+      <artifactId>assertj-core</artifactId>
+      <version>3.26.3</version>
+      <scope>test</scope>
+    </dependency>
+  </dependencies>
+
+  <build>
+    <plugins>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-surefire-plugin</artifactId>
+        <version>3.5.0</version>
+      </plugin>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-source-plugin</artifactId>
+        <version>3.3.1</version>
+        <executions>
+          <execution>
+            <id>attach-sources</id>
+            <goals><goal>jar-no-fork</goal></goals>
+          </execution>
+        </executions>
+      </plugin>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-javadoc-plugin</artifactId>
+        <version>3.10.1</version>
+        <executions>
+          <execution>
+            <id>attach-javadocs</id>
+            <goals><goal>jar</goal></goals>
+          </execution>
+        </executions>
+      </plugin>
+    </plugins>
+  </build>
+
+  <profiles>
+    <profile>
+      <id>release</id>
+      <build>
+        <plugins>
+          <plugin>
+            <groupId>org.apache.maven.plugins</groupId>
+            <artifactId>maven-gpg-plugin</artifactId>
+            <version>3.2.5</version>
+            <executions>
+              <execution>
+                <id>sign-artifacts</id>
+                <phase>verify</phase>
+                <goals><goal>sign</goal></goals>
+              </execution>
+            </executions>
+          </plugin>
+        </plugins>
+      </build>
+    </profile>
+  </profiles>
+</project>
+'''
+
+"src/main/java/{{package_path}}/Calculator.java" = '''
+package {{package}};
+
+/**
+ * 示例工具类：演示公开 API 与 Javadoc 写法。
+ */
+public final class Calculator {
+
+    private Calculator() {
+    }
+
+    /**
+     * 两数相加。
+     *
+     * @param a 加数
+     * @param b 加数
+     * @return 和
+     */
+    public static long add(long a, long b) {
+        return Math.addExact(a, b);
+    }
+
+    /**
+     * 安全除法。
+     *
+     * @param a 被除数
+     * @param b 除数，不能为 0
+     * @return 商
+     * @throws ArithmeticException 当 b 为 0
+     */
+    public static double divide(long a, long b) {
+        if (b == 0) {
+            throw new ArithmeticException("除数不能为 0");
+        }
+        return (double) a / b;
+    }
+}
+'''
+
+"src/main/java/{{package_path}}/package-info.java" = '''
+/**
+ * {{project_name}} 的公开 API。
+ *
+ * @since {{version}}
+ */
+package {{package}};
+'''
+
+"src/test/java/{{package_path}}/CalculatorTest.java" = '''
+package {{package}};
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import org.junit.jupiter.api.Test;
+
+class CalculatorTest {
+
+    @Test
+    void adds() {
+        assertThat(Calculator.add(2, 3)).isEqualTo(5);
+    }
+
+    @Test
+    void divides() {
+        assertThat(Calculator.divide(7, 2)).isEqualTo(3.5);
+    }
+
+    @Test
+    void rejectsZeroDivisor() {
+        assertThatThrownBy(() -> Calculator.divide(1, 0))
+                .isInstanceOf(ArithmeticException.class)
+                .hasMessageContaining("除数");
+    }
+}
+'''
+
+"README.md" = '''
+# {{project_name}}
+
+可发布的 Java 库，由 psqc 生成。
+
+```bash
+mvn -q test
+mvn -q package         # target/{{slug}}-{{version}}.jar（含源码与 javadoc）
+mvn -q deploy -Prelease  # 签名并发布到 Maven 仓库
+```
+
+- 公开 API 保持向后兼容，新增能力优先加方法而不是改签名
+- `maven-source-plugin` / `maven-javadoc-plugin` 已绑定，中央仓库要求的三件套齐全
+- 需要发布时补 `distributionManagement` 与 GPG 配置
+
+作者：{{author}} · 生成于 {{date}}
+'''
+
+".gitignore" = '''
+target/
+*.class
+.idea/
+*.iml
+.vscode/
+.DS_Store
+'''

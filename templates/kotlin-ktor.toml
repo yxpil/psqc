@@ -1,0 +1,273 @@
+# =====================================================================
+# Kotlin + Ktor 服务（Gradle Kotlin DSL）
+# =====================================================================
+
+[[template]]
+id = "kotlin-ktor"
+name = "Kotlin Ktor 服务"
+language = "Kotlin"
+aliases = ["kotlin", "ktor"]
+tags = ["kotlin", "backend", "api", "jvm"]
+default_name = "ktor-app"
+requires = ["java"]
+description = "Ktor 2 + Kotlin 2：Netty 引擎、内容协商、CallLogging、路由模块化、testApplication 测试。"
+notes = [
+  "cd {{project_name}}",
+  "gradle wrapper --gradle-version 8.10",
+  "./gradlew run",
+]
+dirs = [
+  "src/main/kotlin/{{package_path}}/plugins",
+  "src/main/resources",
+  "src/test/kotlin/{{package_path}}",
+]
+
+[template.files]
+"settings.gradle.kts" = '''
+rootProject.name = "{{slug}}"
+
+dependencyResolutionManagement {
+    repositories {
+        mavenCentral()
+    }
+}
+'''
+
+"build.gradle.kts" = '''
+plugins {
+    kotlin("jvm") version "2.0.20"
+    kotlin("plugin.serialization") version "2.0.20"
+    application
+}
+
+group = "{{group}}"
+version = "{{version}}"
+
+val ktorVersion = "2.3.12"
+
+dependencies {
+    implementation("io.ktor:ktor-server-core:$ktorVersion")
+    implementation("io.ktor:ktor-server-netty:$ktorVersion")
+    implementation("io.ktor:ktor-server-content-negotiation:$ktorVersion")
+    implementation("io.ktor:ktor-serialization-kotlinx-json:$ktorVersion")
+    implementation("io.ktor:ktor-server-call-logging:$ktorVersion")
+    implementation("io.ktor:ktor-server-status-pages:$ktorVersion")
+    implementation("ch.qos.logback:logback-classic:1.5.6")
+
+    testImplementation("io.ktor:ktor-server-test-host:$ktorVersion")
+    testImplementation(kotlin("test"))
+}
+
+application {
+    mainClass.set("{{package}}.ApplicationKt")
+}
+
+kotlin {
+    jvmToolchain(21)
+}
+
+tasks.test {
+    useJUnitPlatform()
+}
+'''
+
+"gradle.properties" = '''
+org.gradle.jvmargs=-Xmx2g -Dfile.encoding=UTF-8
+org.gradle.parallel=true
+kotlin.code.style=official
+'''
+
+"src/main/kotlin/{{package_path}}/Application.kt" = '''
+package {{package}}
+
+import io.ktor.server.application.Application
+import io.ktor.server.engine.embeddedServer
+import io.ktor.server.netty.Netty
+import {{package}}.plugins.configureRouting
+import {{package}}.plugins.configureSerialization
+
+fun main() {
+    val port = System.getenv("PORT")?.toIntOrNull() ?: 8080
+    embeddedServer(Netty, port = port, host = "0.0.0.0", module = Application::module)
+        .start(wait = true)
+}
+
+fun Application.module() {
+    configureSerialization()
+    configureRouting()
+    log.info("{{project_name}} 已启动")
+}
+'''
+
+"src/main/kotlin/{{package_path}}/plugins/Serialization.kt" = '''
+package {{package}}.plugins
+
+import io.ktor.serialization.kotlinx.json.json
+import io.ktor.server.application.Application
+import io.ktor.server.application.install
+import io.ktor.server.plugins.callloging.CallLogging
+import io.ktor.server.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.server.plugins.statuspages.StatusPages
+import io.ktor.http.HttpStatusCode
+import io.ktor.server.response.respond
+import kotlinx.serialization.json.Json
+import org.slf4j.event.Level
+
+fun Application.configureSerialization() {
+    install(ContentNegotiation) {
+        json(
+            Json {
+                prettyPrint = true
+                ignoreUnknownKeys = true
+            },
+        )
+    }
+
+    install(CallLogging) {
+        level = Level.INFO
+    }
+
+    install(StatusPages) {
+        exception<Throwable> { call, cause ->
+            call.application.log.error("未处理异常", cause)
+            call.respond(HttpStatusCode.InternalServerError, mapOf("error" to (cause.message ?: "未知错误")))
+        }
+    }
+}
+'''
+
+"src/main/kotlin/{{package_path}}/plugins/Routing.kt" = '''
+package {{package}}.plugins
+
+import io.ktor.http.HttpStatusCode
+import io.ktor.server.application.Application
+import io.ktor.server.request.receive
+import io.ktor.server.response.respond
+import io.ktor.server.routing.get
+import io.ktor.server.routing.post
+import io.ktor.server.routing.routing
+import kotlinx.serialization.Serializable
+
+@Serializable
+data class Health(val status: String, val name: String, val version: String)
+
+@Serializable
+data class EchoRequest(val message: String? = null)
+
+@Serializable
+data class EchoResponse(val echo: String, val length: Int)
+
+fun Application.configureRouting() {
+    routing {
+        get("/") {
+            call.respond(mapOf("message" to "Hello from {{project_name}}"))
+        }
+
+        get("/health") {
+            call.respond(Health(status = "ok", name = "{{slug}}", version = "{{version}}"))
+        }
+
+        post("/echo") {
+            val body = call.receive<EchoRequest>()
+            val message = body.message?.trim()
+            if (message.isNullOrEmpty()) {
+                call.respond(HttpStatusCode.BadRequest, mapOf("error" to "message 不能为空"))
+                return@post
+            }
+            call.respond(EchoResponse(echo = message, length = message.length))
+        }
+    }
+}
+'''
+
+"src/test/kotlin/{{package_path}}/ApplicationTest.kt" = '''
+package {{package}}
+
+import io.ktor.client.request.get
+import io.ktor.client.request.post
+import io.ktor.client.request.setBody
+import io.ktor.client.statement.bodyAsText
+import io.ktor.http.ContentType
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.contentType
+import io.ktor.server.testing.testApplication
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+class ApplicationTest {
+
+    @Test
+    fun healthReturnsOk() = testApplication {
+        application { module() }
+
+        val response = client.get("/health")
+        assertEquals(HttpStatusCode.OK, response.status)
+        assertTrue(response.bodyAsText().contains("\"status\""))
+    }
+
+    @Test
+    fun echoRejectsEmptyMessage() = testApplication {
+        application { module() }
+
+        val response = client.post("/echo") {
+            contentType(ContentType.Application.Json)
+            setBody("""{"message":"  "}""")
+        }
+        assertEquals(HttpStatusCode.BadRequest, response.status)
+    }
+}
+'''
+
+"src/main/resources/application.conf" = '''
+ktor {
+    deployment {
+        port = 8080
+        port = ${?PORT}
+    }
+    application {
+        modules = [ {{package}}.ApplicationKt.module ]
+    }
+}
+'''
+
+"src/main/resources/logback.xml" = '''
+<configuration>
+    <appender name="STDOUT" class="ch.qos.logback.core.ConsoleAppender">
+        <encoder>
+            <pattern>%d{HH:mm:ss.SSS} %-5level %logger{20} - %msg%n</pattern>
+        </encoder>
+    </appender>
+    <root level="INFO">
+        <appender-ref ref="STDOUT"/>
+    </root>
+</configuration>
+'''
+
+"README.md" = '''
+# {{project_name}}
+
+Kotlin + Ktor 服务，由 psqc 生成。
+
+```bash
+gradle wrapper --gradle-version 8.10   # 首次生成 wrapper（本机需装 gradle）
+./gradlew run                          # http://localhost:8080
+./gradlew test
+```
+
+- `Application.kt` 启动 Netty 与模块装配
+- `plugins/Serialization.kt` 内容协商、日志、统一异常
+- `plugins/Routing.kt` 路由与 DTO（kotlinx.serialization）
+- `application.conf` HOCON 配置，端口可用 `PORT` 覆盖
+
+作者：{{author}} · 生成于 {{date}}
+'''
+
+".gitignore" = '''
+.gradle/
+build/
+.idea/
+*.iml
+.kotlin/
+.DS_Store
+'''

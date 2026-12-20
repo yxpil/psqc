@@ -1,0 +1,440 @@
+# psqc — Project Structure Quick Creator
+
+> 一条命令，把「规范工程目录」直接铺好。**93 个内置模板**（Java / Spring Boot / Quarkus / JavaFX、React / Vue / Next / Nuxt / Remix / SvelteKit / Angular、Node / Nest / Fastify / Hono / Bun / Socket.IO / BullMQ、FastAPI / Flask / Django / Scrapy / PyTorch / Streamlit、Rust / Axum / Actix / Tauri / Bevy / 嵌入式、Go / Gin / Echo / gRPC、C#、Kotlin、Flutter / React Native / 小程序、PHP / Ruby / Swift、Godot / Pygame、ESP32 / Arduino、Zig / Nim、Docker / Terraform / Kustomize ……），全部编译进一个 exe，**零依赖、离线可用**。
+
+还能**把任意文件夹直接当模板**、交互式 TUI 选择器、智能模糊搜索与拼写纠错、扫光/进度条/逐行浮现的终端动效、生成历史与安全撤销。
+
+```bash
+psqc javaweb my-app              # 直接生成 Spring Boot 分层工程
+psqc vite-react shop             # React + TS + Vite
+psqc ./my-existing-project demo  # 用文件夹当模板，智能替换名称
+psqc ui                          # 交互式选择器（搜索 + 预览 + 一键生成）
+psqc search "我想做一个游戏"      # 中文口语也能搜
+psqc new next-ap blog            # 拼错了？自动纠正到 next-app
+psqc pack ./my-folder -r         # 把文件夹打包注册成可复用模板
+psqc sync javaweb                # 给已有工程补齐模板里新增的文件
+psqc undo                        # 撤销上一次生成（只删 psqc 创建的文件）
+```
+
+---
+
+## 1. 安装
+
+```powershell
+cd Psqc
+cargo build --release
+# 产物：target/release/psqc.exe
+```
+
+> 仓库放在 OneDrive 里时，建议先把构建目录挪到本地磁盘，否则会同步上百 MB 中间产物：
+> `$env:CARGO_TARGET_DIR="$env:LOCALAPPDATA\psqc-build"`（`scripts/install.ps1` 已自动处理）
+
+想在任何目录直接调用，二选一：
+
+```powershell
+# 方式 A：交给 cargo 装到 ~/.cargo/bin（该目录通常已在 PATH）
+cargo install --path .
+
+# 方式 B：脚本安装到用户目录并写入 PATH
+powershell -ExecutionPolicy Bypass -File scripts/install.ps1
+```
+
+Linux / macOS：
+
+```bash
+cargo build --release
+install -m755 target/release/psqc /usr/local/bin/psqc
+```
+
+加上命令补全（可选）：
+
+```powershell
+psqc completions powershell | Out-File -Append -Encoding utf8 $PROFILE   # 新终端生效
+psqc completions bash > /etc/bash_completion.d/psqc
+```
+
+## 2. 命令总览
+
+| 命令 | 作用 |
+| --- | --- |
+| `psqc`（不带参数） | 进入交互式 TUI 模板选择器（终端交互时） |
+| `psqc <模板> [工程名]` | 创建工程（省略 `new` 的快捷写法） |
+| `psqc new <模板\|文件夹> [工程名]` | 同上，完整写法 |
+| `psqc ui`（别名 `pick` / `tui` / `explore`） | 交互式选择器：实时搜索、左右分屏预览、直接生成 |
+| `psqc list [--tag x] [--language Java] [--search kw] [--json]` | 列出模板 |
+| `psqc search <关键词…> [-n N] [--json]`（别名 `find`） | 智能搜索：中文同义词、子序列模糊、拼写容错、按相关度排序 |
+| `psqc info <模板\|文件夹> [--json]` | 模板详情：目录树、变量、依赖、后续命令 |
+| `psqc pack <文件夹> [-o out.toml] [--id x] [-r] [--binary]` | 把文件夹打包成模板 TOML，`-r` 注册到用户模板库 |
+| `psqc sync <模板> [-d 目录] [--overwrite] [--dry-run]` | 向已有工程补齐缺失文件（幂等，不覆盖用户改过的文件） |
+| `psqc history [-n 15] [--clear] [--json]` | 查看最近生成记录 |
+| `psqc undo [-y] [--dry-run]` | 撤销最近一次生成（只删 psqc 写的且仍存在的文件） |
+| `psqc doctor [--json]` | 检查本机工具链（java / node / python / cargo / flutter / dotnet / godot …） |
+| `psqc config show\|path\|dir\|init` | 查看生效配置、查找路径、用户模板目录、生成配置文件 |
+| `psqc export [-o psqc.toml]` | 导出「内置 + 自定义」的完整配置用于修改 |
+| `psqc completions <shell>` | 生成 PowerShell / bash / zsh / fish / elvish 补全 |
+
+全局参数（任何子命令前都可用）：
+
+| 参数 | 说明 |
+| --- | --- |
+| `-C, --config <FILE>` | 指定配置文件 |
+| `--no-color` | 禁用彩色输出（也尊重 `NO_COLOR` / `CLICOLOR=0` / `TERM=dumb`） |
+| `--no-anim` | 禁用动态效果（进度条 / 扫光 / 逐行浮现），也尊重 `PSQC_NO_ANIM` |
+
+`new` 的常用参数：
+
+| 参数 | 说明 |
+| --- | --- |
+| `-d, --dir <DIR>` | 输出到指定父目录 |
+| `-f, --force` | 目标非空也写入（同名文件覆盖） |
+| `--dry-run` | 只打印将要生成的结构，不落盘 |
+| `--git` | 生成后执行 `git init` |
+| `-v, --var KEY=VALUE` | 覆盖变量，可多次，如 `-v group=com.acme` |
+| `--desc <TEXT>` | 工程描述（写入 README / package.json 等，等价于 `-v description=...`） |
+| `-y, --yes` | 不询问工程名，直接用模板默认名（脚本里建议加） |
+| `--no-smart` | 文件夹模板：关闭智能名称替换（原样复制） |
+| `--exclude <GLOB>` | 文件夹模板：额外忽略规则，可多次 |
+| `--no-tree` / `--json` | 不打印目录树 / 输出 JSON 结果（便于脚本调用） |
+
+## 3. 终端体验
+
+参考 Claude Code 的暖橙主题（`#D97757`）与动效：
+
+- **自适应配色**：真彩色 → 256 色 → 无颜色自动降级；Windows Terminal / VS Code 终端下色彩最好。
+- **扫光开场**：生成时标题文字有渐变光带扫过（`· ✢ ✳ ✶ ✻ ✽` 旋转符号）。
+- **平滑进度条**：`█░` 进度条 + 当前写入的文件名，行内刷新不刷屏；创建太快时也会保留一小段最短展示时间，避免闪一下就没了。
+- **逐行浮现**：目录树一行一行「长」出来。
+- **智能匹配会解释自己**：`「next-ap」按智能匹配选中了 next-app（拼写相近）`——不会悄悄换成别的模板；候选不唯一时列出全部候选让你挑。
+
+交互式选择器（`psqc ui`）：
+
+| 按键 | 作用 |
+| --- | --- |
+| 直接输入字符 | 实时搜索（中文/英文/拼音缩写都行） |
+| `↑` `↓` / `PageUp` `PageDown` / `Home` `End` | 移动选中项 |
+| `Enter` | 选中模板 → 进入工程名输入 |
+| `Esc` | 清空搜索；搜索为空时退出 |
+| `Ctrl+U` | 清空搜索词 |
+| `F2` | 切换到「输入文件夹路径当模板」 |
+| `Ctrl+G`（命名页） | 切换是否 `git init` |
+| `Ctrl+C` | 随时退出 |
+
+宽屏为左右分屏（左列表 + 右预览：描述、标签、目录树），窄屏自动改成上下布局；窗口太小会提示放大。
+
+## 4. 智能匹配与搜索
+
+`psqc search`、`psqc new` 与 `psqc ui` 的实时过滤共用同一套打分：
+
+- **fzf 风格模糊**：不只看「字符是否按顺序出现」，还奖励**连续命中的一段**和**命中在词首**。所以 `vtreact` 会优先落到 `vite-react`，而不是同样沾边的 `react-native-app`。
+- **中文语序无关**：按字符二元组算覆盖率，`后台管理` 能命中描述里的「管理后台」，`数据 面板` 能命中 `python-streamlit`。
+- **软 AND**：在语料里真有强命中的词必须都满足；`框架`、`项目` 这类哪儿都能蹭上的弱词只加分、不淘汰。严格 AND 落空时再退一步，按「命中词数 → 总分」给出候选，所以 `微服务 框架`、`游戏 框架` 也不会返回空。
+- **中文同义词**：`前端 / 后端 / 桌面 / 小程序 / 游戏 / 文档 / 部署 / 嵌入式 / 区块链 / 安卓 / 苹果 / PyQt …` 自动映射到对应标签。
+- **口语停用词**：`我想做一个 后端 项目` → 只保留 `后端`，不会因为「做」「一个」「项目」这种词把结果拉偏。
+- **拼写纠错**：`next-ap` → `next-app`，`flaskk` → `flask`，`vtreact` → `vite-react`；编辑距离与模糊得分取较大值，明显领先时自动采用，否则列出候选让你选。
+- **唯一前缀**：`psqc vit` 不行时给候选；唯一命中（如 `psqc rust-ax`）直接选中。
+- **相关度排序**：精确 id > 别名 > 名称 > 标签/描述；同分时短 id 优先（`vite-react` 排 `react-native-app` 前面），搜索结果显示匹配原因与得分。
+
+```bash
+psqc search react            # 相关度排序列表
+psqc search 微信 小程序       # 多个词叠加
+psqc search vtreact          # 模糊：命中 vite-react
+psqc search 数据 面板         # 中文语序无关（描述里写的是「数据面板」也能命中）
+psqc new next-ap shop        # 纠错后直接生成（歧义时会列出候选）
+```
+
+## 5. 把文件夹当模板
+
+任何文件夹都能直接当模板，不需要先打包：
+
+```bash
+psqc ./my-template my-new-project     # 直接以文件夹为模板生成
+psqc info ./my-template               # 查看会生成哪些文件、忽略哪些
+psqc ./my-template demo --dry-run     # 预演
+```
+
+规则：
+
+1. **默认忽略**：`.git`、`node_modules`、`target`、`dist`、`build`、`.venv`、`__pycache__`、`.idea`、`.DS_Store` 等常见产物自动跳过；也尊重文件夹自带的 `.gitignore` 与 `.psqcignore`（支持 `!` 取反、`/` 目录规则、`**`）。
+2. **智能名称替换**：文件夹名（`my-template`）及其 snake / pascal / camel 变体，在文本文件里按**词边界**替换成 `{{slug}}` / `{{snake}}` / `{{pascal}}` / `{{camel}}`、`{{project_name}}` 等变量；`package.json`、`Cargo.toml`、`README` 里硬编码的名字都会跟着新工程名走。二进制文件（图片、字体、压缩包）原样复制。`--no-smart` 可关闭替换。
+3. **元数据文件 `.psqc.toml`**（可选，放在模板文件夹根目录）：
+
+```toml
+id = "my-template"
+name = "我的模板"
+language = "TypeScript"
+aliases = ["mt"]
+tags = ["frontend"]
+default_name = "my-app"
+description = "一句话说明"
+exclude = ["docs/**", "*.log"]   # 额外忽略
+```
+
+4. **打包并注册成可复用模板**：
+
+```bash
+psqc pack ./my-template              # 输出 TOML 到 stdout
+psqc pack ./my-template -o my.toml   # 写文件
+psqc pack ./my-template -r           # 注册到 %APPDATA%\psqc\templates\my-template.toml
+psqc pack ./my-template -r --binary  # 二进制文件也以 base64 一并打包
+psqc my-template shop                # 注册后即可像内置模板一样使用
+```
+
+> 二进制文件默认不打包（只记录结构）；需要连图片/字体一起带走时加 `--binary`。
+
+## 6. 内置模板（93 个）
+
+> 生成永远不需要工具链（纯文本落盘）；只有 `composer` / `bundle` / `swift build` / `terraform` / `kubectl` / `docker compose` 这些运行步骤需要对应环境，`psqc doctor` 会列出本机缺什么。
+
+### 后端 / API 服务
+
+| ID | 语言 | 说明 | 别名 |
+| --- | --- | --- | --- |
+| `java-web` | Java | Java Web（Spring Boot 3 + Maven，分层架构） | `javaweb` `spring` `springboot` |
+| `java-servlet` | Java | Java Web（传统 Servlet + JSP + WAR） | `servlet` `jsp` `javaweb-classic` |
+| `java-web-gradle` | Java | Java Web（Spring Boot 3 + Gradle Kotlin DSL） | `javaweb-gradle` `spring-gradle` |
+| `java-quarkus` | Java | Quarkus 3 API（RESTEasy Reactive + 原生可执行） | `quarkus` `java-native` |
+| `java-multimodule` | Java | Java 多模块（Spring Boot 父工程） | `java-multi` `maven-multi` `spring-multi` |
+| `java-library` | Java | Java 库（Maven 发布） | `javalib` `java-lib` `maven-lib` |
+| `java-cli` | Java | Java 控制台应用（Maven + shade） | `javacli` `java-console` |
+| `node-express` | TypeScript | Node.js + Express + TypeScript（分层 API） | `express` `node` `node-api-ts` |
+| `node-api` | JavaScript | Node.js + Express（纯 JavaScript 轻量版） | `node-js` `express-js` `nodejs` |
+| `node-cli` | TypeScript | Node CLI 工具 | `cli` `ncli` `npm-cli` |
+| `fastify-api` | TypeScript | Fastify API（TypeScript） | `fastify` |
+| `nest-api` | TypeScript | NestJS 10（模块化 API） | `nest` `nestjs` |
+| `hono-api` | TypeScript | Hono API（边缘运行时） | `hono` `workers` `hono-edge` |
+| `bun-elysia` | TypeScript | Bun + Elysia API | `elysia` `bun` `bun-api` |
+| `graphql-api` | TypeScript | GraphQL API（Apollo Server 4 + TypeScript） | `graphql` `apollo` `apollo-server` |
+| `cloudflare-worker` | TypeScript | Cloudflare Workers（Hono + Wrangler） | `worker` `cf-worker` `cloudflare` `edge` |
+| `ts-lib` | TypeScript | TypeScript 库（tsup + vitest） | `tslib` `npm-lib` `library` |
+| `go-api` | Go | Go API（标准布局 + net/http） | `go` `golang` `go-web` |
+| `go-gin` | Go | Go Gin 后端 API | `gin` `go-rest` `golang-gin` |
+| `go-cli` | Go | Go CLI 工具（cobra） | `gocli` `go-cobra` `cobra` |
+| `go-echo` | Go | Go Echo 4 服务（中间件 + 优雅退出） | `echo` `golang-echo` |
+| `go-grpc` | Go | Go gRPC（proto + protoc 脚本 + 健康检查） | `golang-grpc` `grpc-go` |
+| `node-socketio` | TypeScript | Express + Socket.IO 实时服务（房间广播） | `socketio` `socket-io` `realtime` |
+| `node-worker` | TypeScript | BullMQ 队列 Worker（Redis + 重试 + 并发） | `bullmq` `worker` `queue` |
+| `rust-axum` | Rust | Rust Web 服务（Axum + Tokio） | `axum` `rust-web` `rust-server` |
+| `rust-actix` | Rust | Rust Actix Web 服务 | `actix` `actix-web` `rust-actix-web` |
+| `rust-grpc` | Rust | Rust gRPC 服务（tonic） | `tonic` `grpc` `rust-grpc` |
+| `rust-macro` | Rust | 过程宏 crate（derive / 属性 / 函数宏 + trybuild） | `proc-macro` `derive` `rust-macro` |
+| `flask` | Python | Flask（应用工厂 + Blueprint 分层） | `py-flask` `flask-app` |
+| `fastapi` | Python | FastAPI（分层 + SQLAlchemy + 版本化路由） | `py-fastapi` `fast-api` |
+| `django` | Python | Django 5（项目 + apps 目录约定） | `py-django` `dj` |
+| `python-cli` | Python | Python CLI（Typer） | `py-cli` `typer` `python-cli` |
+| `python-lib` | Python | Python 库（可发布） | `py-lib` `pylib` `pypackage` |
+| `python-scrapy` | Python | Scrapy 爬虫工程（Item + Pipeline + 限速） | `scrapy` `spider` `crawler` |
+| `python-ml` | Python | PyTorch 训练工程（配置驱动 + checkpoint + pytest） | `ml` `pytorch` `deep-learning` |
+| `python-streamlit` | Python | Streamlit 数据面板（多页面 + 缓存 + 图表） | `streamlit` `data-app` |
+| `php-slim` | PHP | PHP Slim 4 API（PSR-7 + PHPUnit） | `php` `slim` `php-api` |
+| `ruby-sinatra` | Ruby | Ruby Sinatra 服务（RSpec + Rack） | `ruby` `sinatra` |
+| `csharp-api` | C# | C# .NET Minimal API | `csharp` `dotnet` `aspnet` |
+| `kotlin-ktor` | Kotlin | Kotlin Ktor 服务 | `kotlin` `ktor` |
+
+### 前端 / Web / 站点
+
+| ID | 语言 | 说明 | 别名 |
+| --- | --- | --- | --- |
+| `vite-react` | TypeScript | React + TypeScript + Vite（SPA） | `react` `vite` `vite-react-ts` |
+| `vite-vue` | TypeScript | Vue 3 + TypeScript + Vite（Pinia + Router） | `vue` `vue3` `vite-vue-ts` |
+| `next-app` | TypeScript | Next.js 15（App Router + TypeScript + Tailwind） | `next` `nextjs` `next-ts` |
+| `nuxt-app` | TypeScript | Nuxt 3（Vue 全栈 SSR） | `nuxt` `nuxt3` `vue-ssr` |
+| `remix-app` | TypeScript | Remix（React Router 风格全栈） | `remix` `remix-run` `rr7` |
+| `solid-app` | TypeScript | SolidJS + Vite + TypeScript | `solid` `solidjs` `solid-ts` |
+| `qwik-app` | TypeScript | Qwik + Vite（可恢复 SSR 框架） | `qwik` `qwik-vite` |
+| `svelte-kit` | TypeScript | SvelteKit（Svelte + Vite） | `svelte` `sveltekit` |
+| `angular-app` | TypeScript | Angular 18（Standalone） | `angular` `ng` |
+| `astro-site` | TypeScript | Astro 内容站点 | `astro` `astro-blog` |
+| `three-scene` | TypeScript | Three.js 3D 场景（Vite + TS） | `three` `threejs` `three-js` |
+| `storybook-lib` | TypeScript | React 组件库（Vite 库模式 + Storybook + Vitest） | `component-lib` `ui-lib` `storybook` |
+| `web-static` | HTML | 静态网页（HTML + CSS + JS） | `static` `html` `web-static` |
+| `docs-vitepress` | TypeScript | VitePress 文档站 | `docs` `vitepress` `doc-site` |
+
+### 桌面 / 浏览器扩展
+
+| ID | 语言 | 说明 | 别名 |
+| --- | --- | --- | --- |
+| `tauri-app` | Rust | Tauri 2 桌面应用（React + Rust） | `tauri` `tauri-react` `desktop` |
+| `electron-app` | TypeScript | Electron 桌面应用 | `electron` `electron-vite` |
+| `java-javafx` | Java | JavaFX 21 桌面程序（maven 插件一键运行） | `javafx` `java-gui` |
+| `rust-egui` | Rust | Rust 桌面应用（egui） | `egui` `eframe` `rust-gui` |
+| `pyside-app` | Python | PySide6 桌面应用 | `pyside` `pyside6` `qt-python` |
+| `cpp-qt` | C++ | C++ Qt6 桌面应用 | `qt` `qt6` `cpp-gui` |
+| `cpp-lib` | C++ | header-only C++17 库（install/export + CTest） | `header-only` `cpp-header` |
+| `chrome-ext` | TypeScript | Chrome 扩展（Manifest V3 + TypeScript） | `chrome-extension` `browser-extension` `mv3` |
+| `vscode-ext` | TypeScript | VS Code 扩展（TypeScript） | `vscode` `vscode-extension` `vs-code` |
+| `obsidian-plugin` | TypeScript | Obsidian 插件（TypeScript + esbuild） | `obsidian` `obsidian-ext` |
+
+### 移动 / 小程序
+
+| ID | 语言 | 说明 | 别名 |
+| --- | --- | --- | --- |
+| `react-native-app` | TypeScript | React Native（Expo + TypeScript） | `react-native` `expo` `rn` |
+| `flutter-app` | Dart | Flutter 应用（Material 3） | `flutter` `dart` `flutter-app` |
+| `android-compose` | Kotlin | Android Kotlin + Jetpack Compose | `android` `compose` `android-kotlin` |
+| `swiftui-app` | Swift | SwiftUI 应用（SwiftUI 工程） | `swift` `swiftui` `ios-swift` |
+| `swift-package` | Swift | Swift Package 库（SPM + XCTest） | `spm` `swiftpm` |
+| `wechat-miniprogram` | JavaScript | 微信小程序（原生 JS） | `miniprogram` `wechat` `wx-miniprogram` |
+| `uni-app` | TypeScript | uni-app（Vue 3 + Vite，多端发布） | `uniapp` `uni` `vue-uniapp` |
+
+### 游戏
+
+| ID | 语言 | 说明 | 别名 |
+| --- | --- | --- | --- |
+| `godot-game` | GDScript | Godot 4 游戏（GDScript） | `godot` `gdscript` `godot4` |
+| `love2d-game` | Lua | LÖVE (Love2D) 游戏（Lua） | `love2d` `love` `lua-game` |
+| `pygame-game` | Python | Pygame 2D 游戏（Python） | `pygame` `python-game` `py-game` |
+| `raylib-game` | C++ | raylib C++ 游戏（CMake） | `raylib` `cpp-raylib` `c-game` |
+| `bevy-game` | Rust | Bevy 游戏（Rust ECS） | `bevy` `rust-game` `bevy-game` |
+
+### 系统 / 嵌入式 / 其他语言
+
+| ID | 语言 | 说明 | 别名 |
+| --- | --- | --- | --- |
+| `wasm-rust` | Rust | Rust → WebAssembly（wasm-bindgen + Vite 演示页） | `wasm` `wasm-bindgen` `rust-wasm` |
+| `platformio-esp32` | C++ | PlatformIO ESP32 固件（Arduino 框架） | `esp32` `platformio` `pio` |
+| `arduino-sketch` | Arduino | Arduino 草图（C++） | `arduino` `ino` `avr` |
+| `zig-cli` | Zig | Zig 命令行工具 | `zig` `zig-cli` |
+| `nim-cli` | Nim | Nim 命令行工具 | `nim` `nim-cli` `nimble` |
+| `c-project` | C | C 项目（CMake） | `c` `c11` `cmake-c` |
+| `cpp-cmake` | C++ | C++（CMake + CTest + 严格警告） | `cpp` `cmake` `cxx` |
+| `rust-cli` | Rust | Rust 命令行工具（clap + anyhow） | `rust` `rust-bin` `cli-rs` |
+| `rust-lib` | Rust | Rust 库（lib + examples + bench） | `rust-library` `crate` |
+| `rust-workspace` | Rust | Rust Workspace（多 crate 单仓） | `workspace` `rust-mono` |
+| `rust-embedded` | Rust | RP2040 / Pico 固件（embassy + probe-rs） | `rp2040` `embassy` `mcu` |
+
+### 工程化 / Monorepo / CI
+
+| ID | 语言 | 说明 | 别名 |
+| --- | --- | --- | --- |
+| `github-actions` | YAML | GitHub Actions 工作流合集（CI / 发布 / 依赖机器人） | `actions` `ci` `workflow` |
+| `turborepo` | TypeScript | Turborepo Monorepo（pnpm workspace） | `turbo` `monorepo` `pnpm-turbo` `mono` |
+| `monorepo-pnpm` | TypeScript | pnpm Monorepo（Turborepo） | `pnpm-mono` `ts-mono` `workspace-ts` |
+| `docker-stack` | Docker | Compose 全栈（Node + PG + Redis + Nginx） | `docker` `docker-compose` `stack` |
+| `terraform` | HCL | Terraform 基础设施（变量校验 + S3 私有桶示例） | `tf` `iac` `infra` |
+| `k8s-kustomize` | YAML | Kustomize 多环境（base + dev/prod overlay） | `k8s` `kubernetes` `kustomize` |
+
+## 7. 变量与自动识别
+
+模板里用 `{{变量}}` 占位，生成时按工程名推导：
+
+| 变量 | `my-app` 的结果 | 用途 |
+| --- | --- | --- |
+| `{{project_name}}` / `{{name}}` | `my-app` | 展示名、README |
+| `{{slug}}` / `{{artifact_id}}` | `my-app` | 目录名、包名、artifactId |
+| `{{snake}}` / `{{snake_case}}` / `{{module_name}}` | `my_app` | crate 名、Python 模块、库名 |
+| `{{snake_upper}}` | `MY_APP` | 环境变量、宏常量 |
+| `{{pascal}}` / `{{pascal_case}}` | `MyApp` | 类名、组件名 |
+| `{{camel}}` / `{{camel_case}}` | `myApp` | 变量名、函数名 |
+| `{{package}}` / `{{package_name}}` | `com.example.myapp` | Java 包名 |
+| `{{package_path}}` | `com/example/myapp` | Java 目录 |
+| `{{group}}` | `com.example` | groupId / 组织 |
+| `{{author}}` | 系统账户名（可含中文） | README、文件头 |
+| `{{author_ascii}}` | `Zhang San` | 需要英文署名的地方 |
+| `{{author_slug}}` | `zhang-san` | npm scope、包名 |
+| `{{email}}` | `zhang-san@example.com` | 元信息，留空自动生成 |
+| `{{description}}` / `{{desc}}` | 模板描述，可用 `--desc` 覆盖 | README、package.json |
+| `{{license}}` `{{version}}` | `MIT` / `0.1.0` | 元信息 |
+| `{{template}}` | `vite-react` | 模板 id |
+| `{{year}}` `{{date}}` | `2026` / `2026-12-20` | 本地时区的日期 |
+| `{{time}}` `{{datetime}}` `{{timestamp}}` | `14:03:51` … | 精确到秒的时间 |
+
+自动识别与交互：
+
+- **账户名**：`author = ""` 或 `"auto"` 时自动取系统登录账户（自动去掉 `域\` 前缀）。
+- **中文转拼音**：账户名或工程名含汉字时自动转写——`我的应用` → `wo-de-ying-yong`，拼音再参与包名、crate 名、slug 计算，所以 `psqc javaweb 我的应用` 也能生成合法的 `com.example.wodeyingyong`。
+- **时间**：取本地时区（不是 UTC），跨零点的日期也正确。
+- **工程名**：省略时交互询问 `工程名 [默认名]:`，直接回车用默认值；非终端环境（管道、CI）自动用默认值，`-y` 可显式跳过询问。
+- **同名避让**：名字是默认推导出来、且目标目录已存在且非空时，自动改用 `name-2` 并提示（显式指定名字或 `--force` 不避让）。
+
+不确定的占位符会原样保留（Jinja / Vue / WXML 的 `{{ title }}`、`{{ count }}` 因此不会被破坏），只有「拼错一个字」时才会提示。
+
+## 8. 同步、历史与撤销
+
+```bash
+psqc sync javaweb              # 当前目录按 javaweb 模板补齐缺失文件
+psqc sync vite-react -d ../web --dry-run   # 只看差异
+psqc sync vite-react --overwrite           # 连内容不同的文件一起覆盖
+psqc history                   # 最近 15 次生成记录
+psqc undo --dry-run            # 预览会删除什么
+psqc undo -y                   # 执行撤销
+```
+
+- `sync` 是**幂等**的：已有且内容相同的文件记为 `same` 跳过；缺失的 `added`；内容不同的 `differs` 默认保留（保护你的修改），加 `--overwrite` 才覆盖。
+- `undo` 只删除**上次生成时由 psqc 写入、且现在仍然存在**的文件，然后清理变空的目录；你自己后来新增或改动的文件不会动。历史记录在 `%APPDATA%\psqc\history.json`。
+
+## 9. 自定义模板
+
+配置查找顺序：`--config` > 环境变量 `PSQC_CONFIG` > `%APPDATA%\psqc\psqc.toml` > 当前目录 `psqc.toml` > 内置默认。
+用户模板目录：`%APPDATA%\psqc\templates\*.toml`（可用 `PSQC_TEMPLATES_DIR` 覆盖），`psqc pack ... -r` 会写到这里。
+
+```toml
+[settings]
+author = "Admin"
+group = "com.example"     # Java 包名前缀
+license = "MIT"
+git_init = false
+gitkeep = true            # 空目录写 .gitkeep
+
+[[template]]
+id = "notes"
+name = "Markdown 笔记库"
+language = "Markdown"
+aliases = ["md"]
+tags = ["docs"]
+default_name = "notes"
+requires = []
+description = "按 PARA 组织的笔记目录"
+dirs = ["inbox", "projects", "areas", "resources", "archive"]
+notes = ["用任意 Markdown 编辑器打开"]
+
+[template.files]
+"README.md" = '''
+# {{project_name}}
+
+{{description}}
+
+创建于 {{date}}，作者 {{author}}。
+'''
+```
+
+**同名 id 覆盖内置模板**，新 id 就是扩展模板。改完直接 `psqc notes` 即可。
+
+## 10. 代码结构
+
+```
+src/
+├── main.rs      子命令实现（new/list/search/info/ui/pack/sync/history/undo/doctor/config/export）
+├── cli.rs       clap 命令与参数定义
+├── model.rs     Settings / Template / Defaults 数据模型
+├── config.rs    配置加载与合并（内置 → 用户模板目录 → 用户配置）
+├── smart.rs     智能匹配：同义词、停用词、子序列模糊、编辑距离纠错
+├── folder.rs    文件夹模板：忽略规则、智能名称替换、打包/注册
+├── scaffold.rs  生成计划、路径安全校验、落盘、sync
+├── history.rs   生成历史与安全撤销
+├── anim.rs      终端动效：spinner、扫光、进度条、逐行浮现
+├── tui.rs       Ratatui 交互式选择器
+├── tree.rs      目录树渲染
+├── vars.rs      工程名派生、日期、占位符渲染、拼写建议
+└── ui.rs        ANSI 配色、256/TrueColor 自适应、对齐
+templates/
+├── java.toml  frontend.toml  node.toml  python.toml  rust.toml  go.toml  cpp.toml  static.toml
+├── web-modern.toml  desktop-ext.toml  bun-edge.toml  mobile.toml  games.toml  systems.toml
+├── backend-ext.toml  realtime.toml  data-ai.toml  infra-ext.toml  lang-ext.toml
+└── nuxt-app.toml  svelte-kit.toml  astro-site.toml  …（一个模板一个文件也可，随你拆）
+psqc.toml        全局设置 + 自定义模板示例
+build.rs         扫描 templates/*.toml 生成 include_str! 列表（加模板文件无需改代码）
+```
+
+数据流：`参数 → 智能匹配 → 变量表（Vars）→ 渲染路径与内容 → Plan → 校验 → 写入（带进度）→ 摘要/树 → 历史记录`。模板以 `include_str!` 编译进二进制，所以拷走一个 exe 就能在任意机器上用。
+
+## 11. 开发
+
+```bash
+cargo test                                 # 单元测试（变量、路径安全、忽略规则、匹配打分、TUI 输入…）
+powershell -File scripts/smoke-test.ps1    # 逐个生成 93 个模板并检查残留占位符
+cargo clippy -- -D warnings
+```
+
+新增内置模板：在 `templates/` 下放一个 `.toml`（`[[template]]` 数组），`build.rs` 会自动把它编进二进制，无需改 Rust 代码。
+
+许可证：MIT。

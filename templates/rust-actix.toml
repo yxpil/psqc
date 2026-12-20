@@ -1,0 +1,325 @@
+# =====================================================================
+# Actix Web 异步服务（另一个主流 Rust Web 框架）
+# =====================================================================
+
+[[template]]
+id = "rust-actix"
+name = "Rust Actix Web 服务"
+language = "Rust"
+aliases = ["actix", "actix-web", "rust-actix-web"]
+tags = ["rust", "backend", "web", "api"]
+default_name = "actix-app"
+requires = ["cargo"]
+description = "Actix Web 4：lib + bin 分层便于集成测试、共享状态、结构化日志、优雅退出、CORS。"
+notes = [
+  "cd {{project_name}}",
+  "cargo run",
+  "curl http://127.0.0.1:8080/api/health",
+]
+dirs = [
+  "tests",
+]
+
+[template.files]
+"Cargo.toml" = '''
+[package]
+name = "{{snake}}"
+version = "{{version}}"
+edition = "2021"
+rust-version = "1.75"
+description = "{{project_name}}"
+authors = ["{{author}} <{{email}}>"]
+license = "{{license}}"
+readme = "README.md"
+
+[lib]
+name = "{{snake}}"
+path = "src/lib.rs"
+
+[[bin]]
+name = "{{slug}}"
+path = "src/main.rs"
+
+[dependencies]
+actix-cors = "0.7"
+actix-web = "4.9"
+anyhow = "1.0"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+[dev-dependencies]
+actix-rt = "2.10"
+'''
+
+"src/lib.rs" = '''
+//! 应用装配：把路由挂到 `/api` 下，main 和测试共用。
+
+pub mod config;
+pub mod routes;
+pub mod state;
+
+use actix_cors::Cors;
+use actix_web::web;
+
+/// 注册所有路由；集成测试直接 `App::new().configure({{snake}}::configure)`。
+pub fn configure(cfg: &mut web::ServiceConfig) {
+    cfg.service(web::scope("/api").configure(routes::routes));
+}
+
+/// 统一的中间件（CORS 等），测试里也能复用。
+pub fn cors() -> Cors {
+    Cors::permissive()
+}
+'''
+
+"src/config.rs" = '''
+use std::env;
+
+#[derive(Debug, Clone)]
+pub struct Config {
+    pub host: String,
+    pub port: u16,
+}
+
+impl Config {
+    /// 从环境变量读取，缺省 `127.0.0.1:8080`。
+    pub fn from_env() -> anyhow::Result<Self> {
+        let host = env::var("HOST").unwrap_or_else(|_| "127.0.0.1".to_string());
+        let port = match env::var("PORT") {
+            Ok(raw) => raw
+                .parse::<u16>()
+                .map_err(|e| anyhow::anyhow!("PORT 不是合法端口：{raw}（{e}）"))?,
+            Err(_) => 8080,
+        };
+        Ok(Self { host, port })
+    }
+}
+'''
+
+"src/state.rs" = '''
+use std::time::Instant;
+
+#[derive(Debug)]
+pub struct AppState {
+    pub started_at: Instant,
+    pub version: &'static str,
+}
+
+impl AppState {
+    pub fn new() -> Self {
+        Self {
+            started_at: Instant::now(),
+            version: env!("CARGO_PKG_VERSION"),
+        }
+    }
+
+    pub fn uptime_secs(&self) -> u64 {
+        self.started_at.elapsed().as_secs()
+    }
+}
+
+impl Default for AppState {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+'''
+
+"src/routes/mod.rs" = '''
+pub mod health;
+pub mod items;
+
+use actix_web::web;
+
+pub fn routes(cfg: &mut web::ServiceConfig) {
+    cfg.service(web::scope("/health").configure(health::routes))
+        .service(web::scope("/items").configure(items::routes));
+}
+'''
+
+"src/routes/health.rs" = '''
+use actix_web::{get, web, Responder};
+use serde::Serialize;
+
+use crate::state::AppState;
+
+#[derive(Serialize)]
+struct Health {
+    status: &'static str,
+    name: &'static str,
+    version: &'static str,
+    uptime_secs: u64,
+}
+
+#[get("")]
+async fn health(state: web::Data<AppState>) -> impl Responder {
+    web::Json(Health {
+        status: "ok",
+        name: env!("CARGO_PKG_NAME"),
+        version: state.version,
+        uptime_secs: state.uptime_secs(),
+    })
+}
+
+pub fn routes(cfg: &mut web::ServiceConfig) {
+    cfg.service(health);
+}
+'''
+
+"src/routes/items.rs" = '''
+use actix_web::{get, post, web, HttpResponse, Responder};
+use serde::{Deserialize, Serialize};
+use std::sync::Mutex;
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Item {
+    pub id: u32,
+    pub title: String,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct CreateItem {
+    pub title: String,
+}
+
+#[derive(Default)]
+pub struct ItemStore {
+    inner: Mutex<Vec<Item>>,
+}
+
+#[get("")]
+async fn list(store: web::Data<ItemStore>) -> impl Responder {
+    let items = store.inner.lock().expect("锁中毒").clone();
+    web::Json(items)
+}
+
+#[post("")]
+async fn create(body: web::Json<CreateItem>, store: web::Data<ItemStore>) -> impl Responder {
+    let title = body.title.trim();
+    if title.is_empty() {
+        return HttpResponse::BadRequest().json(serde_json::json!({ "error": "title 不能为空" }));
+    }
+
+    let mut items = store.inner.lock().expect("锁中毒");
+    let item = Item {
+        id: items.len() as u32 + 1,
+        title: title.to_string(),
+    };
+    items.push(item.clone());
+    HttpResponse::Created().json(item)
+}
+
+pub fn routes(cfg: &mut web::ServiceConfig) {
+    cfg.service(list).service(create);
+}
+'''
+
+"src/main.rs" = '''
+use actix_web::{middleware::Logger, web, App, HttpServer};
+use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
+
+use {{snake}}::{config::Config, cors, routes::items::ItemStore, state::AppState};
+
+#[actix_web::main]
+async fn main() -> anyhow::Result<()> {
+    tracing_subscriber::registry()
+        .with(
+            tracing_subscriber::EnvFilter::try_from_default_env()
+                .unwrap_or_else(|_| "info,actix_web=info".into()),
+        )
+        .with(tracing_subscriber::fmt::layer())
+        .init();
+
+    let cfg = Config::from_env()?;
+    let state = web::Data::new(AppState::new());
+    let store = web::Data::new(ItemStore::default());
+
+    tracing::info!("{{project_name}} 启动：http://{}:{}", cfg.host, cfg.port);
+
+    HttpServer::new(move || {
+        App::new()
+            .wrap(Logger::default())
+            .wrap(cors())
+            .app_data(state.clone())
+            .app_data(store.clone())
+            .configure({{snake}}::configure)
+    })
+    .bind((cfg.host.as_str(), cfg.port))?
+    .run()
+    .await?;
+
+    Ok(())
+}
+'''
+
+"tests/api.rs" = '''
+use actix_web::{test, web, App};
+use {{snake}}::{routes::items::ItemStore, state::AppState};
+
+#[actix_web::test]
+async fn health_ok() {
+    let app = test::init_service(
+        App::new()
+            .app_data(web::Data::new(AppState::new()))
+            .app_data(web::Data::new(ItemStore::default()))
+            .configure({{snake}}::configure),
+    )
+    .await;
+
+    let req = test::TestRequest::get().uri("/api/health").to_request();
+    let res = test::call_service(&app, req).await;
+    assert!(res.status().is_success());
+}
+
+#[actix_web::test]
+async fn create_item_rejects_empty_title() {
+    let app = test::init_service(
+        App::new()
+            .app_data(web::Data::new(AppState::new()))
+            .app_data(web::Data::new(ItemStore::default()))
+            .configure({{snake}}::configure),
+    )
+    .await;
+
+    let req = test::TestRequest::post()
+        .uri("/api/items")
+        .set_json(serde_json::json!({ "title": "  " }))
+        .to_request();
+    let res = test::call_service(&app, req).await;
+    assert_eq!(res.status(), actix_web::http::StatusCode::BAD_REQUEST);
+}
+'''
+
+"README.md" = '''
+# {{project_name}}
+
+Actix Web 4 服务，由 psqc 生成。
+
+```bash
+cargo run
+curl http://127.0.0.1:8080/api/health
+curl -X POST http://127.0.0.1:8080/api/items -H "content-type: application/json" -d '{"title":"第一条"}'
+cargo test
+```
+
+- `src/lib.rs` 装配路由，`src/main.rs` 只负责启动
+- `src/state.rs` 共享状态（uptime、版本）
+- `src/routes/` 按资源分模块，`/api/health`、`/api/items`
+- 环境变量：`HOST`、`PORT`、`RUST_LOG`
+
+作者：{{author}} · 生成于 {{date}}
+'''
+
+".gitignore" = '''
+/target
+.env
+*.log
+'''
+
+"rustfmt.toml" = '''
+edition = "2021"
+max_width = 100
+use_field_init_shorthand = true
+'''

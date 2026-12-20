@@ -1,0 +1,266 @@
+# =====================================================================
+# SvelteKit（Svelte 5 + Vite）
+# =====================================================================
+
+[[template]]
+id = "svelte-kit"
+name = "SvelteKit（Svelte + Vite）"
+language = "TypeScript"
+aliases = ["svelte", "sveltekit"]
+tags = ["frontend", "svelte", "ssr"]
+default_name = "svelte-app"
+requires = ["node", "npm"]
+description = "SvelteKit 应用：文件路由、布局、表单动作、`+server.ts` 接口、svelte-check 类型检查。"
+notes = [
+  "cd {{project_name}}",
+  "npm install",
+  "npm run dev",
+]
+dirs = [
+  "static",
+  "src/lib",
+]
+
+[template.files]
+"package.json" = '''
+{
+  "name": "{{slug}}",
+  "private": true,
+  "version": "{{version}}",
+  "type": "module",
+  "description": "{{project_name}}",
+  "author": "{{author}}",
+  "license": "{{license}}",
+  "scripts": {
+    "dev": "vite dev",
+    "build": "vite build",
+    "preview": "vite preview",
+    "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@sveltejs/adapter-auto": "^3.2.4",
+    "@sveltejs/kit": "^2.5.28",
+    "@sveltejs/vite-plugin-svelte": "^3.1.2",
+    "svelte": "^4.2.19",
+    "svelte-check": "^4.0.2",
+    "typescript": "^5.6.2",
+    "vite": "^5.4.8",
+    "vitest": "^2.1.1"
+  }
+}
+'''
+
+"svelte.config.js" = '''
+import adapter from '@sveltejs/adapter-auto';
+import { vitePreprocess } from '@sveltejs/vite-plugin-svelte';
+
+/** @type {import('@sveltejs/kit').Config} */
+const config = {
+  preprocess: vitePreprocess(),
+  kit: {
+    adapter: adapter(),
+    alias: {
+      $lib: './src/lib',
+    },
+  },
+};
+
+export default config;
+'''
+
+"vite.config.ts" = '''
+import { sveltekit } from '@sveltejs/kit/vite';
+import { defineConfig } from 'vite';
+
+export default defineConfig({
+  plugins: [sveltekit()],
+  test: {
+    include: ['src/**/*.test.ts'],
+  },
+});
+'''
+
+"tsconfig.json" = '''
+{
+  "extends": "./.svelte-kit/tsconfig.json",
+  "compilerOptions": {
+    "allowJs": true,
+    "checkJs": true,
+    "esModuleInterop": true,
+    "forceConsistentCasingInFileNames": true,
+    "resolveJsonModule": true,
+    "skipLibCheck": true,
+    "sourceMap": true,
+    "strict": true,
+    "moduleResolution": "bundler"
+  }
+}
+'''
+
+"src/app.html" = '''
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    %sveltekit.head%
+  </head>
+  <body data-sveltekit-preload-data="hover">
+    <div style="display: contents">%sveltekit.body%</div>
+  </body>
+</html>
+'''
+
+"src/app.d.ts" = '''
+declare global {
+  namespace App {}
+}
+
+export {};
+'''
+
+"src/routes/+layout.svelte" = '''
+<script lang="ts">
+  import '../app.css';
+</script>
+
+<nav class="nav">
+  <strong>{{project_name}}</strong>
+  <a href="/">首页</a>
+  <a href="/about">关于</a>
+</nav>
+
+<main>
+  <slot />
+</main>
+
+<style>
+  .nav {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 16px 24px;
+    border-bottom: 1px solid #e5e7eb;
+  }
+  main {
+    max-width: 760px;
+    margin: 0 auto;
+    padding: 24px;
+  }
+</style>
+'''
+
+"src/app.css" = '''
+:root {
+  color-scheme: light dark;
+  font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+body {
+  margin: 0;
+}
+button {
+  padding: 6px 14px;
+  cursor: pointer;
+}
+'''
+
+"src/routes/+page.svelte" = '''
+<script lang="ts">
+  import Counter from '$lib/components/Counter.svelte';
+</script>
+
+<h1>{{project_name}}</h1>
+<p>SvelteKit：文件即路由，服务端渲染 + 客户端导航一步到位。</p>
+
+<Counter />
+
+<style>
+  h1 {
+    margin-bottom: 8px;
+  }
+</style>
+'''
+
+"src/routes/about/+page.svelte" = '''
+<h1>关于</h1>
+<p>创建于 {{date}}，作者 {{author}}。</p>
+'''
+
+"src/routes/api/health/+server.ts" = '''
+import { json } from '@sveltejs/kit';
+
+export function GET() {
+  return json({ status: 'ok', name: '{{slug}}', version: '{{version}}', time: new Date().toISOString() });
+}
+'''
+
+"src/lib/components/Counter.svelte" = '''
+<script lang="ts">
+  let count = 0;
+</script>
+
+<div class="counter">
+  <button on:click={() => count--}>-1</button>
+  <span>{count}</span>
+  <button on:click={() => count++}>+1</button>
+</div>
+
+<style>
+  .counter {
+    display: inline-flex;
+    align-items: center;
+    gap: 12px;
+    margin: 12px 0;
+  }
+  span {
+    min-width: 32px;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+  }
+</style>
+'''
+
+"src/lib/components/Counter.test.ts" = '''
+import { describe, expect, it } from 'vitest';
+
+// 纯逻辑示例：组件行为可用 @testing-library/svelte 扩展
+export function double(n: number): number {
+  return n * 2;
+}
+
+describe('double', () => {
+  it('翻倍', () => {
+    expect(double(2)).toBe(4);
+  });
+});
+'''
+
+"README.md" = '''
+# {{project_name}}
+
+SvelteKit 应用，由 psqc 生成。
+
+```bash
+npm install
+npm run dev     # http://localhost:5173
+npm run build
+npm run check   # svelte-check 类型检查
+npm run test
+```
+
+- `src/routes/` 目录即路由；`+page.svelte` 是页面，`+server.ts` 是接口
+- `src/lib/` 通过 `$lib` 别名引用
+- `static/` 原样拷贝到站点根目录
+
+作者：{{author}} · 生成于 {{date}}
+'''
+
+".gitignore" = '''
+node_modules
+.svelte-kit
+build
+.env
+*.log
+.DS_Store
+'''

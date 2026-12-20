@@ -1,0 +1,216 @@
+# =====================================================================
+# VitePress 文档站（Markdown 即文档）
+# =====================================================================
+
+[[template]]
+id = "docs-vitepress"
+name = "VitePress 文档站"
+language = "TypeScript"
+aliases = ["docs", "vitepress", "doc-site"]
+tags = ["docs", "static", "markdown"]
+default_name = "docs"
+requires = ["node", "npm"]
+description = "VitePress 文档站：导航/侧边栏、暗色模式、本地搜索、GitHub 链接、部署到任意静态托管。"
+notes = [
+  "cd {{project_name}}",
+  "npm install",
+  "npm run docs:dev",
+]
+dirs = [
+  "docs/public",
+  "docs/guide",
+  "docs/reference",
+]
+
+[template.files]
+"package.json" = '''
+{
+  "name": "{{slug}}-docs",
+  "private": true,
+  "version": "{{version}}",
+  "description": "{{project_name}} 文档站",
+  "author": "{{author}}",
+  "license": "{{license}}",
+  "type": "module",
+  "scripts": {
+    "docs:dev": "vitepress dev docs",
+    "docs:build": "vitepress build docs",
+    "docs:preview": "vitepress preview docs"
+  },
+  "devDependencies": {
+    "vitepress": "^1.3.4"
+  }
+}
+'''
+
+"docs/.vitepress/config.ts" = '''
+import { defineConfig } from 'vitepress';
+
+export default defineConfig({
+  lang: 'zh-CN',
+  title: '{{project_name}}',
+  description: '{{project_name}} 官方文档',
+  cleanUrls: true,
+  lastUpdated: true,
+  head: [['link', { rel: 'icon', href: '/favicon.svg' }]],
+
+  themeConfig: {
+    nav: [
+      { text: '指南', link: '/guide/getting-started' },
+      { text: '参考', link: '/reference/config' },
+    ],
+
+    sidebar: {
+      '/guide/': [
+        {
+          text: '入门',
+          items: [
+            { text: '快速开始', link: '/guide/getting-started' },
+            { text: '目录结构', link: '/guide/structure' },
+          ],
+        },
+      ],
+      '/reference/': [
+        {
+          text: '参考',
+          items: [{ text: '配置项', link: '/reference/config' }],
+        },
+      ],
+    },
+
+    socialLinks: [{ icon: 'github', link: 'https://github.com/{{author_slug}}/{{slug}}' }],
+
+    search: { provider: 'local' },
+
+    outline: { level: [2, 3], label: '本页目录' },
+
+    footer: {
+      message: '基于 MIT 许可发布',
+      copyright: 'Copyright © {{year}} {{author}}',
+    },
+
+    docFooter: { prev: '上一篇', next: '下一篇' },
+    darkModeSwitchLabel: '外观',
+    returnToTopLabel: '回到顶部',
+  },
+});
+'''
+
+"docs/index.md" = '''
+---
+layout: home
+
+hero:
+  name: {{project_name}}
+  text: 一句话说清它解决什么问题
+  tagline: 由 psqc 生成的文档站骨架
+  actions:
+    - theme: brand
+      text: 快速开始
+      link: /guide/getting-started
+    - theme: alt
+      text: GitHub
+      link: https://github.com/{{author_slug}}/{{slug}}
+
+features:
+  - title: 写得快
+    details: Markdown 直接变成带搜索、侧边栏、暗色模式的文档站。
+  - title: 改得动
+    details: 导航与侧边栏集中在 .vitepress/config.ts，改一处全站生效。
+  - title: 部署简单
+    details: 构建产物是纯静态文件，任何静态托管都能放。
+---
+'''
+
+"docs/guide/getting-started.md" = '''
+# 快速开始
+
+## 安装
+
+```bash
+npm install
+```
+
+## 本地预览
+
+```bash
+npm run docs:dev
+```
+
+默认打开 http://localhost:5173。
+
+## 构建
+
+```bash
+npm run docs:build      # 产出 docs/.vitepress/dist
+npm run docs:preview    # 本地预览构建产物
+```
+
+## 写一篇新文档
+
+在 `docs/guide/` 下新建 `.md`，再到 `.vitepress/config.ts` 的 `sidebar` 里加一行链接。
+'''
+
+"docs/guide/structure.md" = '''
+# 目录结构
+
+```
+docs/
+├── .vitepress/
+│   └── config.ts      # 站点配置：标题、导航、侧边栏、搜索
+├── public/            # 原样拷贝的静态资源（favicon、图片）
+├── guide/             # 教程类文档
+├── reference/         # 参考类文档
+└── index.md           # 首页（hero 布局）
+```
+
+## 约定
+
+- 一个 `.md` 就是一篇文档，路径即 URL
+- 首页用 `layout: home` + `hero` 区块
+- 图片放 `public/`，引用写成 `/xxx.png`
+'''
+
+"docs/reference/config.md" = '''
+# 配置项
+
+| 配置 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `lang` | `string` | `zh-CN` | 站点语言 |
+| `cleanUrls` | `boolean` | `true` | URL 去掉 `.html` 后缀 |
+| `lastUpdated` | `boolean` | `true` | 显示最后更新时间（需 git） |
+| `search.provider` | `string` | `local` | 本地全文搜索 |
+
+修改位置：`docs/.vitepress/config.ts`。
+'''
+
+"docs/public/favicon.svg" = '''
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <rect width="64" height="64" rx="14" fill="#1f2937"/>
+  <path d="M18 42V22h10a7 7 0 0 1 0 14h-4v6z" fill="#f9fafb"/>
+</svg>
+'''
+
+"README.md" = '''
+# {{project_name}} 文档站
+
+VitePress 文档站，由 psqc 生成。
+
+```bash
+npm install
+npm run docs:dev      # http://localhost:5173
+npm run docs:build    # 静态产物在 docs/.vitepress/dist
+```
+
+部署：把 `docs/.vitepress/dist` 丢到 GitHub Pages / Cloudflare Pages / Nginx 即可。
+
+作者：{{author}} · 生成于 {{date}}
+'''
+
+".gitignore" = '''
+node_modules
+docs/.vitepress/dist
+docs/.vitepress/cache
+*.log
+.DS_Store
+'''

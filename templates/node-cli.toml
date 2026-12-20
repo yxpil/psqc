@@ -1,0 +1,209 @@
+# =====================================================================
+# Node 命令行工具（commander + tsup + vitest）
+# =====================================================================
+
+[[template]]
+id = "node-cli"
+name = "Node CLI 工具"
+language = "TypeScript"
+aliases = ["cli", "ncli", "npm-cli"]
+tags = ["cli", "node", "typescript", "tool"]
+default_name = "my-cli"
+requires = ["node", "npm"]
+description = "Node CLI：commander 子命令、tsup 打包成单文件、bin 字段可直接 npm link 全局使用、vitest 测试。"
+notes = [
+  "cd {{project_name}}",
+  "npm install",
+  "npm run dev -- greet 世界",
+]
+dirs = [
+  "src/commands",
+]
+
+[template.files]
+"package.json" = '''
+{
+  "name": "@{{author_slug}}/{{slug}}",
+  "version": "{{version}}",
+  "description": "{{project_name}}",
+  "author": "{{author}} <{{email}}>",
+  "license": "{{license}}",
+  "type": "module",
+  "bin": {
+    "{{slug}}": "./dist/index.js"
+  },
+  "files": ["dist"],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "tsx src/index.ts",
+    "build": "tsup",
+    "start": "node dist/index.js",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "prepublishOnly": "npm run test && npm run build"
+  },
+  "dependencies": {
+    "commander": "^12.1.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.7.4",
+    "tsup": "^8.3.0",
+    "tsx": "^4.19.1",
+    "typescript": "^5.6.2",
+    "vitest": "^2.1.1"
+  }
+}
+'''
+
+"tsconfig.json" = '''
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "lib": ["ES2022"],
+    "types": ["node"],
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "skipLibCheck": true,
+    "esModuleInterop": true,
+    "resolveJsonModule": true,
+    "noEmit": true
+  },
+  "include": ["src/**/*.ts", "test/**/*.ts", "tsup.config.ts"]
+}
+'''
+
+"tsup.config.ts" = '''
+import { defineConfig } from 'tsup';
+
+export default defineConfig({
+  entry: ['src/index.ts'],
+  format: ['esm'],
+  target: 'node20',
+  platform: 'node',
+  clean: true,
+  dts: false,
+  splitting: false,
+  sourcemap: true,
+  banner: { js: '#!/usr/bin/env node' },
+});
+'''
+
+"src/index.ts" = '''
+import { buildProgram } from './cli.js';
+
+const program = buildProgram();
+program.parseAsync(process.argv).catch((err: unknown) => {
+  console.error(err);
+  process.exitCode = 1;
+});
+'''
+
+"src/cli.ts" = '''
+import { Command } from 'commander';
+import { greetCommand } from './commands/greet.js';
+
+export function buildProgram(): Command {
+  const program = new Command();
+
+  program
+    .name('{{slug}}')
+    .description('{{project_name}}')
+    .version('{{version}}', '-V, --version', '显示版本号')
+    .showHelpAfterError('（加上 --help 查看完整用法）');
+
+  program.addCommand(greetCommand());
+
+  // 不带子命令时打印帮助，而不是静默退出
+  program.action(() => program.help());
+
+  return program;
+}
+'''
+
+"src/commands/greet.ts" = '''
+import { Command } from 'commander';
+import { log } from '../lib/logger.js';
+
+export function greetCommand(): Command {
+  return new Command('greet')
+    .description('打印一句问候')
+    .argument('<name>', '要问候的对象')
+    .option('-u, --upper', '输出大写', false)
+    .action((name: string, options: { upper: boolean }) => {
+      const text = `你好，${name}！`;
+      log(options.upper ? text.toUpperCase() : text);
+    });
+}
+'''
+
+"src/lib/logger.ts" = '''
+const useColor = process.stdout.isTTY && !process.env.NO_COLOR;
+
+const paint = (code: number) => (text: string) =>
+  useColor ? `\u001b[${code}m${text}\u001b[0m` : text;
+
+export const green = paint(32);
+export const red = paint(31);
+export const dim = paint(2);
+
+export function log(message: string): void {
+  console.log(message);
+}
+
+export function fail(message: string): void {
+  console.error(red(message));
+}
+'''
+
+"test/cli.test.ts" = '''
+import { describe, expect, it } from 'vitest';
+import { buildProgram } from '../src/cli.js';
+
+describe('CLI', () => {
+  it('注册了 greet 子命令', () => {
+    const program = buildProgram();
+    const names = program.commands.map((c) => c.name());
+    expect(names).toContain('greet');
+  });
+
+  it('greet 需要 name 参数', () => {
+    const greet = buildProgram().commands.find((c) => c.name() === 'greet');
+    expect(greet?.registeredArguments.map((a) => a.name())).toEqual(['name']);
+  });
+});
+'''
+
+"README.md" = '''
+# {{project_name}}
+
+Node CLI 工具，由 psqc 生成。
+
+```bash
+npm install
+npm run dev -- greet 世界   # 开发时直接跑 TS
+npm run build               # 打包到 dist/index.js
+npm link                    # 之后任意目录可直接 {{slug}} greet 世界
+npm test
+```
+
+## 加子命令
+
+1. 在 `src/commands/` 新建 `xxx.ts`，导出一个返回 `Command` 的函数
+2. 在 `src/cli.ts` 里 `program.addCommand(xxxCommand())`
+
+`tsup.config.ts` 会加 shebang，`bin` 字段指向 `dist/index.js`，所以 `npm i -g` / `npm link` 后就是全局命令。
+
+作者：{{author}} · 生成于 {{date}}
+'''
+
+".gitignore" = '''
+node_modules
+dist
+coverage
+*.log
+.DS_Store
+'''

@@ -1,0 +1,207 @@
+# =====================================================================
+# Rust gRPC 服务（tonic + prost + proto）
+# =====================================================================
+
+[[template]]
+id = "rust-grpc"
+name = "Rust gRPC 服务（tonic）"
+language = "Rust"
+aliases = ["tonic", "grpc", "rust-grpc"]
+tags = ["rust", "backend", "grpc", "microservice"]
+default_name = "greeter"
+requires = ["cargo"]
+description = "tonic 0.12 + prost：proto 定义、build.rs 自动生成代码、服务端实现、交互式客户端示例。"
+notes = [
+  "cd {{project_name}}",
+  "cargo run --bin server",
+  "cargo run --bin client 你的名字",
+]
+dirs = [
+  "proto",
+]
+
+[template.files]
+"Cargo.toml" = '''
+[package]
+name = "{{snake}}"
+version = "{{version}}"
+edition = "2021"
+rust-version = "1.75"
+description = "{{project_name}}"
+authors = ["{{author}} <{{email}}>"]
+license = "{{license}}"
+build = "build.rs"
+
+[lib]
+name = "{{snake}}"
+path = "src/lib.rs"
+
+[[bin]]
+name = "server"
+path = "src/bin/server.rs"
+
+[[bin]]
+name = "client"
+path = "src/bin/client.rs"
+
+[dependencies]
+anyhow = "1.0"
+prost = "0.13"
+tokio = { version = "1.40", features = ["macros", "rt-multi-thread", "signal"] }
+tonic = "0.12"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+[build-dependencies]
+tonic-build = "0.12"
+'''
+
+"build.rs" = '''
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    println!("cargo:rerun-if-changed=proto/greeter.proto");
+    tonic_build::configure()
+        .build_server(true)
+        .build_client(true)
+        .compile_protos(&["proto/greeter.proto"], &["proto"])?;
+    Ok(())
+}
+'''
+
+"proto/greeter.proto" = '''
+syntax = "proto3";
+
+package greet.v1;
+
+// 问候服务：演示一元 RPC；需要流式时加 stream 关键字即可
+service Greeter {
+  rpc SayHello (HelloRequest) returns (HelloReply);
+}
+
+message HelloRequest {
+  string name = 1;
+}
+
+message HelloReply {
+  string message = 1;
+  string served_by = 2;
+}
+'''
+
+"src/lib.rs" = '''
+//! 由 proto 生成的服务定义，加上一层薄业务封装。
+
+pub mod greet {
+    tonic::include_proto!("greet.v1");
+}
+
+pub use greet::greeter_server::{Greeter, GreeterServer};
+pub use greet::greeter_client::GreeterClient;
+pub use greet::{HelloReply, HelloRequest};
+
+use tonic::{Request, Response, Status};
+
+#[derive(Debug, Default)]
+pub struct GreeterService;
+
+#[tonic::async_trait]
+impl Greeter for GreeterService {
+    async fn say_hello(
+        &self,
+        request: Request<HelloRequest>,
+    ) -> Result<Response<HelloReply>, Status> {
+        let name = request.into_inner().name.trim().to_string();
+        if name.is_empty() {
+            return Err(Status::invalid_argument("name 不能为空"));
+        }
+
+        let reply = HelloReply {
+            message: format!("你好，{name}！"),
+            served_by: format!("{{project_name}} v{{version}}"),
+        };
+        Ok(Response::new(reply))
+    }
+}
+'''
+
+"src/bin/server.rs" = '''
+use tonic::transport::Server;
+use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
+
+use {{snake}}::{GreeterServer, GreeterService};
+
+#[tokio::main]
+async fn main() -> anyhow::Result<()> {
+    tracing_subscriber::registry()
+        .with(
+            tracing_subscriber::EnvFilter::try_from_default_env()
+                .unwrap_or_else(|_| "info".into()),
+        )
+        .with(tracing_subscriber::fmt::layer())
+        .init();
+
+    let addr = std::env::var("GRPC_ADDR")
+        .unwrap_or_else(|_| "127.0.0.1:50051".to_string())
+        .parse()?;
+    tracing::info!("gRPC 服务监听 {addr}");
+
+    Server::builder()
+        .add_service(GreeterServer::new(GreeterService))
+        .serve_with_shutdown(addr, async {
+            let _ = tokio::signal::ctrl_c().await;
+            tracing::info!("收到 Ctrl+C，准备退出");
+        })
+        .await?;
+
+    Ok(())
+}
+'''
+
+"src/bin/client.rs" = '''
+use {{snake}}::{GreeterClient, HelloRequest};
+
+#[tokio::main]
+async fn main() -> anyhow::Result<()> {
+    let addr = std::env::var("GRPC_ADDR").unwrap_or_else(|_| "http://127.0.0.1:50051".into());
+    let name = std::env::args().nth(1).unwrap_or_else(|| "世界".to_string());
+
+    let mut client = GreeterClient::connect(addr).await?;
+    let reply = client
+        .say_hello(HelloRequest { name })
+        .await?
+        .into_inner();
+
+    println!("{}（来自 {}）", reply.message, reply.served_by);
+    Ok(())
+}
+'''
+
+"README.md" = '''
+# {{project_name}}
+
+Rust gRPC 服务（tonic），由 psqc 生成。
+
+```bash
+cargo run --bin server     # 监听 127.0.0.1:50051
+cargo run --bin client 世界 # 另开一个终端
+```
+
+- `proto/greeter.proto` 接口定义，改完重新 `cargo build` 即重新生成
+- `build.rs` 调 `tonic-build`，生成代码通过 `tonic::include_proto!` 引入
+- `src/lib.rs` 里实现 `Greeter` trait；`src/bin/` 下服务端与客户端分开
+- 环境变量：`GRPC_ADDR`、`RUST_LOG`
+
+接前端时可用 `grpc-web` 或 `connect-go` 网关。
+
+作者：{{author}} · 生成于 {{date}}
+'''
+
+".gitignore" = '''
+/target
+.env
+*.log
+'''
+
+"rustfmt.toml" = '''
+edition = "2021"
+max_width = 100
+'''

@@ -1,0 +1,317 @@
+# =====================================================================
+# Electron 桌面应用（electron-vite + electron-builder）
+# =====================================================================
+
+[[template]]
+id = "electron-app"
+name = "Electron 桌面应用"
+language = "TypeScript"
+aliases = ["electron", "electron-vite"]
+tags = ["desktop", "electron", "typescript"]
+default_name = "electron-app"
+requires = ["node", "npm"]
+description = "Electron 主进程 / preload / 渲染进程三层结构，electron-vite 热更新，electron-builder 打包。"
+notes = [
+  "cd {{project_name}}",
+  "npm install",
+  "npm run dev",
+]
+dirs = [
+  "build",
+  "src/renderer/src/assets",
+]
+
+[template.files]
+"package.json" = '''
+{
+  "name": "{{slug}}",
+  "version": "{{version}}",
+  "private": true,
+  "description": "{{project_name}}",
+  "author": "{{author}}",
+  "license": "{{license}}",
+  "main": "./out/main/index.js",
+  "scripts": {
+    "dev": "electron-vite dev",
+    "build": "electron-vite build",
+    "start": "electron-vite preview",
+    "package": "electron-vite build && electron-builder --dir",
+    "dist": "electron-vite build && electron-builder"
+  },
+  "devDependencies": {
+    "@types/node": "^22.7.4",
+    "electron": "^32.1.2",
+    "electron-builder": "^25.0.5",
+    "electron-vite": "^2.3.0",
+    "typescript": "^5.6.2",
+    "vite": "^5.4.8"
+  }
+}
+'''
+
+"electron.vite.config.ts" = '''
+import { resolve } from 'node:path';
+import { defineConfig, externalizeDepsPlugin } from 'electron-vite';
+
+export default defineConfig({
+  main: {
+    plugins: [externalizeDepsPlugin()],
+  },
+  preload: {
+    plugins: [externalizeDepsPlugin()],
+  },
+  renderer: {
+    root: resolve(__dirname, 'src/renderer'),
+    build: {
+      rollupOptions: {
+        input: resolve(__dirname, 'src/renderer/index.html'),
+      },
+    },
+  },
+});
+'''
+
+"electron-builder.yml" = '''
+appId: com.example.{{slug}}
+productName: {{project_name}}
+directories:
+  buildResources: build
+files:
+  - out/**/*
+  - package.json
+win:
+  target: nsis
+mac:
+  target: dmg
+  category: public.app-category.developer-tools
+linux:
+  target: AppImage
+  category: Development
+'''
+
+"tsconfig.json" = '''
+{
+  "files": [],
+  "references": [{ "path": "./tsconfig.node.json" }, { "path": "./tsconfig.web.json" }]
+}
+'''
+
+"tsconfig.node.json" = '''
+{
+  "compilerOptions": {
+    "composite": true,
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "strict": true,
+    "skipLibCheck": true,
+    "types": ["node", "electron-vite/node"],
+    "outDir": "./out/types-node"
+  },
+  "include": ["electron.vite.config.ts", "src/main/**/*", "src/preload/**/*"]
+}
+'''
+
+"tsconfig.web.json" = '''
+{
+  "compilerOptions": {
+    "composite": true,
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "strict": true,
+    "skipLibCheck": true,
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "outDir": "./out/types-web"
+  },
+  "include": ["src/renderer/**/*"]
+}
+'''
+
+"src/main/index.ts" = '''
+import { app, BrowserWindow, ipcMain, shell } from 'electron';
+import { join } from 'node:path';
+
+function createWindow(): BrowserWindow {
+  const win = new BrowserWindow({
+    width: 1080,
+    height: 720,
+    minWidth: 800,
+    minHeight: 560,
+    show: false,
+    autoHideMenuBar: true,
+    webPreferences: {
+      preload: join(__dirname, '../preload/index.js'),
+      sandbox: false,
+      contextIsolation: true,
+      nodeIntegration: false,
+    },
+  });
+
+  win.on('ready-to-show', () => win.show());
+
+  // 外链走系统浏览器，不在应用内打开
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    void shell.openExternal(url);
+    return { action: 'deny' };
+  });
+
+  if (process.env.ELECTRON_RENDERER_URL) {
+    void win.loadURL(process.env.ELECTRON_RENDERER_URL);
+  } else {
+    void win.loadFile(join(__dirname, '../renderer/index.html'));
+  }
+
+  return win;
+}
+
+ipcMain.handle('app:info', () => ({
+  name: '{{project_name}}',
+  version: app.getVersion(),
+  electron: process.versions.electron,
+  chrome: process.versions.chrome,
+  node: process.versions.node,
+  platform: process.platform,
+}));
+
+app.whenReady().then(() => {
+  createWindow();
+  app.on('activate', () => {
+    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+  });
+});
+
+app.on('window-all-closed', () => {
+  if (process.platform !== 'darwin') app.quit();
+});
+'''
+
+"src/preload/index.ts" = '''
+import { contextBridge, ipcRenderer } from 'electron';
+
+export interface AppInfo {
+  name: string;
+  version: string;
+  electron: string;
+  chrome: string;
+  node: string;
+  platform: string;
+}
+
+const api = {
+  info: (): Promise<AppInfo> => ipcRenderer.invoke('app:info'),
+};
+
+contextBridge.exposeInMainWorld('api', api);
+
+export type PreloadApi = typeof api;
+'''
+
+"src/renderer/index.html" = '''
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'"
+    />
+    <title>{{project_name}}</title>
+  </head>
+  <body>
+    <div id="app"></div>
+    <script type="module" src="./src/main.ts"></script>
+  </body>
+</html>
+'''
+
+"src/renderer/src/main.ts" = '''
+import './style.css';
+import type { PreloadApi } from '../../preload/index';
+
+declare global {
+  interface Window {
+    api: PreloadApi;
+  }
+}
+
+const app = document.querySelector<HTMLDivElement>('#app')!;
+
+app.innerHTML = `
+  <h1>{{project_name}}</h1>
+  <p class="lead">Electron + Vite，改动即时热更新。</p>
+  <button id="info">读取运行时信息</button>
+  <pre id="out"></pre>
+`;
+
+document.querySelector<HTMLButtonElement>('#info')!.addEventListener('click', async () => {
+  const info = await window.api.info();
+  document.querySelector<HTMLPreElement>('#out')!.textContent = JSON.stringify(info, null, 2);
+});
+'''
+
+"src/renderer/src/style.css" = '''
+:root {
+  color-scheme: light dark;
+  font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+
+body {
+  margin: 0;
+  padding: 28px;
+}
+
+h1 {
+  margin: 0 0 6px;
+}
+
+.lead {
+  color: #6b7280;
+  margin-top: 0;
+}
+
+button {
+  padding: 8px 16px;
+  cursor: pointer;
+}
+
+pre {
+  margin-top: 16px;
+  padding: 12px;
+  border-radius: 8px;
+  background: rgba(127, 127, 127, 0.12);
+  overflow: auto;
+}
+'''
+
+"README.md" = '''
+# {{project_name}}
+
+Electron 桌面应用，由 psqc 生成。
+
+```bash
+npm install
+npm run dev      # 开发（渲染进程热更新）
+npm run build    # 产出 out/
+npm run dist     # 打包安装包（electron-builder）
+```
+
+## 三层结构
+
+- `src/main/` 主进程：窗口、IPC、系统能力
+- `src/preload/` 预加载：用 `contextBridge` 暴露受控 API
+- `src/renderer/` 渲染进程：普通 Web 页面，`window.api` 调用主进程
+
+安全默认：`nodeIntegration: false`、`contextIsolation: true`、外链交给系统浏览器。
+
+作者：{{author}} · 生成于 {{date}}
+'''
+
+".gitignore" = '''
+node_modules
+out
+dist
+release
+*.log
+.DS_Store
+'''

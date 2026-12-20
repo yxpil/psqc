@@ -1,0 +1,202 @@
+# =====================================================================
+# 纯 C 项目（CMake + CTest）
+# =====================================================================
+
+[[template]]
+id = "c-project"
+name = "C 项目（CMake）"
+language = "C"
+aliases = ["c", "c11", "cmake-c"]
+tags = ["c", "cmake", "native"]
+default_name = "c-app"
+requires = ["cmake"]
+description = "C11 工程：静态库 + 可执行文件 + CTest 测试、严格警告、跨 MSVC/GCC/Clang。"
+notes = [
+  "cd {{project_name}}",
+  "cmake -S . -B build",
+  "cmake --build build",
+  "ctest --test-dir build --output-on-failure",
+]
+dirs = [
+  "include/{{snake}}",
+  "src",
+  "tests",
+]
+
+[template.files]
+"CMakeLists.txt" = '''
+cmake_minimum_required(VERSION 3.20)
+project({{slug}} VERSION {{version}} LANGUAGES C)
+
+set(CMAKE_C_STANDARD 11)
+set(CMAKE_C_STANDARD_REQUIRED ON)
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+
+if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+  set(CMAKE_BUILD_TYPE Debug CACHE STRING "构建类型" FORCE)
+endif()
+
+# 核心静态库
+add_library({{snake}} STATIC src/greet.c)
+target_include_directories({{snake}} PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
+target_compile_options({{snake}} PRIVATE
+  $<$<C_COMPILER_ID:MSVC>:/W4>
+  $<$<NOT:$<C_COMPILER_ID:MSVC>>:-Wall;-Wextra;-Wpedantic>
+)
+
+# 可执行文件
+add_executable({{slug}} src/main.c)
+target_link_libraries({{slug}} PRIVATE {{snake}})
+
+# 测试
+enable_testing()
+add_executable(test_greet tests/test_greet.c)
+target_link_libraries(test_greet PRIVATE {{snake}})
+add_test(NAME greet COMMAND test_greet)
+
+install(TARGETS {{slug}} RUNTIME DESTINATION bin)
+'''
+
+"include/{{snake}}/greet.h" = '''
+#ifndef {{snake_upper}}_GREET_H
+#define {{snake_upper}}_GREET_H
+
+#include <stddef.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/**
+ * 把问候语写入 buf，保证以 '\0' 结尾。
+ *
+ * @param buf  输出缓冲区
+ * @param size 缓冲区大小（字节）
+ * @param name 问候对象，NULL 或空串时使用 "world"
+ * @return 成功返回写入的字符数（不含结尾 '\0'），失败返回 -1
+ */
+int greet_format(char *buf, size_t size, const char *name);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* {{snake_upper}}_GREET_H */
+'''
+
+"src/greet.c" = '''
+#include "{{snake}}/greet.h"
+
+#include <stdio.h>
+#include <string.h>
+
+int greet_format(char *buf, size_t size, const char *name)
+{
+    if (buf == NULL || size == 0) {
+        return -1;
+    }
+
+    const char *target = (name == NULL || name[0] == '\0') ? "world" : name;
+    int written = snprintf(buf, size, "Hello, %s!", target);
+    if (written < 0 || (size_t)written >= size) {
+        buf[0] = '\0';
+        return -1;
+    }
+    return written;
+}
+'''
+
+"src/main.c" = '''
+#include <stdio.h>
+
+#include "{{snake}}/greet.h"
+
+int main(int argc, char **argv)
+{
+    char buf[128];
+    const char *name = (argc > 1) ? argv[1] : NULL;
+
+    if (greet_format(buf, sizeof buf, name) < 0) {
+        fprintf(stderr, "生成问候语失败\n");
+        return 1;
+    }
+
+    puts(buf);
+    return 0;
+}
+'''
+
+"tests/test_greet.c" = '''
+#include <stdio.h>
+#include <string.h>
+
+#include "{{snake}}/greet.h"
+
+static int failures = 0;
+
+static void expect_str(const char *actual, const char *expected, const char *label)
+{
+    if (strcmp(actual, expected) != 0) {
+        fprintf(stderr, "FAIL %s: got \"%s\", want \"%s\"\n", label, actual, expected);
+        failures++;
+    }
+}
+
+int main(void)
+{
+    char buf[64];
+
+    greet_format(buf, sizeof buf, "psqc");
+    expect_str(buf, "Hello, psqc!", "普通名字");
+
+    greet_format(buf, sizeof buf, NULL);
+    expect_str(buf, "Hello, world!", "空名字回落");
+
+    if (greet_format(buf, 4, "psqc") != -1) {
+        fprintf(stderr, "FAIL 缓冲区不足应返回 -1\n");
+        failures++;
+    }
+
+    if (failures == 0) {
+        puts("ok");
+        return 0;
+    }
+    return 1;
+}
+'''
+
+"README.md" = '''
+# {{project_name}}
+
+C11 工程（CMake + CTest），由 psqc 生成。
+
+```bash
+cmake -S . -B build
+cmake --build build
+ctest --test-dir build --output-on-failure
+./build/{{slug}} psqc
+```
+
+- `include/{{snake}}/` 对外头文件
+- `src/` 实现与入口
+- `tests/` 简单断言测试，`add_test` 注册进 CTest
+
+作者：{{author}} · 生成于 {{date}}
+'''
+
+".gitignore" = '''
+build/
+cmake-build-*/
+*.o
+*.obj
+*.exe
+compile_commands.json
+.cache/
+'''
+
+".clang-format" = '''
+BasedOnStyle: LLVM
+IndentWidth: 4
+ColumnLimit: 100
+BreakBeforeBraces: Allman
+'''

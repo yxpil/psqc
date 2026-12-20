@@ -14,9 +14,9 @@ use ratatui::Frame;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-// 调色板（青色主题，与命令行一致）
-const BG: Color = Color::Rgb(10, 21, 24);
-const PANEL_SEL: Color = Color::Rgb(17, 54, 62);
+// 调色板（纯黑底 + 青色强调）
+const BG: Color = Color::Black;
+const PANEL_SEL: Color = Color::Rgb(12, 46, 54);
 const TEXT: Color = Color::Rgb(224, 242, 245);
 const MUTED: Color = Color::Rgb(122, 150, 156);
 const ACCENT_C: Color = Color::Rgb(56, 190, 200);
@@ -564,7 +564,7 @@ fn shimmer_spans(text: &str, phase: f64) -> Vec<Span<'static>> {
         }
         let k = (1.0 - d / 0.3).clamp(0.0, 1.0);
         let k = k * k * (3.0 - 2.0 * k);
-        let (r, g, b) = mix((168, 88, 62), ACCENT_LIGHT, k);
+        let (r, g, b) = mix((34, 116, 126), ACCENT_LIGHT, k);
         out.push(Span::styled(
             ch.to_string(),
             Style::default().fg(Color::Rgb(r, g, b)).add_modifier(Modifier::BOLD),
@@ -869,12 +869,12 @@ fn draw_preview_pane(frame: &mut Frame, rect: Rect, st: &mut State, wide: bool) 
     let block = if wide {
         Block::default()
             .borders(Borders::LEFT)
-            .border_style(Style::default().fg(Color::Rgb(58, 54, 50)))
+            .border_style(Style::default().fg(Color::Rgb(38, 60, 66)))
             .padding(Padding::new(2, 1, 0, 0))
     } else {
         Block::default()
             .borders(Borders::TOP)
-            .border_style(Style::default().fg(Color::Rgb(58, 54, 50)))
+            .border_style(Style::default().fg(Color::Rgb(38, 60, 66)))
             .padding(Padding::new(1, 1, 0, 0))
     };
     let inner = block.inner(rect);
@@ -898,7 +898,7 @@ fn draw_preview_pane(frame: &mut Frame, rect: Rect, st: &mut State, wide: bool) 
     lines.push(Line::from(bold_styled(t.display_name().to_string(), TEXT)));
     lines.push(Line::from(""));
     for l in wrap_plain(&t.description, w) {
-        lines.push(Line::from(styled(l, Color::Rgb(186, 181, 173))));
+        lines.push(Line::from(styled(l, Color::Rgb(176, 200, 205))));
     }
     lines.push(Line::from(""));
 
@@ -929,7 +929,7 @@ fn draw_preview_pane(frame: &mut Frame, rect: Rect, st: &mut State, wide: bool) 
         }
     }
 
-    lines.push(Line::from(styled("─".repeat(w), Color::Rgb(58, 54, 50))));
+    lines.push(Line::from(styled("─".repeat(w), Color::Rgb(38, 60, 66))));
     lines.push(Line::from(styled("结构预览", ACCENT_C)));
 
     let remaining = inner.height as usize - lines.len().min(inner.height as usize);
@@ -978,7 +978,7 @@ fn tree_line(raw: &str, is_root: bool) -> Line<'static> {
     };
     let suffix = if is_dir { "/" } else { "" };
     Line::from(vec![
-        styled(prefix.to_string(), Color::Rgb(88, 83, 78)),
+        styled(prefix.to_string(), Color::Rgb(96, 130, 136)),
         Span::styled(name.to_string(), name_style),
         styled(suffix.to_string(), BLUE),
     ])
@@ -1036,7 +1036,7 @@ fn draw_name(frame: &mut Frame, area: Rect, st: &State, phase: f64) {
                 ]));
                 lines.push(Line::from(""));
                 for l in wrap_plain(&t.description, area.width.saturating_sub(4) as usize).into_iter().take(4) {
-                    lines.push(Line::from(vec![styled("  ", MUTED), styled(l, Color::Rgb(186, 181, 173))]));
+                    lines.push(Line::from(vec![styled("  ", MUTED), styled(l, Color::Rgb(176, 200, 205))]));
                 }
             }
         }
@@ -1050,14 +1050,14 @@ fn draw_name(frame: &mut Frame, area: Rect, st: &State, phase: f64) {
             lines.push(Line::from(""));
             lines.push(Line::from(styled(
                 "  文本文件会渲染 {{变量}} 并做智能名称替换；二进制原样复制；自动遵守 .gitignore / .psqcignore / .psqc.toml",
-                Color::Rgb(186, 181, 173),
+                Color::Rgb(176, 200, 205),
             )));
         }
         None => {}
     }
 
     lines.push(Line::from(""));
-    lines.push(Line::from(styled("  ────────────────────────────────────────────", Color::Rgb(58, 54, 50))));
+    lines.push(Line::from(styled("  ────────────────────────────────────────────", Color::Rgb(38, 60, 66))));
     lines.push(Line::from(""));
 
     // 工程名输入
@@ -1141,15 +1141,15 @@ fn draw_folder(frame: &mut Frame, area: Rect, st: &State, phase: f64) {
     ]));
     lines.push(Line::from(styled(
         "  扫描时自动忽略 .git / node_modules / target / build 等，遵守 .gitignore 与 .psqcignore",
-        Color::Rgb(186, 181, 173),
+        Color::Rgb(176, 200, 205),
     )));
     lines.push(Line::from(styled(
         "  文本文件里的文件夹名会被智能替换为占位符（如 my-shop → {{slug}}），二进制文件原样复制",
-        Color::Rgb(186, 181, 173),
+        Color::Rgb(176, 200, 205),
     )));
     lines.push(Line::from(styled(
         "  可选的 .psqc.toml 能设置 id / name / language / aliases / tags / exclude / smart = false",
-        Color::Rgb(186, 181, 173),
+        Color::Rgb(176, 200, 205),
     )));
     lines.push(Line::from(""));
     lines.push(Line::from(""));

@@ -19,3 +19,7 @@
 /dist/errors.toml
 /packaging/pypi/psqc/data/templates/
 /packaging/pypi/psqc/data/*.toml
+/packaging/npm/psqc.toml
+/packaging/npm/dependencies.toml
+/packaging/npm/errors.toml
+/dist/*.zip

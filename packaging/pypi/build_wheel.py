@@ -18,7 +18,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 NAME = "psqc"
-VERSION = "2.8.0"
+VERSION = "2.8.1"
 DIST_INFO = f"{NAME}-{VERSION}.dist-info"
 
 TEMPLATE_COUNT = 154

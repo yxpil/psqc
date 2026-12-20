@@ -3,6 +3,7 @@
 
 use crate::model::{Defaults, Template};
 use crate::scaffold::{normalize_rel, Plan};
+use crate::shortcuts;
 use crate::vars::{pascal_case, slugify, Vars};
 use anyhow::{bail, Context, Result};
 use base64::Engine as _;
@@ -1188,6 +1189,13 @@ pub fn build_folder_plan(
             .collect()
     };
     let template_name = meta.localized_name(&folder_name);
+
+    // 文件夹模板同样补跨平台快捷脚本；文件夹里已有的同名脚本优先。
+    for (path, content) in shortcuts::generate(&id, &notes, &files) {
+        if !dirs.iter().any(|d| d == &path) && !binary_files.iter().any(|(p, _)| p == &path) {
+            files.push((path, content));
+        }
+    }
 
     Ok(Plan {
         template_id: id,

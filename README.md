@@ -197,6 +197,39 @@ psqc run vite-react -d shop         # 之后在 shop 里补跑依赖安装
 4. 当前目录的 `templates\`（项目级覆盖）
 
 把 exe 和 `templates\` 一起拷给别人，对方改 `.toml` 就能改模板、加模板；`psqc list` 会显示「内置 N · 自定义 M」。配置文件 `psqc.toml` 也在 exe 同级，改默认作者、groupId、语言等立即生效。
+
+### 编译 / 启动快捷脚本（Windows + macOS/Linux）
+
+每个生成出来的工程都会自动带一套快捷脚本，不用先打开 IDE，也不用记命令：
+
+| 文件 | 作用 |
+| --- | --- |
+| `build.bat` / `build.sh` | 装依赖 + 编译（Rust/Go/Java/C++ 等会带对应构建命令） |
+| `run.bat` / `run.sh` | 装依赖 + 启动开发服务 / 可执行程序 |
+| `test.bat` / `test.sh` | 模板有测试命令时才生成 |
+| `clean.bat` / `clean.sh` | 模板有清理命令时才生成 |
+
+命令来源有两层：
+
+1. 模板 `notes` 里的安装 / 构建 / 启动命令（会自动跳过 `cd`、`curl` 健康检查、中文说明和 `<安装路径>` 占位符）；
+2. 再按生成出来的文件补生态默认值，例如 `package.json` 的 `scripts.build/dev`、`Cargo.toml`、`go.mod`、`pom.xml`、`CMakeLists.txt`、`pyproject.toml`、`pubspec.yaml` 等。
+
+不同系统写法不同：Windows 是 `.bat`（`cd /d "%~dp0"`、`call`、`if errorlevel 1`），macOS/Linux 是 `.sh`（`set -e`、`cd "$(dirname "$0")"`，Unix 上自动加可执行位）。虚拟环境会按平台切换成 `.venv\Scripts\activate.bat` 或 `. .venv/bin/activate`，Gradle/Maven wrapper 也会切成 `gradlew.bat` / `./gradlew`。
+
+```powershell
+cd shop
+.\build.bat        # Windows 构建
+.\run.bat          # Windows 启动
+```
+
+```bash
+cd shop
+./build.sh         # macOS / Linux 构建
+./run.sh           # macOS / Linux 启动
+```
+
+这些脚本是普通文件，生成后可以随手改；模板里如果已经有同名 `build.bat` / `run.sh`，psqc 会保留模板自带版本，不会覆盖。
+
 ## 3. 界面语言与多语言
 
 界面文案支持 **10 种语言**：中文、English、日本語、한국어、Español、Português、Français、Deutsch、Русский、Italiano。
@@ -728,6 +761,7 @@ src/
 ├── smart.rs     智能匹配：同义词、停用词、子序列模糊、编辑距离纠错
 ├── folder.rs    文件夹模板：忽略规则、智能名称替换、打包/注册
 ├── scaffold.rs  生成计划、路径安全校验、落盘、sync
+├── shortcuts.rs 生成跨平台 build/run/test/clean 快捷脚本（notes + 文件特征推断）
 ├── history.rs   生成历史与安全撤销
 ├── anim.rs      终端动效：spinner、扫光、进度条、逐行浮现
 ├── tui.rs       Ratatui 交互式选择器

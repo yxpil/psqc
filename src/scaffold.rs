@@ -1,6 +1,7 @@
 //! 生成计划与落盘（文本 / 二进制 / 从文件夹直接复制）
 
 use crate::model::{Defaults, Template};
+use crate::shortcuts;
 use crate::vars::Vars;
 use anyhow::{bail, Context, Result};
 use base64::Engine as _;
@@ -214,7 +215,7 @@ impl Plan {
             }
         }
 
-        let notes = tpl
+        let notes: Vec<String> = tpl
             .localized_notes()
             .iter()
             .map(|n| vars.render(n, &mut BTreeSet::new()))
@@ -224,6 +225,13 @@ impl Plan {
                     .map(|n| vars.render(n, &mut BTreeSet::new()))
             }))
             .collect();
+
+        // 生成跨平台快捷脚本；模板自带的同名脚本优先，不覆盖。
+        for (path, content) in shortcuts::generate(&tpl.id, &notes, &files) {
+            if !dirs.iter().any(|d| d == &path) && !binary_files.iter().any(|(p, _)| p == &path) {
+                files.push((path, content));
+            }
+        }
 
         Ok(Self {
             template_id: tpl.id.clone(),
@@ -362,10 +370,12 @@ pub fn execute_with(
             } else {
                 std::fs::write(&p, content)
                     .with_context(|| format!("写入失败：{}", p.display()))?;
+                mark_script_executable(&p);
                 summary.updated_files += 1;
             }
         } else {
             std::fs::write(&p, content).with_context(|| format!("写入失败：{}", p.display()))?;
+            mark_script_executable(&p);
             summary.created_files += 1;
             summary.created_paths.push(rel.clone());
         }
@@ -404,10 +414,12 @@ pub fn execute_with(
                 summary.skipped_files += 1;
             } else {
                 std::fs::write(&p, &data).with_context(|| format!("写入失败：{}", p.display()))?;
+                mark_script_executable(&p);
                 summary.updated_files += 1;
             }
         } else {
             std::fs::write(&p, &data).with_context(|| format!("写入失败：{}", p.display()))?;
+            mark_script_executable(&p);
             summary.created_files += 1;
             summary.created_paths.push(rel.clone());
         }
@@ -437,6 +449,25 @@ pub fn execute_with(
 
     summary.elapsed_ms = started.elapsed().as_millis();
     Ok(summary)
+}
+
+/// 在 Unix 上让生成的 `.sh` 直接可执行；Windows 不需要。
+pub(crate) fn mark_script_executable(path: &Path) {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        if path.extension().and_then(|e| e.to_str()) == Some("sh") {
+            if let Ok(meta) = std::fs::metadata(path) {
+                let mut perms = meta.permissions();
+                perms.set_mode(0o755);
+                let _ = std::fs::set_permissions(path, perms);
+            }
+        }
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = path;
+    }
 }
 
 fn ensure_parent(p: &Path, summary: &mut Summary) -> Result<()> {
@@ -493,6 +524,7 @@ pub fn sync(
                     }
                     std::fs::write(&p, &data)
                         .with_context(|| format!("写入失败：{}", p.display()))?;
+                    mark_script_executable(&p);
                 }
             } else {
                 let old = std::fs::read(&p).unwrap_or_default();
@@ -504,6 +536,7 @@ pub fn sync(
                     if overwrite && !dry_run {
                         std::fs::write(&p, &data)
                             .with_context(|| format!("写入失败：{}", p.display()))?;
+                        mark_script_executable(&p);
                         sum.updated += 1;
                     }
                 }

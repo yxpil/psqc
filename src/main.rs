@@ -12,6 +12,7 @@ mod model;
 mod pkg;
 mod runner;
 mod scaffold;
+mod shortcuts;
 mod smart;
 mod tree;
 mod tui;

@@ -1,6 +1,6 @@
 # psqc — Project Structure Quick Creator
 
-> 一条命令，把「规范工程目录」直接铺好。**138 个内置模板**（Java / Spring Boot / Quarkus / JavaFX、React / Vue / Next / Nuxt / Remix / SvelteKit / Angular、Node / Nest / Fastify / Hono / Bun / Socket.IO / BullMQ、FastAPI / Flask / Django / Scrapy / PyTorch / Streamlit / Gradio、Rust / Axum / Actix / Tauri / Bevy / Embassy、Go / Gin / Echo / gRPC、C#、Kotlin、Flutter / React Native / 小程序、PHP / WordPress、Ruby / Swift、Godot / Pygame、**MicroPython / CircuitPython / ESP-IDF / STM32 / Pico SDK / Zephyr / AVR / 8051 / Arduino / FPGA**、CUDA、R、Clojure、Bash、PowerShell、Blender、Helm、Ansible、LaTeX / Typst、Zig / Nim、Docker / Terraform / Kustomize、Fortran / COBOL / Ada / Elixir / Erlang / Haskell / OCaml / F# / Crystal / Odin / V / Julia / Perl / Prolog / Racket / Tcl / D / Scala / Groovy / Solidity / NASM / Vala ……），全部编译进一个 exe，**零依赖、离线可用**。
+> 一条命令，把「规范工程目录」直接铺好。**150 个内置模板**（Java / Spring Boot / Quarkus / JavaFX、React / Vue / Next / Nuxt / Remix / SvelteKit / Angular、Node / Nest / Fastify / Hono / Bun / Socket.IO / BullMQ、FastAPI / Flask / Django / Scrapy / PyTorch / Streamlit / Gradio、Rust / Axum / Actix / Tauri / Bevy / Embassy、Go / Gin / Echo / gRPC、C#、Kotlin、Flutter / React Native / 小程序、PHP / WordPress、Ruby / Swift、Godot / Pygame、**MicroPython / CircuitPython / ESP-IDF / STM32 / Pico SDK / Zephyr / AVR / 8051 / Arduino / FPGA**、CUDA、R、Clojure、Bash、PowerShell、Blender、Helm、Ansible、LaTeX / Typst、Zig / Nim、Docker / Terraform / Kustomize、Fortran / COBOL / Ada / Elixir / Erlang / Haskell / OCaml / F# / Crystal / Odin / V / Julia / Perl / Prolog / Racket / Tcl / D / Scala / Groovy / Solidity / NASM / MASM / TASM / 6502 / Z80 / 68000 / Game Boy / Vala ……），全部编译进一个 exe，**零依赖、离线可用**。
 
 还能**把任意文件夹直接当模板**、交互式 TUI 选择器、智能模糊搜索与拼写纠错、扫光/进度条/逐行浮现的终端动效、生成历史与安全撤销，以及**生成后自动装依赖 / 起服务**（--run，缺工具会告诉你装什么）。
 
@@ -321,7 +321,7 @@ psqc my-template shop                # 注册后即可像内置模板一样使�
 
 > 二进制文件默认不打包（只记录结构）；需要连图片/字体一起带走时加 `--binary`。
 
-## 7. 内置模板（138 个）
+## 7. 内置模板（150 个）
 
 > 生成永远不需要工具链（纯文本落盘）；只有 `composer` / `bundle` / `swift build` / `terraform` / `kubectl` / `docker compose` 这些运行步骤需要对应环境，`psqc doctor` 会列出本机缺什么。
 
@@ -468,6 +468,24 @@ psqc my-template shop                # 注册后即可像内置模板一样使�
 | `solidity-contract` | Solidity | Foundry 合约（fuzz 测试 + 部署脚本） | `solidity` `foundry` |
 | `asm-nasm` | Assembly | x86-64 NASM（Makefile 链接） | `asm` `nasm` `assembly` |
 | `vala-gtk` | Vala | Vala + GTK4 + Meson | `vala` `gtk-vala` |
+
+### 复古汇编 / 老平台（legacy-asm.toml）
+
+| ID | 平台 | 说明 | 别名 |
+| --- | --- | --- | --- |
+| `masm-dos` | x86 DOS | MASM 6.11 的 16 位 DOS `.COM`（TINY 模型 + build.bat） | `masm` `dos-asm` `msdos` |
+| `tasm-dos` | x86 DOS | Borland TASM / TLINK 16 位工程 | `tasm` `tlink` `borland` |
+| `dos-com` | x86 DOS | NASM 16 位 `.COM` + Makefile + DOSBox 配置 | `nasm16` `dos` `com` |
+| `asm-8086-boot` | x86 实模式 | 8086 引导扇区（512 字节，QEMU 直接启动） | `boot` `bootloader` `mbr` `8086` |
+| `asm-6502` | 6502 | cc65 工具链通用 ROM（$8000 起，含向量表） | `6502` `cc65` `ca65` |
+| `asm-nes` | NES / 6502 | iNES 头 + PPU 初始化 + 调色板 + 命名表 | `nes` `famicom` `6502-nes` |
+| `asm-c64` | Commodore 64 | ACME 汇编 PRG，BASIC `SYS 2061` 引导 | `c64` `commodore` `acme` |
+| `asm-z80` | ZX Spectrum | sjasmplus 生成 `.sna` 快照，ROM 打印例程 | `z80` `zx` `spectrum` `sjasmplus` |
+| `asm-68000` | Motorola 68000 | vasm68k 裸机二进制 + S-record | `68000` `m68k` `vasm` `amiga` |
+| `asm-arm32` | ARM32 | arm-none-eabi 裸机，QEMU versatilepb PL011 串口 | `arm32` `arm-asm` `versatilepb` |
+| `asm-mips` | MIPS32 | mips-linux-gnu 裸机，QEMU malta 16550 串口 | `mips` `mips32` `malta` |
+| `asm-gameboy` | Game Boy | RGBDS（rgbasm/link/rgbfix），清 VRAM + 开 LCD | `gameboy` `gb` `rgbds` `dmg` |
+
 ### 工程化 / Monorepo / CI
 
 | ID | 语言 | 说明 | 别名 |

@@ -1,0 +1,1358 @@
+# =====================================================================
+# 老派汇编：MASM / TASM / DOS COM / 8086 引导扇区 / 6502 / NES /
+# C64 / Z80 / 68000 / ARM32 / MIPS32 / Game Boy
+#
+# 这些模板面向复古平台、裸机与教学场景；工具链不要求 IDE。
+# =====================================================================
+
+[[template]]
+id = "masm-dos"
+name = "MASM 16 位 DOS（.COM）"
+language = "Assembly"
+aliases = ["masm", "masm16", "dos-masm", "msdos"]
+tags = ["assembly", "legacy", "dos", "x86", "16bit", "masm"]
+default_name = "masm-dos"
+requires = ["ml", "dosbox"]
+description = "MASM 6.11 的 16 位 DOS .COM 骨架：TINY 模型、INT 21h 输出、build.bat 一键汇编链接，配 DOSBox 运行配置。"
+notes = ["cd {{project_name}}", "build.bat", "dosbox"]
+
+[template.files]
+"README.md" = '''
+# {{project_name}}
+
+{{description}}
+
+## 构建
+
+需要 MASM 6.11 的 `ml.exe` 与 `link.exe`（16 位版本），推荐放在 DOSBox 的 DOS 环境里执行：
+
+```bat
+build.bat
+```
+
+产物：`build\{{slug}}.com`。
+
+## 运行
+
+```bat
+dosbox
+```
+
+`dosbox.conf` 已把当前目录挂成 C:，进入后执行：
+
+```bat
+C:
+cd build
+{{slug}}.com
+```
+
+## 说明
+
+- `.MODEL TINY` + `ORG 100h` 生成单段 .COM；
+- 字符串以 `$` 结尾，走 DOS 的 09h 功能；
+- 退出用 4Ch，返回码 0。
+'''
+
+"build.bat" = '''
+@echo off
+setlocal
+if not exist build mkdir build
+
+ml /nologo /c /AT /Zi /Fo build\hello.obj src\hello.asm
+if errorlevel 1 goto :fail
+
+link /nologo /TINY build\hello.obj, build\{{slug}}.com;
+if errorlevel 1 goto :fail
+
+echo.
+echo OK: build\{{slug}}.com
+exit /b 0
+
+:fail
+echo BUILD FAILED
+exit /b 1
+'''
+
+"dosbox.conf" = '''
+[autoexec]
+mount c .
+c:
+echo MASM build directory mounted at C:
+'''
+
+"src/hello.asm" = '''
+; {{project_name}} - MASM 16-bit DOS .COM
+.MODEL TINY
+.CODE
+ORG 100h
+
+start:
+    mov ah, 09h
+    mov dx, OFFSET msg
+    int 21h
+
+    mov ax, 4C00h
+    int 21h
+
+msg db 'Hello from {{project_name}}!', 0Dh, 0Ah, '$'
+
+END start
+'''
+
+".gitignore" = '''
+build/
+*.obj
+*.map
+'''
+
+[[template]]
+id = "tasm-dos"
+name = "TASM 16 位 DOS（.COM）"
+language = "Assembly"
+aliases = ["tasm", "turbo-asm", "dos-tasm", "borland-asm"]
+tags = ["assembly", "legacy", "dos", "x86", "16bit", "tasm"]
+default_name = "tasm-dos"
+requires = ["tasm", "tlink", "dosbox"]
+description = "Borland TASM 4/5 的 16 位 DOS .COM 骨架：IDEAL 之外的经典 MASM 语法、build.bat 汇编与 tlink /t。"
+notes = ["cd {{project_name}}", "build.bat", "dosbox"]
+
+[template.files]
+"README.md" = '''
+# {{project_name}}
+
+{{description}}
+
+## 构建
+
+需要 Borland TASM 4.1/5.0 与 TLINK（16 位），在 DOSBox 里执行：
+
+```bat
+build.bat
+```
+
+产物：`build\{{slug}}.com`。
+
+## 运行
+
+```bat
+dosbox
+```
+
+进入 DOSBox 后：
+
+```bat
+C:
+cd build
+{{slug}}.com
+```
+
+## 说明
+
+`tlink /t` 直接生成 .COM；代码段从 `ORG 100h` 开始，字符串以 `$` 结束。
+'''
+
+"build.bat" = '''
+@echo off
+setlocal
+if not exist build mkdir build
+
+tasm /zi /w2 src\hello.asm, build\hello.obj
+if errorlevel 1 goto :fail
+
+tlink /t /x build\hello.obj, build\{{slug}}.com
+if errorlevel 1 goto :fail
+
+echo.
+echo OK: build\{{slug}}.com
+exit /b 0
+
+:fail
+echo BUILD FAILED
+exit /b 1
+'''
+
+"dosbox.conf" = '''
+[autoexec]
+mount c .
+c:
+'''
+
+"src/hello.asm" = '''
+; {{project_name}} - TASM 16-bit DOS .COM
+.model tiny
+.code
+org 100h
+
+start:
+    mov ah, 9
+    lea dx, msg
+    int 21h
+
+    mov ax, 4C00h
+    int 21h
+
+msg db 'Hello from {{project_name}}!', 13, 10, '$'
+
+end start
+'''
+
+".gitignore" = '''
+build/
+*.obj
+*.map
+'''
+
+[[template]]
+id = "dos-com"
+name = "DOS .COM（NASM 16 位）"
+language = "Assembly"
+aliases = ["dos", "com", "dos-com", "nasm16", "msdos"]
+tags = ["assembly", "legacy", "dos", "x86", "16bit", "nasm"]
+default_name = "dos-com"
+requires = ["nasm", "dosbox"]
+description = "NASM 的 16 位 DOS .COM：ORG 100h、INT 21h 字符串输出、Makefile 与 DOSBox 运行说明，Windows/Linux 都能汇编。"
+notes = ["cd {{project_name}}", "make", "dosbox -c 'mount c build' -c 'c:' -c '{{slug}}.COM' -c 'exit'"]
+
+[template.files]
+"README.md" = '''
+# {{project_name}}
+
+{{description}}
+
+## 构建
+
+```bash
+make            # nasm -f bin
+```
+
+产物：`build/{{slug}}.COM`。
+
+## 运行
+
+```bash
+dosbox -c "mount c build" -c "c:" -c "{{slug}}.COM" -c "exit"
+```
+
+Linux 下把 `dosbox` 换成 `dosbox-x` 也可以。
+
+## 说明
+
+- `bits 16` + `org 0x100`；
+- 只依赖 BIOS/DOS 中断，不需要链接器；
+- 字符串用 `$` 结尾，走 INT 21h/AH=09h。
+'''
+
+"Makefile" = '''
+NASM ?= nasm
+OUT  := build/{{slug}}.COM
+
+.PHONY: all run clean
+
+all: $(OUT)
+
+$(OUT): src/hello.asm
+	mkdir -p build
+	$(NASM) -f bin -o $@ $<
+
+run: $(OUT)
+	dosbox -c "mount c build" -c "c:" -c "{{slug}}.COM" -c "exit"
+
+clean:
+	rm -rf build
+'''
+
+"src/hello.asm" = '''
+; {{project_name}} - NASM 16-bit DOS .COM
+bits 16
+org 0x100
+
+start:
+    mov ah, 0x09
+    mov dx, msg
+    int 0x21
+
+    mov ax, 0x4C00
+    int 0x21
+
+msg db "Hello from {{project_name}}!", 13, 10, "$"
+'''
+
+".gitignore" = '''
+build/
+'''
+
+[[template]]
+id = "asm-8086-boot"
+name = "8086 引导扇区（NASM）"
+language = "Assembly"
+aliases = ["boot", "bootsector", "mbr", "8086", "x86-boot"]
+tags = ["assembly", "legacy", "bootloader", "x86", "baremetal", "osdev"]
+default_name = "asm-8086-boot"
+requires = ["nasm", "qemu"]
+description = "512 字节 8086 引导扇区：BIOS INT 10h 打印、0xAA55 签名、QEMU 直接启动，适合学习实模式与自制 OS 第一步。"
+notes = ["cd {{project_name}}", "make", "make run"]
+
+[template.files]
+"README.md" = '''
+# {{project_name}}
+
+{{description}}
+
+## 构建与运行
+
+```bash
+make        # nasm -f bin，检查 512 字节
+make run    # qemu-system-i386 从软盘镜像启动
+```
+
+产物：`build/boot.bin`（512 字节，末尾 `55 AA`）。
+
+## 结构
+
+```
+src/boot.asm   实模式入口、栈、BIOS 打印、停机
+linker?        无，纯二进制
+```
+
+## 下一步
+
+- 把字符串换成读磁盘（INT 13h）加载第二阶段；
+- 打开 A20、进入保护模式；
+- 用 `ndisasm -b 16 build/boot.bin` 反汇编对照。
+'''
+
+"Makefile" = '''
+NASM ?= nasm
+QEMU ?= qemu-system-i386
+IMG  := build/boot.bin
+
+.PHONY: all run disasm clean
+
+all: $(IMG)
+
+$(IMG): src/boot.asm
+	mkdir -p build
+	$(NASM) -f bin -o $@ $<
+	@size=$$(wc -c < $@); echo "boot sector: $$size bytes"; test $$size -eq 512
+
+run: $(IMG)
+	$(QEMU) -drive format=raw,file=$(IMG) -nographic
+
+disasm: $(IMG)
+	ndisasm -b 16 $< | head -40
+
+clean:
+	rm -rf build
+'''
+
+"src/boot.asm" = '''
+; {{project_name}} - 8086 boot sector
+bits 16
+org 0x7C00
+
+start:
+    cli
+    xor ax, ax
+    mov ds, ax
+    mov es, ax
+    mov ss, ax
+    mov sp, 0x7C00
+    sti
+
+    mov si, msg
+.next:
+    lodsb
+    test al, al
+    jz hang
+    mov ah, 0x0E
+    mov bx, 0x0007
+    int 0x10
+    jmp .next
+
+hang:
+    hlt
+    jmp hang
+
+msg db "Hello from {{project_name}}!", 13, 10, 0
+
+times 510 - ($ - $$) db 0
+dw 0xAA55
+'''
+
+".gitignore" = '''
+build/
+'''
+
+[[template]]
+id = "asm-6502"
+name = "6502 裸机（cc65）"
+language = "Assembly"
+aliases = ["6502", "cc65", "ca65", "mos6502"]
+tags = ["assembly", "legacy", "6502", "retro", "baremetal"]
+default_name = "asm-6502"
+requires = ["cc65"]
+description = "6502 裸机骨架：ca65/ld65、零页指针打印、$8000 ROM 镜像与 $FFFA 向量表，可接任意 6502 模拟器或自制板。"
+notes = ["cd {{project_name}}", "make", "make disasm"]
+
+[template.files]
+"README.md" = '''
+# {{project_name}}
+
+{{description}}
+
+## 构建
+
+```bash
+make        # ca65 + ld65
+```
+
+产物：`build/{{slug}}.bin`，加载地址 `$8000`，末尾是 `$FFFA` 的 NMI/RESET/IRQ 向量。
+
+## 运行
+
+这是通用 6502 镜像，不含具体机器外设。两种用法：
+
+1. 放进 6502 模拟器（如 py65、6502js）从 `$8000` 加载；
+2. 把 `putc` 的目标地址 `$F001` 改成你板子的 UART / 显存。
+
+```bash
+make disasm   # da65 反汇编前 80 行
+```
+
+## 内存布局
+
+```
+$0000-$00FF  零页（字符串指针）
+$0200-$07FF  栈与变量
+$8000-$FFFF  ROM（代码 + 向量）
+```
+'''
+
+"Makefile" = '''
+CA65 ?= ca65
+LD65 ?= ld65
+DA65 ?= da65
+OUT  := build/{{slug}}.bin
+
+.PHONY: all disasm clean
+
+all: $(OUT)
+
+$(OUT): src/main.s 6502.cfg
+	mkdir -p build
+	$(CA65) -o build/main.o src/main.s
+	$(LD65) -C 6502.cfg -o $@ build/main.o
+
+disasm: $(OUT)
+	$(DA65) -S $< | head -80
+
+clean:
+	rm -rf build
+'''
+
+"6502.cfg" = '''
+MEMORY {
+    ZP:  start = $0000, size = $0100, type = rw, define = yes;
+    RAM: start = $0200, size = $0600, type = rw, define = yes;
+    ROM: start = $8000, size = $8000, type = ro, file = %O, fill = yes, fillval = $EA;
+}
+
+SEGMENTS {
+    CODE:    load = ROM, type = ro;
+    RODATA:  load = ROM, type = ro;
+    VECTORS: load = ROM, type = ro, start = $FFFA;
+}
+'''
+
+"src/main.s" = '''
+; {{project_name}} - generic 6502 ROM
+.setcpu "6502"
+
+.segment "CODE"
+
+reset:
+    ldx #$FF
+    txs
+
+    lda #<message
+    sta $00
+    lda #>message
+    sta $01
+
+    ldy #0
+next:
+    lda ($00),y
+    beq done
+    sta $F001          ; 模拟器 / 板子的字符输出寄存器
+    iny
+    bne next
+done:
+    jmp done
+
+message:
+    .byte "Hello from {{project_name}}!", 10, 0
+
+.segment "VECTORS"
+    .word reset        ; NMI
+    .word reset        ; RESET
+    .word reset        ; IRQ/BRK
+'''
+
+".gitignore" = '''
+build/
+'''
+
+[[template]]
+id = "asm-nes"
+name = "NES / 红白机（ca65）"
+language = "Assembly"
+aliases = ["nes", "famicom", "6502-nes", "ca65-nes"]
+tags = ["assembly", "legacy", "6502", "nes", "retro", "game"]
+default_name = "asm-nes"
+requires = ["cc65"]
+description = "NES 卡带最小骨架：iNES 头、PPU 初始化、调色板、命名表填充、NMI/IRQ 向量，生成可直接进模拟器的 .nes。"
+notes = ["cd {{project_name}}", "make", "fceux build/{{slug}}.nes"]
+
+[template.files]
+"README.md" = '''
+# {{project_name}}
+
+{{description}}
+
+## 构建
+
+```bash
+make
+```
+
+产物：`build/{{slug}}.nes`（32KB PRG + 8KB CHR）。
+
+## 运行
+
+```bash
+fceux build/{{slug}}.nes
+# 或 mesen / nestopia / openemu
+```
+
+## 结构
+
+```
+src/main.s   iNES 头、RESET、PPU 初始化、主循环
+nes.cfg      PRG $8000 / CHR / $FFFA 向量
+```
+
+## 下一步
+
+- 在 `palette` 里换颜色；
+- 把 `$9800` 命名表填充改成图案；
+- 打开 NMI，在 `nmi` 里更新 `$2003/$2007` 做动画。
+'''
+
+"Makefile" = '''
+CA65 ?= ca65
+LD65 ?= ld65
+OUT  := build/{{slug}}.nes
+
+.PHONY: all run clean
+
+all: $(OUT)
+
+$(OUT): src/main.s nes.cfg
+	mkdir -p build
+	$(CA65) -o build/main.o src/main.s
+	$(LD65) -C nes.cfg -o $@ build/main.o
+
+run: $(OUT)
+	fceux $(OUT)
+
+clean:
+	rm -rf build
+'''
+
+"nes.cfg" = '''
+MEMORY {
+    HEADER: start = $0000, size = $0010, type = ro, file = %O, fill = yes, fillval = $00;
+    PRG:    start = $8000, size = $8000, type = ro, file = %O, fill = yes, fillval = $EA;
+    CHR:    start = $0000, size = $2000, type = ro, file = %O, fill = yes, fillval = $00;
+}
+
+SEGMENTS {
+    HEADER:  load = HEADER, type = ro;
+    CODE:    load = PRG, type = ro;
+    VECTORS: load = PRG, type = ro, start = $FFFA;
+    CHR:     load = CHR, type = ro;
+}
+'''
+
+"src/main.s" = '''
+; {{project_name}} - minimal NES cartridge
+.setcpu "6502"
+
+.segment "HEADER"
+    .byte "NES", $1A
+    .byte 2              ; 2 x 16KB PRG
+    .byte 1              ; 1 x 8KB CHR
+    .byte $01            ; vertical mirroring
+    .byte 0
+    .res 8, 0
+
+.segment "CODE"
+
+reset:
+    sei
+    cld
+    ldx #$40
+    stx $4017
+    ldx #$FF
+    txs
+    inx
+    stx $2000
+    stx $2001
+    stx $4010
+
+wait_vblank:
+    bit $2002
+    bpl wait_vblank
+
+clear_ram:
+    lda #0
+    sta $0000, x
+    sta $0100, x
+    sta $0300, x
+    sta $0400, x
+    sta $0500, x
+    sta $0600, x
+    sta $0700, x
+    inx
+    bne clear_ram
+
+load_palette:
+    lda $2002
+    lda #$3F
+    sta $2006
+    lda #$00
+    sta $2006
+    ldx #0
+pal_loop:
+    lda palette, x
+    sta $2007
+    inx
+    cpx #32
+    bne pal_loop
+
+    ; 命名表填 1 号 tile，属性全 0
+    lda $2002
+    lda #$20
+    sta $2006
+    lda #$00
+    sta $2006
+    ldx #0
+    ldy #4
+nametable:
+    lda #1
+    sta $2007
+    inx
+    bne nametable
+    dey
+    bne nametable
+
+    lda #$80
+    sta $2000
+    lda #$1E
+    sta $2001
+
+forever:
+    jmp forever
+
+nmi:
+irq:
+    rti
+
+palette:
+    .byte $0F,$01,$11,$21, $0F,$06,$16,$26
+    .byte $0F,$09,$19,$29, $0F,$00,$10,$30
+    .byte $0F,$02,$12,$22, $0F,$04,$14,$24
+    .byte $0F,$07,$17,$27, $0F,$0C,$1C,$2C
+
+.segment "VECTORS"
+    .word nmi
+    .word reset
+    .word irq
+
+.segment "CHR"
+    .res 8192, 0
+'''
+
+".gitignore" = '''
+build/
+'''
+
+[[template]]
+id = "asm-c64"
+name = "Commodore 64（ACME）"
+language = "Assembly"
+aliases = ["c64", "commodore64", "acme", "petscii"]
+tags = ["assembly", "legacy", "6502", "c64", "retro"]
+default_name = "asm-c64"
+requires = ["acme", "vice"]
+description = "C64 PRG 骨架：BASIC SYS 引导、屏幕/边框清屏、PETSCII 文本输出，ACME 直接产出可拖进 VICE 的 .prg。"
+notes = ["cd {{project_name}}", "make", "x64sc build/{{slug}}.prg"]
+
+[template.files]
+"README.md" = '''
+# {{project_name}}
+
+{{description}}
+
+## 构建
+
+```bash
+make        # acme
+```
+
+产物：`build/{{slug}}.prg`。
+
+## 运行
+
+```bash
+x64sc build/{{slug}}.prg
+# 或在 VICE 里 File -> Autostart disk/tape image
+```
+
+## 结构
+
+- `$0801` 放 BASIC 存根：`10 SYS 2061`；
+- `$080D` 是机器码入口；
+- 文本写到 `$0400`，颜色写到 `$D800`；
+- `$D020/$D021` 控制边框与背景。
+
+改 `message` 就能换屏上文字（PETSCII）。
+'''
+
+"Makefile" = '''
+ACME ?= acme
+OUT  := build/{{slug}}.prg
+
+.PHONY: all run clean
+
+all: $(OUT)
+
+$(OUT): src/main.asm
+	mkdir -p build
+	$(ACME) src/main.asm
+
+run: $(OUT)
+	x64sc $(OUT)
+
+clean:
+	rm -rf build
+'''
+
+"src/main.asm" = '''
+; {{project_name}} - Commodore 64 PRG
+!to "build/{{slug}}.prg", cbm
+
+* = $0801
+!byte $0B, $08, $0A, $00, $9E, $32, $30, $36, $31, $00, $00, $00
+
+* = $080D
+start:
+    lda #$00
+    sta $D020
+    sta $D021
+
+    ldx #$00
+loop:
+    lda message, x
+    beq done
+    sta $0400, x
+    lda #$01
+    sta $D800, x
+    inx
+    bne loop
+
+done:
+    jmp done
+
+message:
+    !pet "hello from {{project_name}}", 0
+'''
+
+".gitignore" = '''
+build/
+'''
+
+[[template]]
+id = "asm-z80"
+name = "Z80 / ZX Spectrum（sjasmplus）"
+language = "Assembly"
+aliases = ["z80", "zx", "spectrum", "sjasmplus", "zxspectrum"]
+tags = ["assembly", "legacy", "z80", "spectrum", "retro"]
+default_name = "asm-z80"
+requires = ["sjasmplus", "fuse-emulator"]
+description = "Z80 与 ZX Spectrum 骨架：ROM 打印例程（RST 10h）、ORG $8000、sjasmplus 直接导出 .sna 快照。"
+notes = ["cd {{project_name}}", "make", "fuse build/{{slug}}.sna"]
+
+[template.files]
+"README.md" = '''
+# {{project_name}}
+
+{{description}}
+
+## 构建
+
+```bash
+make        # sjasmplus
+```
+
+产物：`build/{{slug}}.sna`（48K 快照，入口 `$8000`）。
+
+## 运行
+
+```bash
+fuse build/{{slug}}.sna
+# 或 ZX Spin / Spectaculator / qaop
+```
+
+## 说明
+
+- `RST 10h` 是 Spectrum ROM 的字符输出；
+- `13` 回车、`0` 结束；
+- 想生成纯二进制：`sjasmplus --raw=build/code.bin src/main.asm`。
+'''
+
+"Makefile" = '''
+SJASM ?= sjasmplus
+OUT   := build/{{slug}}.sna
+
+.PHONY: all run clean
+
+all: $(OUT)
+
+$(OUT): src/main.asm
+	mkdir -p build
+	$(SJASM) --nologo src/main.asm
+
+run: $(OUT)
+	fuse $(OUT)
+
+clean:
+	rm -rf build
+'''
+
+"src/main.asm" = '''
+; {{project_name}} - ZX Spectrum 48K
+    DEVICE ZXSPECTRUM48
+    ORG $8000
+
+start:
+    ld hl, message
+    call print
+    halt
+
+print:
+    ld a, (hl)
+    or a
+    ret z
+    rst $10
+    inc hl
+    jr print
+
+message:
+    db "Hello from {{project_name}}!", 13, 0
+
+    SAVESNA "build/{{slug}}.sna", $8000
+'''
+
+".gitignore" = '''
+build/
+'''
+
+[[template]]
+id = "asm-68000"
+name = "Motorola 68000（vasm）"
+language = "Assembly"
+aliases = ["68000", "m68k", "vasm", "motorola"]
+tags = ["assembly", "legacy", "68000", "m68k", "retro", "baremetal"]
+default_name = "asm-68000"
+requires = ["vasm"]
+description = "68k 裸机骨架：vasm68k 语法、PC 相对寻址、轮询输出到 $00F00000、同时导出 bin 与 S-record。"
+notes = ["cd {{project_name}}", "make", "make srec"]
+
+[template.files]
+"README.md" = '''
+# {{project_name}}
+
+{{description}}
+
+## 构建
+
+```bash
+make        # vasm68k_std -Fbin
+make srec   # 生成 S-record，给 Easy68K / 烧录器
+```
+
+产物：
+
+- `build/{{slug}}.bin`（加载地址 `$1000`）
+- `build/{{slug}}.srec`
+
+## 运行
+
+- **Easy68K**：Hardware -> Load S-record，然后 Run；
+- **exemu / 实机**：把 bin 放到 `$1000`；
+- 输出地址 `$00F00000` 是示例 MMIO，按你的板子改成 UART / ACIA。
+
+## 说明
+
+代码只做两件事：从 `message` 逐字节读、写到输出寄存器，最后死循环。没有 OS 调用。
+'''
+
+"Makefile" = '''
+VASM ?= vasm68k_std
+OUT  := build/{{slug}}.bin
+SREC := build/{{slug}}.srec
+
+.PHONY: all srec clean
+
+all: $(OUT)
+
+$(OUT): src/main.s
+	mkdir -p build
+	$(VASM) -Fbin -o $@ $<
+
+srec: src/main.s
+	mkdir -p build
+	$(VASM) -Fsrec -o $(SREC) $<
+
+clean:
+	rm -rf build
+'''
+
+"src/main.s" = '''
+; {{project_name}} - Motorola 68000 bare metal
+    org $1000
+
+start:
+    lea     message(pc), a0
+
+next:
+    move.b  (a0)+, d0
+    beq.s   done
+    move.b  d0, $00F00000      ; 示例输出寄存器
+    bra.s   next
+
+done:
+    bra.s   done
+
+message:
+    dc.b    "Hello from {{project_name}}!", 10, 0
+'''
+
+".gitignore" = '''
+build/
+'''
+
+[[template]]
+id = "asm-arm32"
+name = "ARM32 裸机（QEMU versatilepb）"
+language = "Assembly"
+aliases = ["arm32", "armasm", "arm-bare", "versatilepb"]
+tags = ["assembly", "arm", "baremetal", "qemu", "legacy"]
+default_name = "asm-arm32"
+requires = ["arm-none-eabi-gcc", "qemu"]
+description = "ARM32 裸机骨架：启动栈、PL011 UART 输出、链接脚本、objcopy 与 QEMU versatilepb 一键运行。"
+notes = ["cd {{project_name}}", "make", "make run"]
+
+[template.files]
+"README.md" = '''
+# {{project_name}}
+
+{{description}}
+
+## 构建与运行
+
+```bash
+make        # arm-none-eabi-as / ld / objcopy
+make run    # qemu-system-arm -M versatilepb
+```
+
+产物：`build/{{slug}}.elf`、`build/{{slug}}.bin`。
+
+## 结构
+
+```
+src/startup.s   _start、设置栈、跳 main
+src/main.s      PL011 UART 输出
+linker.ld       0x10000 入口
+```
+
+QEMU 退出：`Ctrl+A` 然后 `X`。
+
+## 换板
+
+- 树莓派：UART0 在 `0x20201000`，入口 `0x8000`；
+- 把 `0x101F1000` 改成目标板 UART 基址即可。
+'''
+
+"Makefile" = '''
+PREFIX ?= arm-none-eabi-
+AS     := $(PREFIX)as
+LD     := $(PREFIX)ld
+OBJCOPY:= $(PREFIX)objcopy
+QEMU   ?= qemu-system-arm
+OUT    := build/{{slug}}.elf
+
+.PHONY: all run clean
+
+all: $(OUT) build/{{slug}}.bin
+
+build:
+	mkdir -p build
+
+build/startup.o: src/startup.s | build
+	$(AS) -mcpu=arm926ej-s -o $@ $<
+
+build/main.o: src/main.s | build
+	$(AS) -mcpu=arm926ej-s -o $@ $<
+
+$(OUT): build/startup.o build/main.o linker.ld
+	$(LD) -T linker.ld -o $@ build/startup.o build/main.o
+
+build/{{slug}}.bin: $(OUT)
+	$(OBJCOPY) -O binary $< $@
+
+run: $(OUT)
+	$(QEMU) -M versatilepb -cpu arm926ej-s -nographic -kernel $(OUT)
+
+clean:
+	rm -rf build
+'''
+
+"linker.ld" = '''
+ENTRY(_start)
+
+SECTIONS
+{
+    . = 0x10000;
+    .text : { *(.text*) }
+    .rodata : { *(.rodata*) }
+    .data : { *(.data*) }
+    .bss : { *(.bss*) *(COMMON) }
+    _bss_start = ADDR(.bss);
+    _bss_end = ADDR(.bss) + SIZEOF(.bss);
+    . = ALIGN(8);
+    . = . + 0x4000;
+    stack_top = .;
+}
+'''
+
+"src/startup.s" = '''
+@ {{project_name}} - ARM32 startup
+.section .text
+.global _start
+
+_start:
+    ldr sp, =stack_top
+    bl  main
+
+hang:
+    b   hang
+'''
+
+"src/main.s" = '''
+@ {{project_name}} - PL011 UART output
+.section .text
+.global main
+
+main:
+    ldr r0, =message
+    ldr r1, =0x101F1000
+
+loop:
+    ldrb r2, [r0], #1
+    cmp  r2, #0
+    bxeq lr
+    str  r2, [r1]
+    b    loop
+
+message:
+    .asciz "Hello from {{project_name}}!\n"
+'''
+
+".gitignore" = '''
+build/
+'''
+
+[[template]]
+id = "asm-mips"
+name = "MIPS32 裸机（QEMU malta）"
+language = "Assembly"
+aliases = ["mips", "mips32", "malta", "mips-bare"]
+tags = ["assembly", "mips", "baremetal", "qemu", "legacy"]
+default_name = "asm-mips"
+requires = ["mips-linux-gnu-gcc", "qemu"]
+description = "MIPS32 裸机骨架：0x80000000 入口、16550 UART 输出、链接脚本与 QEMU malta 一键启动。"
+notes = ["cd {{project_name}}", "make", "make run"]
+
+[template.files]
+"README.md" = '''
+# {{project_name}}
+
+{{description}}
+
+## 构建与运行
+
+```bash
+make        # mips-linux-gnu-as / ld / objcopy
+make run    # qemu-system-mips -M malta -kernel ...
+```
+
+产物：`build/{{slug}}.elf`、`build/{{slug}}.bin`。
+
+## 结构
+
+```
+src/startup.s   设置 sp、清 bss、跳 main
+src/main.s      16550 UART（0xBFD003F8）轮询输出
+linker.ld       0x80000000
+```
+
+QEMU 退出：`Ctrl+A` 然后 `X`。
+
+## 换目标
+
+树莓派、OpenWrt 板子只需改 UART 基址与链接地址；指令集保持 MIPS32 即可。
+'''
+
+"Makefile" = '''
+PREFIX ?= mips-linux-gnu-
+AS     := $(PREFIX)as
+LD     := $(PREFIX)ld
+OBJCOPY:= $(PREFIX)objcopy
+QEMU   ?= qemu-system-mips
+OUT    := build/{{slug}}.elf
+
+.PHONY: all run clean
+
+all: $(OUT) build/{{slug}}.bin
+
+build:
+	mkdir -p build
+
+build/startup.o: src/startup.s | build
+	$(AS) -march=mips32 -mabi=32 -o $@ $<
+
+build/main.o: src/main.s | build
+	$(AS) -march=mips32 -mabi=32 -o $@ $<
+
+$(OUT): build/startup.o build/main.o linker.ld
+	$(LD) -T linker.ld -o $@ build/startup.o build/main.o
+
+build/{{slug}}.bin: $(OUT)
+	$(OBJCOPY) -O binary $< $@
+
+run: $(OUT)
+	$(QEMU) -M malta -kernel $(OUT) -nographic
+
+clean:
+	rm -rf build
+'''
+
+"linker.ld" = '''
+ENTRY(_start)
+
+SECTIONS
+{
+    . = 0x80000000;
+    .text : { *(.text*) }
+    .rodata : { *(.rodata*) }
+    .data : { *(.data*) }
+    .bss : { *(.bss*) *(COMMON) }
+    _bss_start = ADDR(.bss);
+    _bss_end = ADDR(.bss) + SIZEOF(.bss);
+    . = ALIGN(16);
+    . = . + 0x4000;
+    stack_top = .;
+}
+'''
+
+"src/startup.s" = '''
+# {{project_name}} - MIPS32 startup
+.set noreorder
+.section .text
+.global _start
+
+_start:
+    la   $sp, stack_top
+    la   $t0, _bss_start
+    la   $t1, _bss_end
+clear:
+    beq  $t0, $t1, done
+    nop
+    sw   $zero, 0($t0)
+    addiu $t0, $t0, 4
+    b    clear
+    nop
+done:
+    jal  main
+    nop
+hang:
+    b    hang
+    nop
+'''
+
+"src/main.s" = '''
+# {{project_name}} - 16550 UART output
+.set noreorder
+.section .text
+.global main
+
+main:
+    la   $t0, message
+    li   $t1, 0xBFD003F8       # malta UART THR
+loop:
+    lbu  $t2, 0($t0)
+    beq  $t2, $zero, done
+    nop
+    sb   $t2, 0($t1)
+    addiu $t0, $t0, 1
+    b    loop
+    nop
+done:
+    jr   $ra
+    nop
+
+.section .rodata
+message:
+    .asciz "Hello from {{project_name}}!\n"
+'''
+
+".gitignore" = '''
+build/
+'''
+
+[[template]]
+id = "asm-gameboy"
+name = "Game Boy（RGBDS）"
+language = "Assembly"
+aliases = ["gameboy", "gb", "dmg", "rgbds", "gb-asm"]
+tags = ["assembly", "legacy", "gameboy", "sm83", "retro", "game"]
+default_name = "asm-gameboy"
+requires = ["rgbds"]
+description = "Game Boy DMG 最小 ROM：RGBDS、清 VRAM、BGP 调色、命名表填充、LCD 开启，rgbfix 修头校验。"
+notes = ["cd {{project_name}}", "make", "mgba build/{{slug}}.gb"]
+
+[template.files]
+"README.md" = '''
+# {{project_name}}
+
+{{description}}
+
+## 构建
+
+```bash
+make        # rgbasm / rgblink / rgbfix
+```
+
+产物：`build/{{slug}}.gb`。
+
+## 运行
+
+```bash
+mgba build/{{slug}}.gb
+# 或 SameBoy / BGB / Emulicious
+```
+
+## 结构
+
+```
+src/main.asm   $100 入口、$150 头、清 VRAM、开 LCD
+```
+
+## 说明
+
+- 没有 Nintendo logo 的 ROM 在真机会被 boot ROM 拒绝，模拟器一般能跑；
+- `rgbfix -v -p 0xFF` 会补头校验与全局 checksum；
+- 想加 tile：把 `$8000` 的 16 字节 tile 数据换掉，再改 `$9800` 的 tile 号。
+'''
+
+"Makefile" = '''
+RGBASM  ?= rgbasm
+RGBLINK ?= rgblink
+RGBFIX  ?= rgbfix
+OUT     := build/{{slug}}.gb
+
+.PHONY: all run clean
+
+all: $(OUT)
+
+$(OUT): src/main.asm
+	mkdir -p build
+	$(RGBASM) -o build/main.o src/main.asm
+	$(RGBLINK) -o $@ build/main.o
+	$(RGBFIX) -v -p 0xFF $@
+
+run: $(OUT)
+	mgba $(OUT)
+
+clean:
+	rm -rf build
+'''
+
+"src/main.asm" = '''
+; {{project_name}} - Game Boy DMG minimal ROM
+DEF rLCDC EQU $FF40
+DEF rLY   EQU $FF44
+DEF rBGP  EQU $FF47
+
+SECTION "Entry", ROM0[$100]
+    nop
+    jp EntryPoint
+
+SECTION "Main", ROM0[$150]
+EntryPoint:
+    di
+    ld sp, $FFFE
+
+.wait_vblank:
+    ld a, [rLY]
+    cp 144
+    jr c, .wait_vblank
+
+    xor a
+    ld [rLCDC], a
+
+    ld hl, $8000
+    ld bc, $2000
+.clear_vram:
+    xor a
+    ld [hl+], a
+    dec bc
+    ld a, b
+    or c
+    jr nz, .clear_vram
+
+    ld a, %11100100
+    ld [rBGP], a
+
+    ld hl, $9800
+    ld bc, $0400
+.fill_map:
+    ld a, 1
+    ld [hl+], a
+    dec bc
+    ld a, b
+    or c
+    jr nz, .fill_map
+
+    ld a, %10010001
+    ld [rLCDC], a
+
+.done:
+    jr .done
+'''
+
+".gitignore" = '''
+build/
+'''

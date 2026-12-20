@@ -48,9 +48,10 @@ jobs:
           for t in javaweb go-api vite-react flask rust-cli cobol-cli; do
             "$bin" "$t" "smoke-$t" -d "$tmp" --no-tree > /dev/null
             test -d "$tmp/smoke-$t" || { echo "::error::模板 $t 没有生成目录"; exit 1; }
-            if grep -rIl '{{' "$tmp/smoke-$t" > /dev/null 2>&1; then
+            # 只查 psqc 自己的占位符；flask 模板里的 Jinja {{ }} 是正常内容
+            if grep -rIlE '\{\{(project_name|package_path|artifact_id|package|author_ascii)\}\}' "$tmp/smoke-$t" > /dev/null 2>&1; then
               echo "::error::模板 $t 里有未渲染的占位符"
-              grep -rIl '{{' "$tmp/smoke-$t" || true
+              grep -rIlE '\{\{(project_name|package_path|artifact_id|package|author_ascii)\}\}' "$tmp/smoke-$t" || true
               exit 1
             fi
           done

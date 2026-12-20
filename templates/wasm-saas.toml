@@ -370,7 +370,7 @@ license = "{{license}}"
 crate-type = ["cdylib"]
 
 [dependencies]
-worker = "0.4"
+worker = "0.9"
 wasm-bindgen = "0.2"
 console_error_panic_hook = "0.1"
 serde = { version = "1", features = ["derive"] }
@@ -414,7 +414,7 @@ async fn fetch(req: Request, _env: Env, _ctx: Context) -> Result<Response> {
 "wrangler.toml" = '''
 name = "{{slug}}"
 main = "build/worker/shim.mjs"
-compatibility_date = "2024-11-01"
+compatibility_date = "2025-09-01"
 
 [build]
 command = "cargo install -q worker-build && worker-build --release"
@@ -477,6 +477,7 @@ default = false
 [template.options.append."src/lib.rs"]
 marker = "// psqc:options"
 content = '''
+#[allow(dead_code)]
 fn with_cors(mut resp: Response) -> Result<Response> {
     let headers = resp.headers_mut();
     headers.set("Access-Control-Allow-Origin", "*")?;
@@ -495,6 +496,7 @@ default = false
 notes = ["先执行：wrangler kv namespace create {{snake_upper}}_KV", "把返回的 id 填进 wrangler.toml"]
 [template.options.files]
 "src/kv.rs" = '''
+#![allow(dead_code)]
 use worker::*;
 
 pub async fn bump(env: &Env, key: &str) -> Result<u32> {
@@ -945,6 +947,7 @@ requires = ["docker"]
 notes = ["docker compose up -d redis 后即可使用", "REDIS_URL 默认 redis://127.0.0.1:6379"]
 [template.options.files]
 "src/cache.rs" = '''
+#![allow(dead_code)]
 use redis::AsyncCommands;
 
 pub async fn get_json(url: &str, key: &str) -> anyhow::Result<Option<String>> {
@@ -985,6 +988,7 @@ default = false
 notes = ["需要设置 STRIPE_SECRET 与 STRIPE_WEBHOOK_SECRET", "Webhook 路由请按业务接到 /api/v1/billing/webhook"]
 [template.options.files]
 "src/billing.rs" = '''
+#![allow(dead_code)]
 use hmac::{Hmac, Mac};
 use sha2::Sha256;
 
@@ -1159,6 +1163,10 @@ export default defineConfig({
   },
   "include": ["src"]
 }
+'''
+
+"src/vite-env.d.ts" = '''
+/// <reference types="vite/client" />
 '''
 
 "src/main.tsx" = '''

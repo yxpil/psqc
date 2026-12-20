@@ -39,6 +39,10 @@ pub struct Cli {
     #[arg(long, global = true)]
     pub no_anim: bool,
 
+    /// 界面语言（zh/en/ja/ko/es/pt/fr/de/ru/it），优先级高于配置文件
+    #[arg(long, global = true, value_name = "CODE")]
+    pub lang: Option<String>,
+
     #[command(subcommand)]
     pub cmd: Option<Cmd>,
 }
@@ -127,6 +131,23 @@ pub enum Cmd {
         /// powershell / bash / zsh / fish / elvish
         shell: clap_complete::Shell,
     },
+
+    /// 查看或切换界面语言
+    Lang(LangArgs),
+}
+
+#[derive(Args, Debug)]
+pub struct LangArgs {
+    /// 语言代码（zh/en/ja/ko/es/pt/fr/de/ru/it）；省略则显示当前语言
+    pub code: Option<String>,
+
+    /// 只本次生效，不写入配置文件
+    #[arg(long)]
+    pub temp: bool,
+
+    /// 以 JSON 输出
+    #[arg(long)]
+    pub json: bool,
 }
 
 #[derive(Args, Debug)]

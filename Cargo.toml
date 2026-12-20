@@ -1,6 +1,6 @@
 [package]
 name = "psqc"
-version = "2.4.0"
+version = "2.5.0"
 edition = "2021"
 rust-version = "1.75"
 description = "psqc — Project Structure Quick Creator / 工程结构快速生成器"
@@ -26,6 +26,7 @@ ratatui = { version = "0.30", default-features = false, features = ["crossterm_0
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 toml = "0.8"
+toml_edit = "0.22"
 
 [profile.release]
 opt-level = "z"

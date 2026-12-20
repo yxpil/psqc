@@ -1,5 +1,6 @@
 //! 交互式 TUI：搜索、预览、输入工程名、从文件夹导入（Claude Code 风格暖色界面）
 
+use crate::i18n::{self, t, tf};
 use crate::model::{Config, Defaults, Template};
 use crate::smart::{self, Hit};
 use crate::ui::{clip, display_width, mix, ACCENT_LIGHT};
@@ -60,9 +61,9 @@ enum View {
 impl View {
     fn label(self) -> &'static str {
         match self {
-            View::All => "模板",
-            View::Fav => "收藏",
-            View::Recent => "最近",
+            View::All => t("tui.templates"),
+            View::Fav => t("tui.favorites"),
+            View::Recent => t("tui.recent"),
         }
     }
     fn icon(self) -> &'static str {
@@ -192,6 +193,8 @@ struct State<'a> {
     git: bool,
     status: Option<String>,
     tree_cache: Option<(String, Vec<String>)>,
+    /// 用户配置文件路径（Ctrl+L 切换语言后写回；None 表示写默认用户配置）
+    config_source: Option<PathBuf>,
 }
 
 impl<'a> State<'a> {
@@ -238,7 +241,14 @@ impl<'a> State<'a> {
         self.query.clear();
         self.refilter();
         let n = self.hits.len();
-        self.status = Some(format!("{} {} · {} 个", self.view.icon(), self.view.label(), n));
+        self.status = Some(tf(
+            "tui.view_status",
+            &[
+                ("icon", self.view.icon().to_string()),
+                ("label", self.view.label().to_string()),
+                ("n", n.to_string()),
+            ],
+        ));
     }
 
     fn toggle_fav(&mut self) {
@@ -246,11 +256,11 @@ impl<'a> State<'a> {
         let id = t.id.clone();
         if let Some(pos) = self.favorites.iter().position(|f| f == &id) {
             self.favorites.remove(pos);
-            self.status = Some(format!("已取消收藏 {}", id));
+            self.status = Some(tf("tui.fav_removed", &[("id", id)]));
         } else {
             self.favorites.push(id.clone());
             self.favorites.sort();
-            self.status = Some(format!("已收藏 {}（Ctrl+S 取消）", id));
+            self.status = Some(tf("tui.fav_added", &[("id", id)]));
         }
         save_favs(&self.favorites);
         if self.view == View::Fav {
@@ -261,6 +271,17 @@ impl<'a> State<'a> {
     fn is_fav(&self, id: &str) -> bool {
         self.favorites.iter().any(|f| f == id)
     }
+
+    /// Ctrl+L：在 10 种界面语言间循环（本次会话生效，持久化用 `psqc lang`）
+    fn cycle_lang(&mut self) {
+        let all = i18n::Lang::ALL;
+        let cur = i18n::current();
+        let idx = all.iter().position(|l| *l == cur).unwrap_or(0);
+        let next = all[(idx + 1) % all.len()];
+        i18n::set(next);
+        let _ = crate::config::set_language(next.code(), self.config_source.as_deref());
+        self.status = Some(tf("tui.lang_switched", &[("lang", next.native().to_string())]));
+    }
 }
 
 fn default_name_for(t: &Template) -> String {
@@ -270,9 +291,16 @@ fn default_name_for(t: &Template) -> String {
 }
 
 /// 启动交互界面；返回用户的选择（Quit 表示取消）
-pub fn run(cfg: &Config, defaults: &Defaults, preselect: Option<&str>, base_dir: PathBuf, git: bool) -> Result<UiOutcome> {
+pub fn run(
+    cfg: &Config,
+    defaults: &Defaults,
+    preselect: Option<&str>,
+    base_dir: PathBuf,
+    git: bool,
+    config_source: Option<PathBuf>,
+) -> Result<UiOutcome> {
     let mut terminal = ratatui::init();
-    let res = run_inner(&mut terminal, cfg, defaults, preselect, base_dir, git);
+    let res = run_inner(&mut terminal, cfg, defaults, preselect, base_dir, git, config_source);
     ratatui::restore();
     res
 }
@@ -284,6 +312,7 @@ fn run_inner(
     preselect: Option<&str>,
     base_dir: PathBuf,
     git: bool,
+    config_source: Option<PathBuf>,
 ) -> Result<UiOutcome> {
     let mut st = State {
         cfg,
@@ -304,6 +333,7 @@ fn run_inner(
         git,
         status: None,
         tree_cache: None,
+        config_source,
     };
     st.refilter();
     if let Some(key) = preselect {
@@ -362,6 +392,7 @@ fn handle_list_key(st: &mut State, key: KeyEvent) -> Option<UiOutcome> {
         KeyCode::Left => st.switch_view(-1),
         KeyCode::Right => st.switch_view(1),
         KeyCode::Char('s') if ctrl => st.toggle_fav(),
+        KeyCode::Char('l') if ctrl => st.cycle_lang(),
         KeyCode::Up => {
             if n > 0 {
                 st.selected = if st.selected == 0 { n - 1 } else { st.selected - 1 };
@@ -426,6 +457,10 @@ fn handle_list_key(st: &mut State, key: KeyEvent) -> Option<UiOutcome> {
 
 fn handle_folder_key(st: &mut State, key: KeyEvent) {
     let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
+    if ctrl && key.code == KeyCode::Char('l') {
+        st.cycle_lang();
+        return;
+    }
     match key.code {
         KeyCode::Esc => {
             st.stage = Stage::List;
@@ -434,13 +469,13 @@ fn handle_folder_key(st: &mut State, key: KeyEvent) {
         KeyCode::Enter => {
             let raw = st.folder_input.text.trim().trim_matches('"').to_string();
             if raw.is_empty() {
-                st.status = Some("请输入文件夹路径".to_string());
+                st.status = Some(t("tui.enter_folder").to_string());
                 return;
             }
             let p = PathBuf::from(&raw);
             let p = if p.is_absolute() { p } else { std::env::current_dir().unwrap_or_default().join(&p) };
             if !p.is_dir() {
-                st.status = Some(format!("文件夹不存在：{}", p.display()));
+                st.status = Some(tf("tui.folder_missing", &[("p", p.display().to_string())]));
                 return;
             }
             let meta = folder::read_meta(&p).unwrap_or_default();
@@ -475,6 +510,10 @@ fn handle_folder_key(st: &mut State, key: KeyEvent) {
 
 fn handle_name_key(st: &mut State, key: KeyEvent) -> Option<UiOutcome> {
     let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
+    if ctrl && key.code == KeyCode::Char('l') {
+        st.cycle_lang();
+        return None;
+    }
     if ctrl && key.code == KeyCode::Char('g') {
         st.git = !st.git;
         return None;
@@ -491,11 +530,11 @@ fn handle_name_key(st: &mut State, key: KeyEvent) -> Option<UiOutcome> {
                 st.name_input.text.trim().to_string()
             };
             if name.is_empty() {
-                st.status = Some("工程名不能为空".to_string());
+                st.status = Some(t("tui.name_empty").to_string());
                 return None;
             }
             if name.contains('/') || name.contains('\\') || name.contains(':') {
-                st.status = Some("工程名不能包含 / \\ :".to_string());
+                st.status = Some(t("tui.name_invalid").to_string());
                 return None;
             }
             if let Some(choice) = st.choice.clone() {
@@ -529,7 +568,10 @@ fn draw(frame: &mut Frame, st: &mut State, phase: f64) {
             Line::from(Span::styled("✻ psqc", Style::default().fg(ACCENT_C).add_modifier(Modifier::BOLD))),
             Line::from(""),
             Line::from(Span::styled(
-                format!("终端窗口太小（{}×{}），至少需要 58×13", area.width, area.height),
+                tf(
+                    "tui.too_small",
+                    &[("w", area.width.to_string()), ("h", area.height.to_string())],
+                ),
                 Style::default().fg(YELLOW),
             )),
         ];
@@ -605,9 +647,13 @@ fn draw_list(frame: &mut Frame, area: Rect, st: &mut State, phase: f64) {
 
     // 标题行
     let langs: std::collections::BTreeSet<&str> = st.cfg.templates.iter().map(|t| t.language.as_str()).collect();
-    let right = format!("{} 个模板 · {} 种语言 ", st.cfg.templates.len(), langs.len());
+    let right = format!(
+        "{} · {} ",
+        tf("tui.template_count", &[("n", st.cfg.templates.len().to_string())]),
+        tf("tui.lang_count", &[("n", langs.len().to_string())]),
+    );
     frame.render_widget(
-        Paragraph::new(header_line(area.width, right, phase, "项目生成器")),
+        Paragraph::new(header_line(area.width, right, phase, t("tui.project_generator"))),
         header_h,
     );
 
@@ -622,9 +668,12 @@ fn draw_list(frame: &mut Frame, area: Rect, st: &mut State, phase: f64) {
         styled("▌", ACCENT_LIGHT_C),
     ];
     if st.query.is_empty() {
-        spans.push(styled("  直接输入关键词搜索：支持中文（后台 / 游戏 / 文档）与拼写容错", MUTED));
+        spans.push(styled(format!("  {}", t("tui.search_hint")), MUTED));
     } else {
-        spans.push(styled(format!("   {} 个匹配", st.hits.len()), MUTED));
+        spans.push(styled(
+            format!("   {}", tf("tui.matches", &[("n", st.hits.len().to_string())])),
+            MUTED,
+        ));
     }
     let search_rect = Rect { x: body.x, y: body.y, width: body.width, height: 1 };
     frame.render_widget(Paragraph::new(Line::from(spans)), search_rect);
@@ -664,22 +713,27 @@ fn draw_list(frame: &mut Frame, area: Rect, st: &mut State, phase: f64) {
     let mut hints: Vec<Span<'static>> = vec![
         Span::raw(" "),
         styled("←→ ", ACCENT_C),
-        styled("模式  ", MUTED),
+        styled(format!("{}  ", t("tui.mode")), MUTED),
         styled("↑↓ ", ACCENT_C),
-        styled("选择  ", MUTED),
+        styled(format!("{}  ", t("tui.select")), MUTED),
         styled("Enter ", ACCENT_C),
-        styled("创建  ", MUTED),
+        styled(format!("{}  ", t("tui.create")), MUTED),
         styled("F2 ", ACCENT_C),
-        styled("文件夹  ", MUTED),
+        styled(format!("{}  ", t("tui.folder")), MUTED),
         styled("Ctrl+S ", ACCENT_C),
-        styled("收藏  ", MUTED),
+        styled(format!("{}  ", t("tui.fav")), MUTED),
+        styled("Ctrl+L ", ACCENT_C),
+        styled(format!("{}  ", t("tui.language")), MUTED),
         styled("Esc ", ACCENT_C),
-        styled(if st.query.is_empty() { "退出" } else { "清空搜索" }, MUTED),
+        styled(
+            if st.query.is_empty() { t("tui.quit") } else { t("tui.clear") },
+            MUTED,
+        ),
     ];
     let left_w: usize = hints.iter().map(|s| display_width(&s.content)).sum();
     let ver = format!("psqc v{}  ", crate::update::current());
     let upd = match crate::update::newer_cached() {
-        Some(v) => format!("↑ v{v} 可用 · psqc update  "),
+        Some(v) => tf("tui.update_available", &[("v", v.to_string())]),
         None => String::new(),
     };
     // 右侧优先显示操作反馈，没有反馈时显示版本 / 更新提示
@@ -723,7 +777,10 @@ fn draw_tabs(frame: &mut Frame, rect: Rect, st: &State, phase: f64) {
         }
         spans.push(Span::raw(" "));
     }
-    spans.push(styled("   ← → 切换模式", Color::Rgb(70, 100, 106)));
+    spans.push(styled(
+        format!("   ← → {}", t("tui.mode")),
+        Color::Rgb(70, 100, 106),
+    ));
     frame.render_widget(Paragraph::new(Line::from(spans)), rect);
 }
 
@@ -736,8 +793,8 @@ fn draw_list_pane(frame: &mut Frame, rect: Rect, st: &mut State, phase: f64) {
     if n == 0 {
         let msg = vec![
             Line::from(""),
-            Line::from(Span::styled("  没有匹配的模板", Style::default().fg(YELLOW))),
-            Line::from(Span::styled("  换个关键词，或按 Esc 清空搜索", Style::default().fg(MUTED))),
+            Line::from(Span::styled(format!("  {}", t("tui.no_match")), Style::default().fg(YELLOW))),
+            Line::from(Span::styled(format!("  {}", t("tui.no_match_hint")), Style::default().fg(MUTED))),
         ];
         frame.render_widget(Paragraph::new(msg), rect);
         return;
@@ -852,7 +909,7 @@ fn cached_tree<'a>(st: &'a mut State, t: &Template) -> &'a Vec<String> {
                 let node = tree::build(&plan.all_paths());
                 tree::render(&sample, &node, 400)
             }
-            Err(e) => vec![format!("（无法预览：{e}）")],
+            Err(e) => vec![tf("tui.preview_failed", &[("e", e.to_string())])],
         };
         st.tree_cache = Some((key, lines));
     }
@@ -891,7 +948,10 @@ fn draw_preview_pane(frame: &mut Frame, rect: Rect, st: &mut State, wide: bool) 
         Span::raw("  "),
         styled(t.language.clone(), BLUE),
         styled(
-            format!("  ·  {} 个文件", t.files.len() + t.binary_files.len()),
+            format!(
+                "  ·  {}",
+                tf("tui.files", &[("n", (t.files.len() + t.binary_files.len()).to_string())])
+            ),
             MUTED,
         ),
     ]));
@@ -904,14 +964,14 @@ fn draw_preview_pane(frame: &mut Frame, rect: Rect, st: &mut State, wide: bool) 
 
     let mut meta: Vec<(&str, String)> = Vec::new();
     if !t.tags.is_empty() {
-        meta.push(("标签", t.tags.join(" · ")));
+        meta.push((i18n::t("tui.tags"), t.tags.join(" · ")));
     }
     if !t.aliases.is_empty() {
-        meta.push(("别名", t.aliases.join(", ")));
+        meta.push((i18n::t("tui.aliases"), t.aliases.join(", ")));
     }
-    meta.push(("默认名", default_name_for(t)));
+    meta.push((i18n::t("tui.default_name"), default_name_for(t)));
     if !t.requires.is_empty() {
-        meta.push(("依赖", t.requires.join(", ")));
+        meta.push((i18n::t("tui.requires"), t.requires.join(", ")));
     }
     for (k, v) in meta {
         let prefix = format!("{k}  ");
@@ -930,7 +990,7 @@ fn draw_preview_pane(frame: &mut Frame, rect: Rect, st: &mut State, wide: bool) 
     }
 
     lines.push(Line::from(styled("─".repeat(w), Color::Rgb(38, 60, 66))));
-    lines.push(Line::from(styled("结构预览", ACCENT_C)));
+    lines.push(Line::from(styled(i18n::t("tui.structure"), ACCENT_C)));
 
     let remaining = inner.height as usize - lines.len().min(inner.height as usize);
     if remaining > 1 {
@@ -947,7 +1007,10 @@ fn draw_preview_pane(frame: &mut Frame, rect: Rect, st: &mut State, wide: bool) 
         }
         if total > limit {
             lines.push(Line::from(styled(
-                format!("… 还有 {} 行 · 用 psqc info {} 查看全部", total - limit, t.id),
+                tf(
+                    "tui.more_lines",
+                    &[("n", (total - limit).to_string()), ("id", t.id.clone())],
+                ),
                 MUTED,
             )));
         }
@@ -1013,12 +1076,12 @@ fn wrap_plain(s: &str, width: usize) -> Vec<String> {
 
 fn draw_name(frame: &mut Frame, area: Rect, st: &State, phase: f64) {
     let right = match &st.choice {
-        Some(Choice::Template(_)) => "创建工程 · 1/2".to_string(),
-        Some(Choice::Folder(_)) => "文件夹模板 · 1/2".to_string(),
+        Some(Choice::Template(_)) => t("tui.create_step").to_string(),
+        Some(Choice::Folder(_)) => t("tui.folder_step").to_string(),
         None => String::new(),
     };
     let mut lines: Vec<Line<'static>> = Vec::new();
-    lines.push(header_line(area.width, right, phase, "项目生成器"));
+    lines.push(header_line(area.width, right, phase, t("tui.project_generator")));
     lines.push(Line::from(""));
     lines.push(Line::from(""));
 
@@ -1043,13 +1106,13 @@ fn draw_name(frame: &mut Frame, area: Rect, st: &State, phase: f64) {
         Some(Choice::Folder(p)) => {
             lines.push(Line::from(vec![
                 Span::raw("  "),
-                bold_styled("文件夹模板", ACCENT_C),
+                bold_styled(t("tui.folder_as_template"), ACCENT_C),
                 styled("  ", MUTED),
                 styled(p.display().to_string(), BLUE),
             ]));
             lines.push(Line::from(""));
             lines.push(Line::from(styled(
-                "  文本文件会渲染 {{变量}} 并做智能名称替换；二进制原样复制；自动遵守 .gitignore / .psqcignore / .psqc.toml",
+                format!("  {}", t("tui.folder_render_hint")),
                 Color::Rgb(176, 200, 205),
             )));
         }
@@ -1065,16 +1128,16 @@ fn draw_name(frame: &mut Frame, area: Rect, st: &State, phase: f64) {
     let after: String = st.name_input.text.chars().skip(st.name_input.pos).collect();
     lines.push(Line::from(vec![
         Span::raw("  "),
-        bold_styled("工程名  ", ACCENT_C),
+        bold_styled(format!("{}  ", t("tui.name")), ACCENT_C),
         Span::styled(before, Style::default().fg(TEXT).add_modifier(Modifier::BOLD)),
         styled("▌", ACCENT_LIGHT_C),
         Span::styled(after, Style::default().fg(TEXT)),
     ]));
     if st.name_input.text.is_empty() {
         lines.push(Line::from(vec![
-            styled("          默认使用 ", MUTED),
+            styled(format!("          {} ", t("tui.use_default")), MUTED),
             styled(st.default_name.clone(), TEXT),
-            styled("（直接回车即可）", MUTED),
+            styled(format!(" {}", t("tui.enter_default")), MUTED),
         ]));
     } else {
         lines.push(Line::from(""));
@@ -1089,16 +1152,19 @@ fn draw_name(frame: &mut Frame, area: Rect, st: &State, phase: f64) {
     let target = st.base_dir.join(&final_name);
     lines.push(Line::from(vec![
         Span::raw("  "),
-        styled("目标目录  ", MUTED),
+        styled(format!("{}  ", t("tui.target_dir")), MUTED),
         styled(target.display().to_string(), BLUE),
     ]));
     lines.push(Line::from(vec![
         Span::raw("  "),
-        styled("git 初始化  ", MUTED),
+        styled(format!("{}  ", t("tui.git")), MUTED),
         if st.git {
-            Span::styled("Ctrl+G 开", Style::default().fg(GREEN).add_modifier(Modifier::BOLD))
+            Span::styled(
+                format!("Ctrl+G {}", t("tui.on")),
+                Style::default().fg(GREEN).add_modifier(Modifier::BOLD),
+            )
         } else {
-            Span::styled("Ctrl+G 关", Style::default().fg(MUTED))
+            Span::styled(format!("Ctrl+G {}", t("tui.off")), Style::default().fg(MUTED))
         },
     ]));
     if let Some(s) = &st.status {
@@ -1113,12 +1179,12 @@ fn draw_name(frame: &mut Frame, area: Rect, st: &State, phase: f64) {
     lines.push(Line::from(vec![
         Span::raw("  "),
         bold_styled("Enter", ACCENT_C),
-        styled(" 创建   ", MUTED),
+        styled(format!(" {}   ", t("tui.create_btn")), MUTED),
         bold_styled("Ctrl+G", ACCENT_C),
-        styled(" 切换 git   ", MUTED),
+        styled(format!(" {}   ", t("tui.toggle_git")), MUTED),
         bold_styled("Esc", ACCENT_C),
-        styled(" 返回列表   ", MUTED),
-        styled("Ctrl+C 退出", MUTED),
+        styled(format!(" {}   ", t("tui.back")), MUTED),
+        styled(t("tui.quit_hint"), MUTED),
     ]));
 
     // 放在一个垂直布局里，底部留空
@@ -1131,24 +1197,29 @@ fn draw_name(frame: &mut Frame, area: Rect, st: &State, phase: f64) {
 
 fn draw_folder(frame: &mut Frame, area: Rect, st: &State, phase: f64) {
     let mut lines: Vec<Line<'static>> = vec![
-        header_line(area.width, "文件夹即模板".to_string(), phase, "项目生成器"),
+        header_line(
+            area.width,
+            t("tui.folder_as_template").to_string(),
+            phase,
+            t("tui.project_generator"),
+        ),
         Line::from(""),
         Line::from(""),
     ];
     lines.push(Line::from(vec![
         Span::raw("  "),
-        bold_styled("把任意文件夹当作模板", TEXT),
+        bold_styled(t("tui.folder_title"), TEXT),
     ]));
     lines.push(Line::from(styled(
-        "  扫描时自动忽略 .git / node_modules / target / build 等，遵守 .gitignore 与 .psqcignore",
+        format!("  {}", t("tui.folder_scan_hint")),
         Color::Rgb(176, 200, 205),
     )));
     lines.push(Line::from(styled(
-        "  文本文件里的文件夹名会被智能替换为占位符（如 my-shop → {{slug}}），二进制文件原样复制",
+        format!("  {}", t("tui.folder_smart_hint")),
         Color::Rgb(176, 200, 205),
     )));
     lines.push(Line::from(styled(
-        "  可选的 .psqc.toml 能设置 id / name / language / aliases / tags / exclude / smart = false",
+        format!("  {}", t("tui.folder_meta_hint")),
         Color::Rgb(176, 200, 205),
     )));
     lines.push(Line::from(""));
@@ -1157,14 +1228,14 @@ fn draw_folder(frame: &mut Frame, area: Rect, st: &State, phase: f64) {
     let after: String = st.folder_input.text.chars().skip(st.folder_input.pos).collect();
     lines.push(Line::from(vec![
         Span::raw("  "),
-        bold_styled("文件夹  ", ACCENT_C),
+        bold_styled(format!("{}  ", t("tui.folder")), ACCENT_C),
         Span::styled(before, Style::default().fg(TEXT).add_modifier(Modifier::BOLD)),
         styled("▌", ACCENT_LIGHT_C),
         Span::styled(after, Style::default().fg(TEXT)),
     ]));
     if st.folder_input.text.is_empty() {
         lines.push(Line::from(styled(
-            "          例如 ./my-template、../shared-starter 或 D:\\templates\\web",
+            format!("          {}", t("tui.folder_example")),
             MUTED,
         )));
     } else {
@@ -1183,10 +1254,10 @@ fn draw_folder(frame: &mut Frame, area: Rect, st: &State, phase: f64) {
     lines.push(Line::from(vec![
         Span::raw("  "),
         bold_styled("Enter", ACCENT_C),
-        styled(" 下一步   ", MUTED),
+        styled(format!(" {}   ", t("tui.next_step")), MUTED),
         bold_styled("Esc", ACCENT_C),
-        styled(" 返回列表   ", MUTED),
-        styled("Ctrl+C 退出", MUTED),
+        styled(format!(" {}   ", t("tui.back")), MUTED),
+        styled(t("tui.quit_hint"), MUTED),
     ]));
     let chunks = Layout::default()
         .direction(Direction::Vertical)
@@ -1222,5 +1293,73 @@ mod tests {
         i.pos = 0;
         i.delete();
         assert_eq!(i.text, "bc");
+    }
+
+    #[test]
+    fn renders_in_selected_language() {
+        use ratatui::backend::TestBackend;
+        use ratatui::Terminal;
+
+        let cfg = Config {
+            settings: Default::default(),
+            templates: vec![Template {
+                id: "demo".into(),
+                name: Some("Demo".into()),
+                language: "Rust".into(),
+                description: "demo template".into(),
+                ..Default::default()
+            }],
+        };
+        let defaults = Defaults::from(&cfg.settings);
+        let mut st = State {
+            cfg: &cfg,
+            defaults: &defaults,
+            base_dir: PathBuf::from("."),
+            query: String::new(),
+            hits: Vec::new(),
+            selected: 0,
+            offset: 0,
+            stage: Stage::List,
+            view: View::All,
+            favorites: Vec::new(),
+            recent: Vec::new(),
+            name_input: Input::new(),
+            folder_input: Input::new(),
+            choice: None,
+            default_name: String::new(),
+            git: false,
+            status: None,
+            tree_cache: None,
+            config_source: None,
+        };
+        st.refilter();
+
+        let render = |st: &mut State| {
+            let backend = TestBackend::new(120, 30);
+            let mut term = Terminal::new(backend).unwrap();
+            term.draw(|f| draw(f, st, 0.0)).unwrap();
+            term.backend()
+                .buffer()
+                .content()
+                .iter()
+                .map(|c| c.symbol())
+                .collect::<String>()
+                .chars()
+                .filter(|c| !c.is_whitespace())
+                .collect::<String>()
+        };
+
+        i18n::set(i18n::Lang::En);
+        let en = render(&mut st);
+        assert!(en.contains("Templates"), "英文页签缺失：{en}");
+        assert!(en.contains("ProjectGenerator"), "英文标题缺失：{en}");
+        assert!(!en.contains("项目生成器"), "英文界面不应残留中文标题");
+
+        i18n::set(i18n::Lang::Ja);
+        let ja = render(&mut st);
+        assert!(ja.contains("テンプレート"), "日文页签缺失：{ja}");
+        assert!(ja.contains("プロジェクト生成"), "日文标题缺失：{ja}");
+
+        i18n::set(i18n::Lang::Zh);
     }
 }

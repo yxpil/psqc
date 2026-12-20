@@ -1,5 +1,6 @@
 //! psqc 主程序：命令行解析与各子命令实现
 
+mod i18n;
 mod anim;
 mod cli;
 mod config;
@@ -64,6 +65,7 @@ const SUBCOMMANDS: &[&str] = &[
     "version",
     "ver",
     "completions",
+    "lang",
     "help",
 ];
 
@@ -106,6 +108,7 @@ fn main() {
 
     let raw: Vec<OsString> = std::env::args_os().collect();
     let cfg_arg = scan_config_arg(&raw);
+    let lang_arg = scan_lang_arg(&raw);
 
     let loaded = match config::load(cfg_arg) {
         Ok(l) => l,
@@ -115,23 +118,42 @@ fn main() {
         }
     };
 
+    i18n::init(loaded.config.settings.language.as_deref(), lang_arg.as_deref());
+
     let argv = preprocess(raw);
     let cli = Cli::parse_from(argv);
+    i18n::init(
+        loaded.config.settings.language.as_deref(),
+        cli.lang.as_deref().or(lang_arg.as_deref()),
+    );
     let ui = Ui::new(cli.no_color);
     let animate = anim::enabled(cli.no_anim);
 
     let code = match run(cli, &loaded, &ui, animate) {
         Ok(code) => code,
         Err(e) => {
-            eprintln!("{} {e}", ui.err("错误："));
-            eprintln!(
-                "{}",
-                ui.dim("提示：psqc help 查看用法 · psqc search <关键词> 搜索模板 · psqc ui 交互选择")
-            );
+            eprintln!("{} {e}", ui.err(i18n::t("common.error")));
+            eprintln!("{}", ui.dim(i18n::t("common.tip")));
             1
         }
     };
     std::process::exit(code);
+}
+
+/// 在 clap 之前找出 --lang，让早于 `Cli::parse_from` 的输出（配置错误等）也用对语言
+fn scan_lang_arg(args: &[OsString]) -> Option<String> {
+    let mut i = 0;
+    while i < args.len() {
+        let a = args[i].to_string_lossy();
+        if a == "--lang" {
+            return args.get(i + 1).map(|s| s.to_string_lossy().to_string());
+        }
+        if let Some(rest) = a.strip_prefix("--lang=") {
+            return Some(rest.to_string());
+        }
+        i += 1;
+    }
+    None
 }
 
 /// 允许 `psqc javaweb my-app`、`psqc --no-color javaweb my-app` 这种省略 new 的写法
@@ -143,6 +165,10 @@ fn preprocess(mut args: Vec<OsString>) -> Vec<OsString> {
     while i < args.len() {
         let s = args[i].to_string_lossy().to_string();
         if s == "--config" || s == "-C" {
+            i += 2;
+            continue;
+        }
+        if s == "--lang" {
             i += 2;
             continue;
         }
@@ -187,7 +213,7 @@ fn run(cli: Cli, loaded: &config::Loaded, ui: &Ui, animate: bool) -> Result<i32>
                     template: None,
                     git_init: false,
                 };
-                cmd_ui(cfg, &defaults, args, ui, animate)
+                cmd_ui(cfg, &defaults, args, ui, animate, loaded.source.clone())
             } else {
                 print_help(ui, cfg)?;
                 Ok(0)
@@ -198,7 +224,7 @@ fn run(cli: Cli, loaded: &config::Loaded, ui: &Ui, animate: bool) -> Result<i32>
         Some(Cmd::List(args)) => cmd_list(cfg, args, ui),
         Some(Cmd::Search(args)) => cmd_search(cfg, args, ui),
         Some(Cmd::Info { template, json }) => cmd_info(cfg, &defaults, &template, json, ui),
-        Some(Cmd::Ui(args)) => cmd_ui(cfg, &defaults, args, ui, animate),
+        Some(Cmd::Ui(args)) => cmd_ui(cfg, &defaults, args, ui, animate, loaded.source.clone()),
         Some(Cmd::Pack(args)) => cmd_pack(cfg, loaded, args, ui),
         Some(Cmd::Sync(args)) => cmd_sync(cfg, &defaults, args, ui, animate),
         Some(Cmd::History(args)) => cmd_history(args, ui),
@@ -214,6 +240,7 @@ fn run(cli: Cli, loaded: &config::Loaded, ui: &Ui, animate: bool) -> Result<i32>
             clap_complete::generate(shell, &mut cmd, "psqc", &mut std::io::stdout());
             Ok(0)
         }
+        Some(Cmd::Lang(args)) => cmd_lang(loaded, args, ui),
     }
 }
 
@@ -601,40 +628,58 @@ fn do_create(cfg: &Config, defaults: &Defaults, mut opts: CreateOpts, ui: &Ui, a
     // 10) 结果摘要
     if opts.dry_run {
         println!();
-        println!("  {}", ui.yellow("预演模式：以下结构将被创建，未写入磁盘"));
+        println!("  {}", ui.yellow(i18n::t("create.dry_run")));
     } else {
         println!();
         let mut parts: Vec<String> = Vec::new();
         if summary.created_files > 0 {
-            parts.push(format!("新建 {} 个文件", summary.created_files));
+            parts.push(i18n::tf(
+                "create.new_files",
+                &[("n", summary.created_files.to_string())],
+            ));
         }
         if summary.updated_files > 0 {
-            parts.push(format!("覆盖 {} 个", summary.updated_files));
+            parts.push(i18n::tf(
+                "create.updated",
+                &[("n", summary.updated_files.to_string())],
+            ));
         }
         if summary.skipped_files > 0 {
-            parts.push(format!("{} 个无变化", summary.skipped_files));
+            parts.push(i18n::tf(
+                "create.unchanged",
+                &[("n", summary.skipped_files.to_string())],
+            ));
         }
         if summary.created_dirs > 0 {
-            parts.push(format!("{} 个目录", summary.created_dirs));
+            parts.push(i18n::tf(
+                "create.dirs",
+                &[("n", summary.created_dirs.to_string())],
+            ));
         }
         if summary.gitkeep > 0 {
-            parts.push(format!("{} 个 .gitkeep", summary.gitkeep));
+            parts.push(i18n::tf(
+                "create.gitkeep",
+                &[("n", summary.gitkeep.to_string())],
+            ));
         }
         if parts.is_empty() {
-            parts.push("无变更".to_string());
+            parts.push(i18n::t("create.no_change").to_string());
         }
         let el = wall.elapsed().as_secs_f64();
         println!(
             "  {} {}  {}",
             ui.green("✓"),
-            parts.join("，"),
-            ui.dim(&format!("用时 {:.1}s · 写入 {} ms", el, real_ms))
+            parts.join(", "),
+            ui.dim(&i18n::tf(
+                "create.elapsed",
+                &[("s", format!("{el:.1}")), ("ms", real_ms.to_string())]
+            ))
         );
         if git_done {
-            println!("  {}", ui.ok("已初始化 git 仓库"));
+            println!("  {}", ui.ok(i18n::t("create.git_done")));
         }
         if let Some(e) = &git_err {
-            println!("  {}", ui.warn(&format!("git 初始化跳过：{e}")));
+            println!("  {}", ui.warn(&i18n::tf("create.git_skip", &[("e", e.to_string())])));
         }
     }
 
@@ -647,7 +692,7 @@ fn do_create(cfg: &Config, defaults: &Defaults, mut opts: CreateOpts, ui: &Ui, a
     // 12) 下一步
     if !plan.notes.is_empty() {
         println!();
-        println!("  {} {}", ui.accent("▎"), ui.accent_bold("下一步"));
+        println!("  {} {}", ui.accent("▎"), ui.accent_bold(i18n::t("create.next")));
         for (i, n) in plan.notes.iter().enumerate() {
             println!("   {} {}", ui.dim(&format!("{}.", i + 1)), n);
         }
@@ -666,7 +711,7 @@ fn do_create(cfg: &Config, defaults: &Defaults, mut opts: CreateOpts, ui: &Ui, a
         };
         if go {
             println!();
-            println!("  {} {}", ui.accent("▎"), ui.accent_bold("执行后续步骤"));
+            println!("  {} {}", ui.accent("▎"), ui.accent_bold(i18n::t("create.execute")));
             let o = runner::execute(
                 &plan.root,
                 &plan.notes,
@@ -772,7 +817,7 @@ fn cmd_run(cfg: &Config, _defaults: &Defaults, args: RunArgs, ui: &Ui) -> Result
     println!();
     println!(
         "  {} {}",
-        ui.accent_bold("执行后续步骤"),
+        ui.accent_bold(i18n::t("create.execute")),
         ui.dim(&format!("· {} · {}", r.tpl.id, root.display()))
     );
     let o = runner::execute(
@@ -905,7 +950,7 @@ fn print_tree_block(plan: &scaffold::Plan, ui: &Ui, animate: bool) {
 
 // ---------------------------------------------------------------- ui
 
-fn cmd_ui(cfg: &Config, defaults: &Defaults, args: UiArgs, ui: &Ui, animate: bool) -> Result<i32> {
+fn cmd_ui(cfg: &Config, defaults: &Defaults, args: UiArgs, ui: &Ui, animate: bool, config_source: Option<PathBuf>) -> Result<i32> {
     if !std::io::stdout().is_terminal() || !std::io::stdin().is_terminal() {
         bail!("交互界面需要在终端里运行；脚本中请用 psqc new / psqc list / psqc search");
     }
@@ -917,6 +962,7 @@ fn cmd_ui(cfg: &Config, defaults: &Defaults, args: UiArgs, ui: &Ui, animate: boo
         args.template.as_deref(),
         base.clone(),
         args.git_init || defaults.git_init,
+        config_source,
     )?;
     match outcome {
         tui::UiOutcome::Quit => Ok(0),
@@ -1000,8 +1046,8 @@ fn cmd_list(cfg: &Config, args: ListArgs, ui: &Ui) -> Result<i32> {
     }
 
     if items.is_empty() {
-        println!("{}", ui.warn("没有匹配的模板"));
-        println!("{}", ui.dim("  试试 psqc search <关键词> 或 psqc ui 交互浏览"));
+        println!("{}", ui.warn(i18n::t("list.empty")));
+        println!("{}", ui.dim(&format!("  {}", i18n::t("list.hint"))));
         return Ok(0);
     }
 
@@ -1009,8 +1055,8 @@ fn cmd_list(cfg: &Config, args: ListArgs, ui: &Ui) -> Result<i32> {
         println!();
         println!(
             "  {} {}",
-            ui.accent_bold(&format!("搜索「{q}」")),
-            ui.dim(&format!("· {} 个结果", items.len()))
+            ui.accent_bold(&i18n::tf("search.title", &[("q", q.clone())])),
+            ui.dim(&format!("· {}", i18n::tf("search.results", &[("n", items.len().to_string())])))
         );
     }
 
@@ -1027,9 +1073,9 @@ fn cmd_list(cfg: &Config, args: ListArgs, ui: &Ui) -> Result<i32> {
     println!(
         "  {}  {}  {}  {}",
         ui.accent_bold(&ui::pad("ID", id_w)),
-        ui.accent_bold(&ui::pad("语言", lang_w)),
-        ui.accent_bold(&ui::pad("模板", name_w)),
-        ui.accent_bold("别名")
+        ui.accent_bold(&ui::pad(i18n::t("list.col_language"), lang_w)),
+        ui.accent_bold(&ui::pad(i18n::t("list.col_template"), name_w)),
+        ui.accent_bold(i18n::t("list.col_alias"))
     );
     println!("  {}", ui.rule(id_w + lang_w + name_w + 14));
     for t in &items {
@@ -1051,11 +1097,13 @@ fn cmd_list(cfg: &Config, args: ListArgs, ui: &Ui) -> Result<i32> {
     let user_n = cfg.templates.len().saturating_sub(builtin_n);
     println!(
         "  {}",
-        ui.dim(&format!(
-            "共 {} 个模板（内置 {} · 自定义 {}）· psqc <模板> <工程名> 创建 · psqc ui 交互选择 · psqc info <模板> 查看结构",
-            items.len(),
-            builtin_n,
-            user_n
+        ui.dim(&i18n::tf(
+            "list.footer",
+            &[
+                ("n", items.len().to_string()),
+                ("b", builtin_n.to_string()),
+                ("u", user_n.to_string()),
+            ]
         ))
     );
     Ok(0)
@@ -1107,23 +1155,29 @@ fn cmd_search(cfg: &Config, args: SearchArgs, ui: &Ui) -> Result<i32> {
                 println!("  {}  {}  {}", ui.accent(&h.tpl.id), ui.dim(&h.tpl.language), h.tpl.display_name());
             }
             println!();
-            println!("{}", ui.dim(&format!("  共 {} 个模板，请写更具体的关键词", hits.len())));
+            println!(
+                "{}",
+                ui.dim(&i18n::tf("search.refine", &[("n", hits.len().to_string())]))
+            );
             return Ok(0);
         }
         if !is_empty_query {
-            println!("{}", ui.warn(&format!("没有找到与「{query}」相关的模板")));
+            println!(
+                "{}",
+                ui.warn(&i18n::tf("search.none", &[("q", query.clone())]))
+            );
         }
         println!(
             "{}",
-            ui.dim("  可以试试：前端 后端 桌面 小程序 游戏 文档 命令行 ai 数据 插件 部署 论文 跨平台")
+            ui.dim(&format!("  {}", i18n::t("search.suggest")))
         );
         return Ok(0);
     }
     println!();
     println!(
         "  {} {}",
-        ui.accent_bold(&format!("搜索「{query}」")),
-        ui.dim(&format!("· {} 个结果", hits.len()))
+        ui.accent_bold(&i18n::tf("search.title", &[("q", query.clone())])),
+        ui.dim(&format!("· {}", i18n::tf("search.results", &[("n", hits.len().to_string())])))
     );
     println!();
     for (i, h) in hits.iter().enumerate() {
@@ -1136,12 +1190,13 @@ fn cmd_search(cfg: &Config, args: SearchArgs, ui: &Ui) -> Result<i32> {
             ui.bold(t.display_name())
         );
         let mut line2 = format!(
-            "      匹配：{}  ·  {} 个文件",
+            "      {}：{}  ·  {}",
+            i18n::t("search.match"),
             h.reason,
-            t.files.len() + t.binary_files.len()
+            i18n::tf("tui.files", &[("n", (t.files.len() + t.binary_files.len()).to_string())])
         );
         if !t.tags.is_empty() {
-            line2.push_str(&format!("  ·  标签 {}", t.tags.join(", ")));
+            line2.push_str(&format!("  ·  {} {}", i18n::t("tui.tags"), t.tags.join(", ")));
         }
         println!("{}", ui.dim(&line2));
         if !t.description.is_empty() {
@@ -1213,7 +1268,7 @@ fn cmd_info(cfg: &Config, defaults: &Defaults, key: &str, json: bool, ui: &Ui) -
     println!("  {}  {}", ui.accent_bold(&tpl.id), ui.lang(&tpl.language));
     println!("  {}", ui.bold(tpl.display_name()));
     if let Some(s) = &source_label {
-        println!("  {}", ui.dim(&format!("来源：{s}")));
+        println!("  {}", ui.dim(&format!("{}：{s}", i18n::t("info.source"))));
     }
     if !tpl.description.is_empty() {
         println!();
@@ -1227,27 +1282,24 @@ fn cmd_info(cfg: &Config, defaults: &Defaults, key: &str, json: bool, ui: &Ui) -
             println!("  {} {}", ui.dim(&ui::pad(k, 8)), v);
         }
     };
-    row("别名", tpl.aliases.join(", "), ui);
-    row("标签", tpl.tags.join(", "), ui);
-    row("默认名", tpl.default_name.clone().unwrap_or_default(), ui);
-    row("依赖", tpl.requires.join(", "), ui);
+    row(i18n::t("tui.aliases"), tpl.aliases.join(", "), ui);
+    row(i18n::t("tui.tags"), tpl.tags.join(", "), ui);
+    row(i18n::t("tui.default_name"), tpl.default_name.clone().unwrap_or_default(), ui);
+    row(i18n::t("tui.requires"), tpl.requires.join(", "), ui);
     row(
-        "规模",
-        format!(
-            "{} 个文件 / {} 个空目录{}",
-            tpl.files.len() + tpl.binary_files.len(),
-            tpl.dirs.len(),
-            if tpl.binary_files.is_empty() {
-                String::new()
-            } else {
-                format!("（含 {} 个二进制）", tpl.binary_files.len())
-            }
+        i18n::t("info.scale_label"),
+        i18n::tf(
+            "info.scale",
+            &[
+                ("f", (tpl.files.len() + tpl.binary_files.len()).to_string()),
+                ("d", tpl.dirs.len().to_string()),
+            ],
         ),
         ui,
     );
 
     println!();
-    println!("  {}", ui.accent_bold("结构预览"));
+    println!("  {}", ui.accent_bold(i18n::t("info.structure")));
     let node = tree::build(&plan.all_paths());
     for line in tree::render(&sample_name, &node, 200) {
         println!("  {line}");
@@ -1255,7 +1307,7 @@ fn cmd_info(cfg: &Config, defaults: &Defaults, key: &str, json: bool, ui: &Ui) -
 
     if !plan.notes.is_empty() {
         println!();
-        println!("  {}", ui.accent_bold("生成后建议"));
+        println!("  {}", ui.accent_bold(i18n::t("info.notes")));
         for n in &plan.notes {
             println!("   {}", ui.item(n));
         }
@@ -1263,7 +1315,7 @@ fn cmd_info(cfg: &Config, defaults: &Defaults, key: &str, json: bool, ui: &Ui) -
 
     if !placeholders.is_empty() {
         println!();
-        println!("  {}", ui.accent_bold("变量（示例值）"));
+        println!("  {}", ui.accent_bold(i18n::t("info.vars")));
         for k in &placeholders {
             let sample = plan.vars.get(k).unwrap_or("(未定义)");
             println!(
@@ -1277,9 +1329,9 @@ fn cmd_info(cfg: &Config, defaults: &Defaults, key: &str, json: bool, ui: &Ui) -
     println!();
     println!(
         "  {}",
-        ui.dim(&format!(
-            "创建：psqc {} <工程名>  ·  交互：psqc ui  ·  补齐到已有工程：psqc sync {}",
-            tpl.id, tpl.id
+        ui.dim(&i18n::tf(
+            "info.footer",
+            &[("id", tpl.id.clone())]
         ))
     );
     Ok(0)
@@ -2033,6 +2085,105 @@ fn missing_tools(requires: &[String]) -> Vec<String> {
 
 // ---------------------------------------------------------------- config
 
+fn cmd_lang(loaded: &config::Loaded, args: cli::LangArgs, ui: &Ui) -> Result<i32> {
+    let codes: Vec<&str> = i18n::Lang::ALL.iter().map(|l| l.code()).collect();
+
+    let Some(code) = args.code else {
+        let cur = i18n::current();
+        if args.json {
+            let list: Vec<_> = i18n::Lang::ALL
+                .iter()
+                .map(|l| {
+                    serde_json::json!({
+                        "code": l.code(),
+                        "name": l.native(),
+                        "current": *l == cur,
+                    })
+                })
+                .collect();
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&serde_json::json!({
+                    "current": cur.code(),
+                    "languages": list,
+                }))?
+            );
+            return Ok(0);
+        }
+        println!(
+            "{}",
+            ui.accent_bold(&i18n::tf(
+                "lang.current",
+                &[("name", cur.native().to_string()), ("code", cur.code().to_string())]
+            ))
+        );
+        println!("{}", ui.dim(i18n::t("lang.available")));
+        for l in i18n::Lang::ALL {
+            let mark = if l == cur { "●" } else { "○" };
+            println!("  {mark} {:<4} {}", l.code(), l.native());
+        }
+        println!();
+        println!(
+            "{}",
+            ui.dim(i18n::t("lang.hint"))
+        );
+        return Ok(0);
+    };
+
+    let Some(lang) = i18n::parse(&code) else {
+        bail!(
+            "{}",
+            i18n::tf(
+                "lang.unknown",
+                &[
+                    ("code", code.clone()),
+                    ("list", codes.join(" / ")),
+                ]
+            )
+        );
+    };
+
+    i18n::set(lang);
+    if args.temp {
+        println!(
+            "{}",
+            ui.ok(&i18n::tf(
+                "lang.current",
+                &[
+                    ("name", lang.native().to_string()),
+                    ("code", lang.code().to_string())
+                ]
+            ))
+        );
+        return Ok(0);
+    }
+
+    let path = config::set_language(lang.code(), loaded.source.as_deref())?;
+    if args.json {
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&serde_json::json!({
+                "language": lang.code(),
+                "name": lang.native(),
+                "config": path.display().to_string(),
+            }))?
+        );
+    } else {
+        println!(
+            "{}",
+            ui.ok(&i18n::tf(
+                "lang.set",
+                &[
+                    ("name", lang.native().to_string()),
+                    ("code", lang.code().to_string()),
+                    ("path", path.display().to_string()),
+                ]
+            ))
+        );
+    }
+    Ok(0)
+}
+
 fn cmd_config(cfg: &Config, loaded: &config::Loaded, action: ConfigCmd, ui: &Ui) -> Result<i32> {
     match action {
         ConfigCmd::Show => {
@@ -2179,7 +2330,7 @@ fn print_help(ui: &Ui, cfg: &Config) -> Result<()> {
     let mut cmd = Cli::command();
     cmd.print_help()?;
     println!();
-    println!("{}", ui.accent_bold("可用模板"));
+    println!("{}", ui.accent_bold(i18n::t("help.templates")));
     let mut by_lang: std::collections::BTreeMap<&str, Vec<&Template>> = Default::default();
     for t in &cfg.templates {
         by_lang.entry(t.language.as_str()).or_default().push(t);
@@ -2201,7 +2352,7 @@ fn print_help(ui: &Ui, cfg: &Config) -> Result<()> {
     println!();
     println!(
         "{}",
-        ui.dim("示例：psqc javaweb my-app · psqc vite-react shop --run · psqc ./my-folder shop · psqc ui · psqc search react · psqc info flask · psqc run vite-react -d shop")
+        ui.dim(i18n::t("help.examples"))
     );
     Ok(())
 }

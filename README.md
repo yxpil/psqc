@@ -97,12 +97,14 @@ psqc completions bash > /etc/bash_completion.d/psqc
 | `psqc config show\|path\|dir\|init` | 查看生效配置、查找路径、用户模板目录、生成配置文件 |
 | `psqc export [-o psqc.toml]` | 导出「内置 + 自定义」的完整配置用于修改 |
 | `psqc completions <shell>` | 生成 PowerShell / bash / zsh / fish / elvish 补全 |
+| `psqc lang [code] [--temp] [--json]` | 查看 / 切换界面语言（10 种），默认写回配置文件 |
 
 全局参数（任何子命令前都可用）：
 
 | 参数 | 说明 |
 | --- | --- |
 | `-C, --config <FILE>` | 指定配置文件 |
+| `--lang <CODE>` | 界面语言：`zh` `en` `ja` `ko` `es` `pt` `fr` `de` `ru` `it`（优先级最高） |
 | `--no-color` | 禁用彩色输出（也尊重 `NO_COLOR` / `CLICOLOR=0` / `TERM=dumb`） |
 | `--no-anim` | 禁用动态效果（进度条 / 扫光 / 逐行浮现），也尊重 `PSQC_NO_ANIM` |
 
@@ -176,7 +178,23 @@ psqc run vite-react -d shop         # 之后在 shop 里补跑依赖安装
 4. 当前目录的 `templates\`
 
 把 exe 和 `templates\` 一起拷给别人，对方丢新的 `.toml` 进去就能用，`psqc list` 会显示「内置 N · 自定义 M」。
-## 3. 终端体验
+## 3. 界面语言与多语言
+
+界面文案支持 **10 种语言**：中文、English、日本語、한국어、Español、Português、Français、Deutsch、Русский、Italiano。
+
+```bash
+psqc lang              # 查看当前语言和可用列表
+psqc lang en           # 切换为英文，并写入配置文件
+psqc lang ja --temp    # 只在这一次运行生效，不改配置
+psqc --lang de list    # 单次覆盖（优先级最高）
+```
+
+- **自动识别**：配置里默认 `language = "auto"`，会跟随系统语言（Windows 读 `GetUserDefaultUILanguage`，macOS / Linux 读 `LC_ALL` / `LANG`），识别不到时回退英文；`PSQC_LANG` 环境变量可覆盖。
+- **TUI 内切换**：任意界面按 `Ctrl+L` 在 10 种语言间循环，立即重绘并写回配置（底部按键栏有提示）。
+- **持久化**：`psqc lang` / `Ctrl+L` 会保留配置文件里的注释和自定义模板，只改 `[settings] language`；`--config` 指定的文件会被写回原位置。
+- **覆盖范围**：TUI 全部界面、`list` / `search` / `info` 的标签、创建摘要、下一步提示、`lang` 命令；模板名称与说明属于模板内容，保持模板作者写的语言。
+
+## 4. 终端体验
 
 全青色主题（`#38BEC8`），命令行与 TUI 一致：
 
@@ -243,7 +261,7 @@ curl -fsSL https://raw.githubusercontent.com/yxpil/psqc/main/scripts/install.sh 
 
 三个平台的构建、测试、打包、发版由 GitHub Actions 完成（`.github/workflows/ci.yml` / `release.yml`）：打 tag 即自动编译 4 个目标并上传 Release。
 
-## 4. 智能匹配与搜索
+## 5. 智能匹配与搜索
 
 `psqc search`、`psqc new` 与 `psqc ui` 的实时过滤共用同一套打分：
 
@@ -264,7 +282,7 @@ psqc search 数据 面板         # 中文语序无关（描述里写的是「�
 psqc new next-ap shop        # 纠错后直接生成（歧义时会列出候选）
 ```
 
-## 5. 把文件夹当模板
+## 6. 把文件夹当模板
 
 任何文件夹都能直接当模板，不需要先打包：
 
@@ -303,7 +321,7 @@ psqc my-template shop                # 注册后即可像内置模板一样使�
 
 > 二进制文件默认不打包（只记录结构）；需要连图片/字体一起带走时加 `--binary`。
 
-## 6. 内置模板（115 个）
+## 7. 内置模板（138 个）
 
 > 生成永远不需要工具链（纯文本落盘）；只有 `composer` / `bundle` / `swift build` / `terraform` / `kubectl` / `docker compose` 这些运行步骤需要对应环境，`psqc doctor` 会列出本机缺什么。
 
@@ -461,7 +479,7 @@ psqc my-template shop                # 注册后即可像内置模板一样使�
 | `terraform` | HCL | Terraform 基础设施（变量校验 + S3 私有桶示例） | `tf` `iac` `infra` |
 | `k8s-kustomize` | YAML | Kustomize 多环境（base + dev/prod overlay） | `k8s` `kubernetes` `kustomize` |
 
-## 7. 变量与自动识别
+## 8. 变量与自动识别
 
 模板里用 `{{变量}}` 占位，生成时按工程名推导：
 
@@ -496,7 +514,7 @@ psqc my-template shop                # 注册后即可像内置模板一样使�
 
 不确定的占位符会原样保留（Jinja / Vue / WXML 的 `{{ title }}`、`{{ count }}` 因此不会被破坏），只有「拼错一个字」时才会提示。
 
-## 8. 同步、历史与撤销
+## 9. 同步、历史与撤销
 
 ```bash
 psqc sync javaweb              # 当前目录按 javaweb 模板补齐缺失文件
@@ -510,7 +528,7 @@ psqc undo -y                   # 执行撤销
 - `sync` 是**幂等**的：已有且内容相同的文件记为 `same` 跳过；缺失的 `added`；内容不同的 `differs` 默认保留（保护你的修改），加 `--overwrite` 才覆盖。
 - `undo` 只删除**上次生成时由 psqc 写入、且现在仍然存在**的文件，然后清理变空的目录；你自己后来新增或改动的文件不会动。历史记录在 `%APPDATA%\psqc\history.json`。
 
-## 9. 自定义模板
+## 10. 自定义模板
 
 配置查找顺序：`--config` > 环境变量 `PSQC_CONFIG` > `%APPDATA%\psqc\psqc.toml` > 当前目录 `psqc.toml` > 内置默认。
 模板目录（按优先级）：`PSQC_TEMPLATES_DIR` > `%APPDATA%\psqc\templates\` > **exe 同级 `templates\`** > **当前目录 `templates\`**；`psqc pack ... -r` 写的是 `%APPDATA%` 那一份。
@@ -547,7 +565,7 @@ notes = ["用任意 Markdown 编辑器打开"]
 
 **同名 id 覆盖内置模板**，新 id 就是扩展模板。改完直接 `psqc notes` 即可。
 
-## 10. 代码结构
+## 11. 代码结构
 
 ```
 src/
@@ -581,7 +599,7 @@ build.rs         扫描 templates/*.toml 生成 include_str! 列表（加模板�
 
 数据流：`参数 → 智能匹配 → 变量表（Vars）→ 渲染路径与内容 → Plan → 校验 → 写入（带进度）→ 摘要/树 → 历史记录 → 可选：执行后续步骤`。模板以 `include_str!` 编译进二进制，所以拷走一个 exe 就能在任意机器上用。
 
-## 11. 开发
+## 12. 开发
 
 ```bash
 cargo test                                 # 单元测试（变量、路径安全、忽略规则、匹配打分、TUI 输入…）

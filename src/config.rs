@@ -209,3 +209,82 @@ fn merge_template(list: &mut Vec<Template>, t: Template) {
 pub fn starter_config() -> String {
     BASE_CONFIG.to_string()
 }
+
+/// 把语言写回配置文件（默认写入用户配置目录），保留已有注释与模板
+pub fn set_language(code: &str, explicit: Option<&Path>) -> Result<PathBuf> {
+    let path = match explicit {
+        Some(p) => p.to_path_buf(),
+        None => {
+            let dir = config_dir().context("找不到用户配置目录，请用 `psqc lang <code> --config <路径>` 指定文件")?;
+            std::fs::create_dir_all(&dir)
+                .with_context(|| format!("创建配置目录失败：{}", dir.display()))?;
+            dir.join("psqc.toml")
+        }
+    };
+
+    if let Some(parent) = path.parent() {
+        if !parent.as_os_str().is_empty() {
+            std::fs::create_dir_all(parent)
+                .with_context(|| format!("创建目录失败：{}", parent.display()))?;
+        }
+    }
+
+    let existing = if path.exists() {
+        std::fs::read_to_string(&path)
+            .with_context(|| format!("读取配置文件失败：{}", path.display()))?
+    } else {
+        String::new()
+    };
+
+    let mut doc = existing
+        .parse::<toml_edit::DocumentMut>()
+        .with_context(|| format!("解析配置文件失败：{}", path.display()))?;
+
+    let needs_header = doc.get("settings").is_none();
+    if needs_header {
+        doc["settings"] = toml_edit::Item::Table(toml_edit::Table::new());
+    }
+    doc["settings"]["language"] = toml_edit::value(code);
+
+    // 新文件加一行说明，避免用户不知道这文件从哪来
+    let mut text = doc.to_string();
+    if existing.trim().is_empty() {
+        text = format!(
+            "# psqc 用户配置（由 `psqc lang` 生成）\n# 可在此定义 [settings] 与自定义模板\n\n{text}"
+        );
+    }
+
+    std::fs::write(&path, text)
+        .with_context(|| format!("写入配置文件失败：{}", path.display()))?;
+    Ok(path)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn set_language_keeps_comments() {
+        let dir = std::env::temp_dir().join(format!("psqc-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("psqc.toml");
+        std::fs::write(
+            &path,
+            "# hello\n[settings]\nauthor = \"me\"\n\n[[templates]]\nid = \"x\"\nname = \"X\"\n",
+        )
+        .unwrap();
+
+        let out = set_language("ja", Some(&path)).unwrap();
+        assert_eq!(out, path);
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(text.contains("# hello"), "注释应保留");
+        assert!(text.contains("author = \"me\""), "其它字段应保留");
+        assert!(text.contains("id = \"x\""), "模板应保留");
+        assert!(text.contains("language = \"ja\""));
+        let parsed: Config = toml::from_str(&text).unwrap();
+        assert_eq!(parsed.settings.language.as_deref(), Some("ja"));
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}

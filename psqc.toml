@@ -20,6 +20,8 @@ git_init = false
 gitkeep = true
 # 默认输出目录，"." 表示当前目录
 output_dir = "."
+# 界面语言：auto（跟随系统）/ zh / en / ja / ko / es / pt / fr / de / ru / it
+language = "auto"
 
 # ---------------------------------------------------------------------
 # 自定义模板示例：取消注释后 `psqc notes` 即可创建

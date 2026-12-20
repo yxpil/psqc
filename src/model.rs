@@ -39,6 +39,9 @@ pub struct Settings {
     /// 默认输出目录
     #[serde(skip_serializing_if = "Option::is_none")]
     pub output_dir: Option<String>,
+    /// 界面语言：zh / en / ja / ko / es / pt / fr / de / ru / it
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub language: Option<String>,
 }
 
 impl Settings {
@@ -49,7 +52,7 @@ impl Settings {
                 if other.$f.is_some() { self.$f = other.$f.clone(); }
             )*};
         }
-        take!(author, email, license, group, version, git_init, gitkeep, output_dir);
+        take!(author, email, license, group, version, git_init, gitkeep, output_dir, language);
     }
 }
 

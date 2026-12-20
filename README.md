@@ -2,11 +2,11 @@
 
 > 一条命令，把「规范工程目录」直接铺好。**93 个内置模板**（Java / Spring Boot / Quarkus / JavaFX、React / Vue / Next / Nuxt / Remix / SvelteKit / Angular、Node / Nest / Fastify / Hono / Bun / Socket.IO / BullMQ、FastAPI / Flask / Django / Scrapy / PyTorch / Streamlit、Rust / Axum / Actix / Tauri / Bevy / 嵌入式、Go / Gin / Echo / gRPC、C#、Kotlin、Flutter / React Native / 小程序、PHP / Ruby / Swift、Godot / Pygame、ESP32 / Arduino、Zig / Nim、Docker / Terraform / Kustomize ……），全部编译进一个 exe，**零依赖、离线可用**。
 
-还能**把任意文件夹直接当模板**、交互式 TUI 选择器、智能模糊搜索与拼写纠错、扫光/进度条/逐行浮现的终端动效、生成历史与安全撤销。
+还能**把任意文件夹直接当模板**、交互式 TUI 选择器、智能模糊搜索与拼写纠错、扫光/进度条/逐行浮现的终端动效、生成历史与安全撤销，以及**生成后自动装依赖 / 起服务**（--run，缺工具会告诉你装什么）。
 
 ```bash
 psqc javaweb my-app              # 直接生成 Spring Boot 分层工程
-psqc vite-react shop             # React + TS + Vite
+psqc vite-react shop --run       # React + TS + Vite，顺手 npm install
 psqc ./my-existing-project demo  # 用文件夹当模板，智能替换名称
 psqc ui                          # 交互式选择器（搜索 + 预览 + 一键生成）
 psqc search "我想做一个游戏"      # 中文口语也能搜
@@ -65,6 +65,7 @@ psqc completions bash > /etc/bash_completion.d/psqc
 | `psqc search <关键词…> [-n N] [--json]`（别名 `find`） | 智能搜索：中文同义词、子序列模糊、拼写容错、按相关度排序 |
 | `psqc info <模板\|文件夹> [--json]` | 模板详情：目录树、变量、依赖、后续命令 |
 | `psqc pack <文件夹> [-o out.toml] [--id x] [-r] [--binary]` | 把文件夹打包成模板 TOML，`-r` 注册到用户模板库 |
+| `psqc run <模板> [-d 目录] [--dev] [--all]` | 在已有工程里执行该模板的「下一步」：装依赖、起服务，受阻时说明原因 |
 | `psqc sync <模板> [-d 目录] [--overwrite] [--dry-run]` | 向已有工程补齐缺失文件（幂等，不覆盖用户改过的文件） |
 | `psqc history [-n 15] [--clear] [--json]` | 查看最近生成记录 |
 | `psqc undo [-y] [--dry-run]` | 撤销最近一次生成（只删 psqc 写的且仍存在的文件） |
@@ -94,8 +95,35 @@ psqc completions bash > /etc/bash_completion.d/psqc
 | `-y, --yes` | 不询问工程名，直接用模板默认名（脚本里建议加） |
 | `--no-smart` | 文件夹模板：关闭智能名称替换（原样复制） |
 | `--exclude <GLOB>` | 文件夹模板：额外忽略规则，可多次 |
-| `--no-tree` / `--json` | 不打印目录树 / 输出 JSON 结果（便于脚本调用） |
+| `--run` | 生成后自动执行安装类步骤（`npm install` / `pip install` …） |
+| `--run-all` | 连长驻命令（`npm run dev` / `cargo run`）也执行，隐含 `--run` |
+| `--no-run` | 不询问、也不执行任何命令 |
+| `--no-tree` / `--json` | 不打印目录树 / 输出 JSON 结果（便于脚本调用；`--json` 不自动执行） |
 
+### 生成后自动执行（`--run`）
+
+创建完成后，psqc 会从模板的「下一步」里挑出**能识别的命令**直接跑，省得再手敲：
+
+1. `cd xxx` —— 跳过（本来就在工程目录里）
+2. `npm install` / `pip install -r …` / `cargo fetch` / `go mod tidy` —— 默认执行
+3. `npm run dev` / `cargo run` / `uvicorn` / `docker compose up` —— 长驻进程，只在 `--run-all` 时执行
+4. 构建、测试、代码生成 —— 同样只在 `--run-all` 时执行
+
+行为约定：
+
+- TTY 下默认问一句「要现在自动执行上面的步骤吗？[Y/n]」，回车即执行；管道 / CI 环境不询问。
+- `--run` 不询问直接装依赖；`--run-all` 连长驻命令一起跑（会占住终端）；`--no-run` 什么都不跑。
+- 只跑首词是已知工具的命令，中文说明、注释一律不当命令执行。
+- 缺工具时**不硬跑**：打印「无法执行：找不到 go」+ 安装地址，其余步骤继续，退出码 0。
+- 某步失败立刻停下（后面的步骤依赖它），打印退出码、常见原因、手动重试命令，退出码 1。
+- 事后想补跑：`psqc run <模板> -d <目录>`（`--dev` 带上长驻命令，`--all` 带上构建/测试）。
+
+```powershell
+psqc vite-react shop --run          # 生成 + npm install
+psqc python-flask api --run-all     # 生成 + 装依赖 + 起 dev server
+psqc javaweb crm --no-run           # 只生成，命令自己来
+psqc run vite-react -d shop         # 之后在 shop 里补跑依赖安装
+```
 ## 3. 终端体验
 
 参考 Claude Code 的暖橙主题（`#D97757`）与动效：
@@ -403,7 +431,7 @@ notes = ["用任意 Markdown 编辑器打开"]
 
 ```
 src/
-├── main.rs      子命令实现（new/list/search/info/ui/pack/sync/history/undo/doctor/config/export）
+├── main.rs      子命令实现（new/run/list/search/info/ui/pack/sync/history/undo/doctor/config/export）
 ├── cli.rs       clap 命令与参数定义
 ├── model.rs     Settings / Template / Defaults 数据模型
 ├── config.rs    配置加载与合并（内置 → 用户模板目录 → 用户配置）
@@ -413,6 +441,7 @@ src/
 ├── history.rs   生成历史与安全撤销
 ├── anim.rs      终端动效：spinner、扫光、进度条、逐行浮现
 ├── tui.rs       Ratatui 交互式选择器
+├── runner.rs    生成后自动执行「下一步」：步骤识别、工具预检、失败解释
 ├── tree.rs      目录树渲染
 ├── vars.rs      工程名派生、日期、占位符渲染、拼写建议
 └── ui.rs        ANSI 配色、256/TrueColor 自适应、对齐
@@ -425,7 +454,7 @@ psqc.toml        全局设置 + 自定义模板示例
 build.rs         扫描 templates/*.toml 生成 include_str! 列表（加模板文件无需改代码）
 ```
 
-数据流：`参数 → 智能匹配 → 变量表（Vars）→ 渲染路径与内容 → Plan → 校验 → 写入（带进度）→ 摘要/树 → 历史记录`。模板以 `include_str!` 编译进二进制，所以拷走一个 exe 就能在任意机器上用。
+数据流：`参数 → 智能匹配 → 变量表（Vars）→ 渲染路径与内容 → Plan → 校验 → 写入（带进度）→ 摘要/树 → 历史记录 → 可选：执行后续步骤`。模板以 `include_str!` 编译进二进制，所以拷走一个 exe 就能在任意机器上用。
 
 ## 11. 开发
 

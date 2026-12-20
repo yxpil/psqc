@@ -2,7 +2,7 @@
 
 用法：python build_wheel.py [--exe ..\\..\\dist\\psqc.exe] [--out dist]
 
-产物：dist/psqc-2.0.0-py3-none-win_amd64.whl
+产物：dist/psqc-2.1.0-py3-none-win_amd64.whl
 只支持 Windows x64 —— 这正是当前 Release 提供的唯一二进制；其他平台请用
 GitHub Release 或 cargo install，后续可由 CI 产出更多平台的 wheel。
 """
@@ -17,7 +17,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 NAME = "psqc"
-VERSION = "2.0.0"
+VERSION = "2.1.0"
 DIST_INFO = f"{NAME}-{VERSION}.dist-info"
 PLATFORM_TAG = "win_amd64"
 WHL_NAME = f"{NAME}-{VERSION}-py3-none-{PLATFORM_TAG}.whl"

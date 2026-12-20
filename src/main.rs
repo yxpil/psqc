@@ -9,6 +9,7 @@ mod model;
 mod scaffold;
 mod smart;
 mod tree;
+mod runner;
 mod tui;
 mod ui;
 mod vars;
@@ -17,7 +18,7 @@ use anyhow::{bail, Context, Result};
 use chrono::Local;
 use clap::{CommandFactory, Parser};
 use cli::{
-    Cli, Cmd, ConfigCmd, HistoryArgs, ListArgs, NewArgs, PackArgs, SearchArgs, SyncArgs,
+    Cli, Cmd, ConfigCmd, HistoryArgs, ListArgs, NewArgs, PackArgs, RunArgs, SearchArgs, SyncArgs,
     UiArgs, UndoArgs,
 };
 use model::{Config, Defaults, Template};
@@ -52,6 +53,7 @@ const SUBCOMMANDS: &[&str] = &[
     "doctor",
     "config",
     "export",
+    "run",
     "completions",
     "help",
 ];
@@ -147,6 +149,7 @@ fn run(cli: Cli, loaded: &config::Loaded, ui: &Ui, animate: bool) -> Result<i32>
             }
         }
         Some(Cmd::New(args)) => cmd_new(cfg, &defaults, args, ui, animate),
+        Some(Cmd::Run(args)) => cmd_run(cfg, &defaults, args, ui),
         Some(Cmd::List(args)) => cmd_list(cfg, args, ui),
         Some(Cmd::Search(args)) => cmd_search(cfg, args, ui),
         Some(Cmd::Info { template, json }) => cmd_info(cfg, &defaults, &template, json, ui),
@@ -264,6 +267,9 @@ struct CreateOpts {
     excludes: Vec<String>,
     no_tree: bool,
     json: bool,
+    run: bool,
+    run_all: bool,
+    no_run: bool,
 }
 
 fn cmd_new(cfg: &Config, defaults: &Defaults, args: NewArgs, ui: &Ui, animate: bool) -> Result<i32> {
@@ -282,6 +288,9 @@ fn cmd_new(cfg: &Config, defaults: &Defaults, args: NewArgs, ui: &Ui, animate: b
         excludes: args.excludes,
         no_tree: args.no_tree,
         json: args.json,
+        run: args.run,
+        run_all: args.run_all,
+        no_run: args.no_run,
     };
     do_create(cfg, defaults, opts, ui, animate)
 }
@@ -502,6 +511,7 @@ fn do_create(cfg: &Config, defaults: &Defaults, mut opts: CreateOpts, ui: &Ui, a
             "auto_renamed_from": auto_renamed_from,
             "matched_from": approx_note.as_ref().map(|_| opts.key.clone()),
             "git_init": git_done,
+            "run_requested": opts.run || opts.run_all,
             "warnings": plan.warnings,
         });
         println!("{}", serde_json::to_string_pretty(&out)?);
@@ -563,8 +573,39 @@ fn do_create(cfg: &Config, defaults: &Defaults, mut opts: CreateOpts, ui: &Ui, a
         }
     }
 
-    println!();
-    println!("  {} {}", ui.dim("cd"), ui.accent_bold(&plan.name));
+    // 13) 自动执行后续步骤
+    let mut run_out: Option<runner::Outcome> = None;
+    if !opts.dry_run && !opts.no_run && !plan.notes.is_empty() {
+        let interactive = std::io::stdin().is_terminal() && std::io::stdout().is_terminal();
+        let go = if opts.run || opts.run_all {
+            true
+        } else if interactive {
+            ask_execute(ui, &plan)
+        } else {
+            false
+        };
+        if go {
+            println!();
+            println!("  {}", ui.accent_bold("执行后续步骤"));
+            let o = runner::execute(
+                &plan.root,
+                &plan.notes,
+                &runner::Options {
+                    include_dev: opts.run_all,
+                    include_other: opts.run_all,
+                    retry: Some(format!("psqc run {}", plan.template_id)),
+                },
+                ui,
+            )?;
+            runner::print_summary(&o, &plan.root, ui);
+            run_out = Some(o);
+        }
+    }
+
+    if run_out.is_none() {
+        println!();
+        println!("  {} {}", ui.dim("cd"), ui.accent_bold(&plan.name));
+    }
 
     if animate && !opts.dry_run {
         let el = wall.elapsed().as_secs_f64();
@@ -575,7 +616,75 @@ fn do_create(cfg: &Config, defaults: &Defaults, mut opts: CreateOpts, ui: &Ui, a
             ui.dim(&format!("{}完成 · 用时 {:.1}s", anim::baked_verb(&plan.template_id), el))
         );
     }
-    Ok(0)
+    let code = match &run_out {
+        Some(o) if o.failed > 0 => 1,
+        _ => 0,
+    };
+    Ok(code)
+}
+
+/// 询问是否立刻执行「下一步」；默认回车 = 执行
+fn ask_execute(ui: &Ui, plan: &scaffold::Plan) -> bool {
+    use std::io::{BufRead, Write};
+    let count = plan
+        .notes
+        .iter()
+        .filter(|n| runner::Step::parse(n).is_some())
+        .count();
+    if count == 0 {
+        return false;
+    }
+    print!(
+        "   {} ",
+        ui.dim(&format!("要现在自动执行上面的步骤吗（{count} 条可执行）？[Y/n]"))
+    );
+    let _ = std::io::stdout().flush();
+    let mut line = String::new();
+    if std::io::stdin().lock().read_line(&mut line).is_err() {
+        return false;
+    }
+    let a = line.trim().to_ascii_lowercase();
+    a.is_empty() || a == "y" || a == "yes"
+}
+
+fn cmd_run(cfg: &Config, _defaults: &Defaults, args: RunArgs, ui: &Ui) -> Result<i32> {
+    let cwd = std::env::current_dir()?;
+    let root = match &args.dir {
+        Some(d) if d.is_absolute() => d.clone(),
+        Some(d) => cwd.join(d),
+        None => cwd.clone(),
+    };
+    if !root.is_dir() {
+        bail!("目录不存在：{}", root.display());
+    }
+
+    let r = smart::resolve(cfg, &args.template)?;
+    if r.tpl.notes.is_empty() {
+        println!(
+            "  {}",
+            ui.warn(&format!("模板 {} 没有登记「下一步」命令", r.tpl.id))
+        );
+        return Ok(0);
+    }
+
+    println!();
+    println!(
+        "  {} {}",
+        ui.accent_bold("执行后续步骤"),
+        ui.dim(&format!("· {} · {}", r.tpl.id, root.display()))
+    );
+    let o = runner::execute(
+        &root,
+        &r.tpl.notes,
+        &runner::Options {
+            include_dev: args.dev || args.all,
+            include_other: args.all,
+            retry: Some(format!("psqc run {}", r.tpl.id)),
+        },
+        ui,
+    )?;
+    runner::print_summary(&o, &root, ui);
+    Ok(if o.failed > 0 { 1 } else { 0 })
 }
 
 fn print_header(plan: &scaffold::Plan, src: &CreateSource, ui: &Ui, animate: bool) {
@@ -728,6 +837,9 @@ fn cmd_ui(cfg: &Config, defaults: &Defaults, args: UiArgs, ui: &Ui, animate: boo
                 excludes: Vec::new(),
                 no_tree: false,
                 json: false,
+                run: false,
+                run_all: false,
+                no_run: false,
             };
             let _ = user_given;
             do_create(cfg, defaults, opts, ui, animate)
@@ -1954,7 +2066,7 @@ fn print_help(ui: &Ui, cfg: &Config) -> Result<()> {
     println!();
     println!(
         "{}",
-        ui.dim("示例：psqc javaweb my-app · psqc ./my-folder shop · psqc ui · psqc search react · psqc info flask · psqc pack ./dir --register")
+        ui.dim("示例：psqc javaweb my-app · psqc vite-react shop --run · psqc ./my-folder shop · psqc ui · psqc search react · psqc info flask · psqc run vite-react -d shop")
     );
     Ok(())
 }

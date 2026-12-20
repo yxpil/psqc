@@ -45,6 +45,9 @@ pub enum Cmd {
     #[command(alias = "create", alias = "c", alias = "init")]
     New(NewArgs),
 
+    /// 在已有工程里执行模板的后续步骤（装依赖 / 起服务）
+    Run(RunArgs),
+
     /// 列出全部模板
     #[command(alias = "ls", alias = "templates")]
     List(ListArgs),
@@ -131,6 +134,18 @@ pub struct NewArgs {
     #[arg(short = 'y', long)]
     pub yes: bool,
 
+    /// 生成后自动执行安装步骤（npm install / pip install …）
+    #[arg(long)]
+    pub run: bool,
+
+    /// 连长驻命令（npm run dev / cargo run）也执行，隐含 --run
+    #[arg(long = "run-all", alias = "run-dev")]
+    pub run_all: bool,
+
+    /// 生成后既不询问也不执行任何命令
+    #[arg(long = "no-run")]
+    pub no_run: bool,
+
     /// 创建后执行 git init
     #[arg(long = "git")]
     pub git_init: bool,
@@ -158,6 +173,24 @@ pub struct NewArgs {
     /// 以 JSON 输出结果
     #[arg(long)]
     pub json: bool,
+}
+
+#[derive(Args, Debug)]
+pub struct RunArgs {
+    /// 模板 id / 别名（用它提供的「下一步」）
+    pub template: String,
+
+    /// 工程目录，默认当前目录
+    #[arg(short, long, value_name = "DIR")]
+    pub dir: Option<PathBuf>,
+
+    /// 连长驻进程（dev server）也执行
+    #[arg(long = "dev", alias = "run-dev")]
+    pub dev: bool,
+
+    /// 构建 / 测试等其余命令也执行，隐含 --dev
+    #[arg(long)]
+    pub all: bool,
 }
 
 #[derive(Args, Debug)]

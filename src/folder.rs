@@ -89,10 +89,40 @@ const NO_RENAME_FILES: &[&str] = &[
 
 /// 文件夹名是这些通用词时不做智能替换（否则会把文件里所有 app 都换掉）
 const RENAME_STOPWORDS: &[&str] = &[
-    "app", "apps", "demo", "test", "main", "project", "template", "sample", "example", "web",
-    "site", "docs", "doc", "src", "base", "core", "starter", "boilerplate", "empty", "new",
-    "myapp", "hello", "world", "code", "repo", "server", "client", "frontend", "backend", "api",
-    "cli", "lib", "pkg", "package",
+    "app",
+    "apps",
+    "demo",
+    "test",
+    "main",
+    "project",
+    "template",
+    "sample",
+    "example",
+    "web",
+    "site",
+    "docs",
+    "doc",
+    "src",
+    "base",
+    "core",
+    "starter",
+    "boilerplate",
+    "empty",
+    "new",
+    "myapp",
+    "hello",
+    "world",
+    "code",
+    "repo",
+    "server",
+    "client",
+    "frontend",
+    "backend",
+    "api",
+    "cli",
+    "lib",
+    "pkg",
+    "package",
 ];
 
 // ---------------------------------------------------------------- 忽略规则
@@ -263,9 +293,10 @@ impl Renamer {
         }
         let words: Vec<&str> = slug.split('-').collect();
         if words.len() == 1
-            && (slug.chars().count() < 4 || RENAME_STOPWORDS.contains(&slug.as_str())) {
-                return None;
-            }
+            && (slug.chars().count() < 4 || RENAME_STOPWORDS.contains(&slug.as_str()))
+        {
+            return None;
+        }
         let snake = slug.replace('-', "_");
         let pascal = pascal_case(raw);
         let camel = {
@@ -445,8 +476,7 @@ pub fn read_meta(root: &Path) -> Result<FolderMeta> {
     if !p.exists() {
         return Ok(FolderMeta::default());
     }
-    let text = std::fs::read_to_string(&p)
-        .with_context(|| format!("读取 {} 失败", p.display()))?;
+    let text = std::fs::read_to_string(&p).with_context(|| format!("读取 {} 失败", p.display()))?;
     toml::from_str::<FolderMeta>(&text).with_context(|| format!("解析 {} 失败", p.display()))
 }
 
@@ -496,7 +526,10 @@ pub fn scan_folder(root: &Path, opts: &ScanOpts) -> Result<FolderScan> {
 
 fn walk(dir: &Path, rel: &str, ign: &IgnoreSet, opts: &ScanOpts, scan: &mut FolderScan) {
     let Ok(rd) = std::fs::read_dir(dir) else {
-        scan.skipped.push(format!("{}（无法读取目录）", if rel.is_empty() { "." } else { rel }));
+        scan.skipped.push(format!(
+            "{}（无法读取目录）",
+            if rel.is_empty() { "." } else { rel }
+        ));
         return;
     };
     let mut entries: Vec<_> = rd.flatten().collect();
@@ -645,7 +678,11 @@ pub fn pack_folder(
         .map(|n| n.to_string_lossy().to_string())
         .unwrap_or_else(|| "template".to_string());
     let auto_id = slugify(&folder_name);
-    let auto_id = if auto_id.is_empty() { "custom-template".to_string() } else { auto_id };
+    let auto_id = if auto_id.is_empty() {
+        "custom-template".to_string()
+    } else {
+        auto_id
+    };
     let meta = &scan.meta;
     let id = id
         .map(|s| s.trim().to_string())
@@ -654,7 +691,11 @@ pub fn pack_folder(
     validate_id(&id)?;
 
     let smart_allowed = !no_smart && meta.smart.unwrap_or(true);
-    let renamer = if smart_allowed { Renamer::for_name(&folder_name) } else { None };
+    let renamer = if smart_allowed {
+        Renamer::for_name(&folder_name)
+    } else {
+        None
+    };
     let smart_used = renamer.is_some();
     let smart_desc = renamer.as_ref().map(|r| r.describe()).unwrap_or_default();
 
@@ -699,10 +740,7 @@ pub fn pack_folder(
                     bail!("名称替换后路径冲突：{}（来自 {}）", rel, f.rel);
                 }
                 binary_count += 1;
-                binary_files.insert(
-                    rel,
-                    base64::engine::general_purpose::STANDARD.encode(bytes),
-                );
+                binary_files.insert(rel, base64::engine::general_purpose::STANDARD.encode(bytes));
             }
         }
     }
@@ -724,7 +762,10 @@ pub fn pack_folder(
 
     let file_count = files.len() + binary_files.len();
     if file_count == 0 && dirs.is_empty() {
-        bail!("文件夹 {} 里没有可打包的内容（全部被忽略或是空目录）", root.display());
+        bail!(
+            "文件夹 {} 里没有可打包的内容（全部被忽略或是空目录）",
+            root.display()
+        );
     }
 
     let template = Template {
@@ -735,7 +776,10 @@ pub fn pack_folder(
                 .unwrap_or_else(|| format!("{folder_name}（文件夹模板）")),
         ),
         aliases: meta.aliases.clone(),
-        language: meta.language.clone().unwrap_or_else(|| "Folder".to_string()),
+        language: meta
+            .language
+            .clone()
+            .unwrap_or_else(|| "Folder".to_string()),
         tags: if meta.tags.is_empty() {
             vec!["custom".to_string(), "folder".to_string()]
         } else {
@@ -755,7 +799,11 @@ pub fn pack_folder(
         }),
         default_name: meta.default_name.clone().or_else(|| {
             let s = slugify(&folder_name);
-            if s.is_empty() { None } else { Some(format!("{s}-copy")) }
+            if s.is_empty() {
+                None
+            } else {
+                Some(format!("{s}-copy"))
+            }
         }),
         requires: Vec::new(),
         notes: if meta.notes.is_empty() {
@@ -764,6 +812,7 @@ pub fn pack_folder(
             meta.notes.clone()
         },
         dirs,
+        options: Vec::new(),
         files,
         binary_files,
     };
@@ -837,7 +886,11 @@ fn toml_content(s: &str) -> String {
 fn toml_str_array(items: &[String]) -> String {
     format!(
         "[{}]",
-        items.iter().map(|s| toml_basic(s)).collect::<Vec<_>>().join(", ")
+        items
+            .iter()
+            .map(|s| toml_basic(s))
+            .collect::<Vec<_>>()
+            .join(", ")
     )
 }
 
@@ -904,7 +957,13 @@ pub fn register_template(template: &Template, source_desc: &str) -> Result<PathB
         .id
         .to_ascii_lowercase()
         .chars()
-        .map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '-' })
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
+                c
+            } else {
+                '-'
+            }
+        })
         .collect();
     let path = dir.join(format!("{safe}.toml"));
     let header = format!(
@@ -959,19 +1018,30 @@ pub fn build_folder_plan(
         .filter(|s| !s.trim().is_empty())
         .unwrap_or_else(|| {
             let s = slugify(&folder_name);
-            if s.is_empty() { "folder".to_string() } else { s }
+            if s.is_empty() {
+                "folder".to_string()
+            } else {
+                s
+            }
         });
 
     let pseudo = Template {
         id: id.clone(),
-        language: meta.language.clone().unwrap_or_else(|| "Folder".to_string()),
+        language: meta
+            .language
+            .clone()
+            .unwrap_or_else(|| "Folder".to_string()),
         ..Default::default()
     };
     let vars = Vars::build(name, &pseudo, defaults, extra)?;
     let mut unknown = BTreeSet::new();
 
     let smart_allowed = !no_smart && meta.smart.unwrap_or(true);
-    let renamer = if smart_allowed { Renamer::for_name(&folder_name) } else { None };
+    let renamer = if smart_allowed {
+        Renamer::for_name(&folder_name)
+    } else {
+        None
+    };
 
     let mut files: Vec<(String, String)> = Vec::new();
     let mut binary_files: Vec<(String, Vec<u8>)> = Vec::new();
@@ -984,9 +1054,7 @@ pub fn build_folder_plan(
             (Some(r), false) => r.rename(&f.rel).0,
             _ => f.rel.clone(),
         };
-        let rel = vars
-            .render(&smart_rel, &mut unknown)
-            .replace('\\', "/");
+        let rel = vars.render(&smart_rel, &mut unknown).replace('\\', "/");
         let rel = normalize_rel(&rel).with_context(|| format!("模板中的路径非法：{}", f.rel))?;
         match &f.kind {
             FileKind::Text(text) => {
@@ -1051,16 +1119,17 @@ pub fn build_folder_plan(
         warnings.push(format!(
             "已跳过 {} 个文件：{}",
             scan.skipped.len(),
-            scan.skipped.iter().take(3).cloned().collect::<Vec<_>>().join("、")
+            scan.skipped
+                .iter()
+                .take(3)
+                .cloned()
+                .collect::<Vec<_>>()
+                .join("、")
         ));
     }
     if let Some(r) = &renamer {
         if replacements > 0 {
-            warnings.push(format!(
-                "智能替换：{} 处（{}）",
-                replacements,
-                r.describe()
-            ));
+            warnings.push(format!("智能替换：{} 处（{}）", replacements, r.describe()));
         }
     }
     for k in &unknown {
@@ -1157,7 +1226,9 @@ mod tests {
             files: [("a.txt".to_string(), "hello ''' world\n".to_string())]
                 .into_iter()
                 .collect(),
-            binary_files: [("b.bin".to_string(), "AQID".to_string())].into_iter().collect(),
+            binary_files: [("b.bin".to_string(), "AQID".to_string())]
+                .into_iter()
+                .collect(),
             ..Default::default()
         };
         let s = template_to_toml(&t, None);
@@ -1169,7 +1240,14 @@ mod tests {
 
     #[test]
     fn multiline_literal_roundtrip() {
-        for content in ["abc\n", "", "a'''b\n", "'quoted'\n", "\nleading\n", "tab\there\n"] {
+        for content in [
+            "abc\n",
+            "",
+            "a'''b\n",
+            "'quoted'\n",
+            "\nleading\n",
+            "tab\there\n",
+        ] {
             let s = toml_content(content);
             let doc = format!("v = {s}\n");
             #[derive(Deserialize)]

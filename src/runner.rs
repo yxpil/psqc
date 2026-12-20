@@ -152,19 +152,140 @@ pub fn winget_id<'a>(rules: &'a Rules, tool: &str) -> Option<&'a String> {
 
 /// 认得出来的命令首词（其余的一律当说明文字，不执行）
 const TOOLS: &[&str] = &[
-    "node", "npm", "npx", "pnpm", "yarn", "bun", "deno", "python", "python3", "py", "pip", "pip3",
-    "uv", "poetry", "pipenv", "conda", "mamba", "cargo", "rustup", "go", "java", "javac", "mvn",
-    "mvnw", "gradle", "gradlew", "composer", "php", "ruby", "bundle", "gem", "pod", "dotnet",
-    "flutter", "dart", "swift", "swiftc", "xcodebuild", "cmake", "make", "ninja", "gcc", "g++",
-    "clang", "meson", "bazel", "docker", "docker-compose", "kubectl", "terraform", "tofu", "helm",
-    "ansible", "pio", "platformio", "arduino-cli", "godot", "love", "zig", "nim", "nimble", "git",
-    "hugo", "jekyll", "mkdocs", "sphinx-build", "jupyter", "streamlit", "uvicorn", "gunicorn",
-    "flask", "scrapy", "pytest", "vitest", "jest", "tsc", "vite", "next", "nuxt", "astro", "ng",
-    "remix", "expo", "eas", "tar", "unzip", "curl", "wget", "psqc", "lua", "luarocks", "perl",
-    "cpanm", "ghc", "cabal", "stack", "ocaml", "opam", "dune", "erl", "rebar3", "mix", "elixir",
-    "julia", "rscript", "gfortran", "f77", "cobc", "gnat", "gnatmake", "alr", "crystal", "shards",
-    "odin", "v", "dmd", "dub", "ldc2", "scala", "sbt", "groovy", "racket", "raco", "tclsh",
-    "wish", "swipl", "solc", "forge", "anchor", "nasm", "yasm", "as", "ballerina", "vala",
+    "node",
+    "npm",
+    "npx",
+    "pnpm",
+    "yarn",
+    "bun",
+    "deno",
+    "python",
+    "python3",
+    "py",
+    "pip",
+    "pip3",
+    "uv",
+    "poetry",
+    "pipenv",
+    "conda",
+    "mamba",
+    "cargo",
+    "rustup",
+    "go",
+    "java",
+    "javac",
+    "mvn",
+    "mvnw",
+    "gradle",
+    "gradlew",
+    "composer",
+    "php",
+    "ruby",
+    "bundle",
+    "gem",
+    "pod",
+    "dotnet",
+    "flutter",
+    "dart",
+    "swift",
+    "swiftc",
+    "xcodebuild",
+    "cmake",
+    "make",
+    "ninja",
+    "gcc",
+    "g++",
+    "clang",
+    "meson",
+    "bazel",
+    "docker",
+    "docker-compose",
+    "kubectl",
+    "terraform",
+    "tofu",
+    "helm",
+    "ansible",
+    "pio",
+    "platformio",
+    "arduino-cli",
+    "godot",
+    "love",
+    "zig",
+    "nim",
+    "nimble",
+    "git",
+    "hugo",
+    "jekyll",
+    "mkdocs",
+    "sphinx-build",
+    "jupyter",
+    "streamlit",
+    "uvicorn",
+    "gunicorn",
+    "flask",
+    "scrapy",
+    "pytest",
+    "vitest",
+    "jest",
+    "tsc",
+    "vite",
+    "next",
+    "nuxt",
+    "astro",
+    "ng",
+    "remix",
+    "expo",
+    "eas",
+    "tar",
+    "unzip",
+    "curl",
+    "wget",
+    "psqc",
+    "lua",
+    "luarocks",
+    "perl",
+    "cpanm",
+    "ghc",
+    "cabal",
+    "stack",
+    "ocaml",
+    "opam",
+    "dune",
+    "erl",
+    "rebar3",
+    "mix",
+    "elixir",
+    "julia",
+    "rscript",
+    "gfortran",
+    "f77",
+    "cobc",
+    "gnat",
+    "gnatmake",
+    "alr",
+    "crystal",
+    "shards",
+    "odin",
+    "v",
+    "dmd",
+    "dub",
+    "ldc2",
+    "scala",
+    "sbt",
+    "groovy",
+    "racket",
+    "raco",
+    "tclsh",
+    "wish",
+    "swipl",
+    "solc",
+    "forge",
+    "anchor",
+    "nasm",
+    "yasm",
+    "as",
+    "ballerina",
+    "vala",
 ];
 
 const NAV_PREFIXES: &[&str] = &["cd ", "cd/", "cd.."];
@@ -414,7 +535,10 @@ fn shell(command: &str) -> Command {
     }
 }
 
-fn spawn_reader<R: Read + Send + 'static>(r: R, to_stderr: bool) -> std::thread::JoinHandle<String> {
+fn spawn_reader<R: Read + Send + 'static>(
+    r: R,
+    to_stderr: bool,
+) -> std::thread::JoinHandle<String> {
     std::thread::spawn(move || {
         use std::io::BufRead;
         let reader = std::io::BufReader::new(r);
@@ -512,7 +636,9 @@ pub fn install_tool(tool: &str, rules: &Rules, root: &Path, ui: &Ui) -> bool {
             } else {
                 println!(
                     "  {}",
-                    ui.warn("安装命令已结束，但当前终端还认不到它：重开终端（刷新 PATH）后再跑一次")
+                    ui.warn(
+                        "安装命令已结束，但当前终端还认不到它：重开终端（刷新 PATH）后再跑一次"
+                    )
                 );
                 false
             }
@@ -582,14 +708,20 @@ pub fn execute(root: &Path, notes: &[String], opts: &Options, ui: &Ui) -> Result
                 if !opts.auto_fix {
                     println!("     {}", ui.dim("加 --auto-fix 可尝试自动安装"));
                 }
-                out.errors.push(format!("缺少 {tool}，未执行：{}", step.command));
+                out.errors
+                    .push(format!("缺少 {tool}，未执行：{}", step.command));
                 dead.push(tool.to_string());
                 continue;
             }
         }
 
         println!();
-        println!("  {} {} {}", ui.accent("▶"), ui.bold(&step.command), ui.dim("…"));
+        println!(
+            "  {} {} {}",
+            ui.accent("▶"),
+            ui.bold(&step.command),
+            ui.dim("…")
+        );
         let tick = Instant::now();
 
         let (code, text) = match run_streaming(root, &step.command) {
@@ -633,7 +765,9 @@ pub fn execute(root: &Path, notes: &[String], opts: &Options, ui: &Ui) -> Result
         } else {
             println!(
                 "    {}",
-                ui.dim("没匹配到已知错误；常见原因：网络 / 代理 / 包管理器未初始化 / SDK 版本不匹配")
+                ui.dim(
+                    "没匹配到已知错误；常见原因：网络 / 代理 / 包管理器未初始化 / SDK 版本不匹配"
+                )
             );
         }
         println!(
@@ -649,7 +783,11 @@ pub fn execute(root: &Path, notes: &[String], opts: &Options, ui: &Ui) -> Result
             if let Some(r) = &rule {
                 if let Some(fix) = r.fixes.first() {
                     println!();
-                    println!("  {} {}", ui.accent("↻"), ui.bold(&format!("尝试修复：{fix}")));
+                    println!(
+                        "  {} {}",
+                        ui.accent("↻"),
+                        ui.bold(&format!("尝试修复：{fix}"))
+                    );
                     let _ = run_streaming(root, fix);
                     println!(
                         "  {} {}",
@@ -751,9 +889,15 @@ mod tests {
             Step::parse("uvicorn app.main:app --reload").unwrap().phase,
             Phase::Dev
         );
-        assert_eq!(Step::parse("cargo run --release").unwrap().phase, Phase::Dev);
+        assert_eq!(
+            Step::parse("cargo run --release").unwrap().phase,
+            Phase::Dev
+        );
         assert_eq!(Step::parse("cargo fetch").unwrap().phase, Phase::Install);
-        assert_eq!(Step::parse("docker compose up -d").unwrap().phase, Phase::Dev);
+        assert_eq!(
+            Step::parse("docker compose up -d").unwrap().phase,
+            Phase::Dev
+        );
         assert_eq!(Step::parse("pytest -q").unwrap().phase, Phase::Other);
     }
 

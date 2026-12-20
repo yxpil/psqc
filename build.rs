@@ -13,7 +13,9 @@ fn main() {
     collect(&root, &mut files);
     files.sort();
 
-    let mut out = String::from("// 由 build.rs 生成，请勿手改\npub const BUILTIN_FILES: &[(&str, &str)] = &[\n");
+    let mut out = String::from(
+        "// 由 build.rs 生成，请勿手改\npub const BUILTIN_FILES: &[(&str, &str)] = &[\n",
+    );
     for p in &files {
         println!("cargo:rerun-if-changed={}", p.display());
         let rel = p.to_string_lossy().replace('\\', "/");

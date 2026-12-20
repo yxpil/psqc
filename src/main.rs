@@ -1,22 +1,22 @@
 //! psqc 主程序：命令行解析与各子命令实现
 
-mod i18n;
 mod anim;
 mod cli;
+mod cmd_extra;
 mod config;
 mod deps;
 mod folder;
 mod history;
+mod i18n;
 mod model;
+mod pkg;
+mod runner;
 mod scaffold;
 mod smart;
 mod tree;
-mod runner;
-mod pkg;
-mod update;
-mod cmd_extra;
 mod tui;
 mod ui;
+mod update;
 mod vars;
 
 use anyhow::{bail, Context, Result};
@@ -122,7 +122,10 @@ fn main() {
         }
     };
 
-    i18n::init(loaded.config.settings.language.as_deref(), lang_arg.as_deref());
+    i18n::init(
+        loaded.config.settings.language.as_deref(),
+        lang_arg.as_deref(),
+    );
 
     let argv = preprocess(raw);
     let cli = Cli::parse_from(argv);
@@ -279,7 +282,11 @@ fn resolve_base(explicit: Option<PathBuf>, defaults: &Defaults, cwd: &Path) -> P
 /// 把命令行里的 key 解析为绝对文件夹路径（相对当前目录）
 fn folder_path_from_key(key: &str, cwd: &Path) -> PathBuf {
     let p = PathBuf::from(key.trim().trim_matches('"'));
-    if p.is_absolute() { p } else { cwd.join(p) }
+    if p.is_absolute() {
+        p
+    } else {
+        cwd.join(p)
+    }
 }
 
 /// 是否是「文件夹即模板」场景
@@ -352,10 +359,29 @@ struct CreateOpts {
     no_run: bool,
     auto_fix: bool,
     wizard: bool,
+    options: Vec<String>,
 }
 
-fn cmd_new(cfg: &Config, defaults: &Defaults, args: NewArgs, ui: &Ui, animate: bool) -> Result<i32> {
+fn cmd_new(
+    cfg: &Config,
+    defaults: &Defaults,
+    args: NewArgs,
+    ui: &Ui,
+    animate: bool,
+) -> Result<i32> {
     let cwd = std::env::current_dir()?;
+    let mut options: Vec<String> = Vec::new();
+    for raw in &args.options {
+        for part in raw.split(',') {
+            let p = part.trim();
+            if !p.is_empty() {
+                options.push(p.to_string());
+            }
+        }
+    }
+    if args.all_options {
+        options.push("all".to_string());
+    }
     let opts = CreateOpts {
         key: args.template,
         name: args.name,
@@ -375,31 +401,45 @@ fn cmd_new(cfg: &Config, defaults: &Defaults, args: NewArgs, ui: &Ui, animate: b
         no_run: args.no_run,
         auto_fix: args.auto_fix,
         wizard: args.wizard,
+        options,
     };
     do_create(cfg, defaults, opts, ui, animate)
 }
 
 enum CreateSource {
     Tpl(Template),
-    Folder { path: PathBuf, meta: folder::FolderMeta, folder_name: String },
+    Folder {
+        path: PathBuf,
+        meta: folder::FolderMeta,
+        folder_name: String,
+    },
 }
 
 impl CreateSource {
     fn default_name(&self) -> String {
         match self {
             CreateSource::Tpl(t) => default_name_for(t),
-            CreateSource::Folder { meta, folder_name, .. } => meta
-                .default_name
-                .clone()
-                .unwrap_or_else(|| {
-                    let s = vars::slugify(folder_name);
-                    if s.is_empty() { "project".to_string() } else { s }
-                }),
+            CreateSource::Folder {
+                meta, folder_name, ..
+            } => meta.default_name.clone().unwrap_or_else(|| {
+                let s = vars::slugify(folder_name);
+                if s.is_empty() {
+                    "project".to_string()
+                } else {
+                    s
+                }
+            }),
         }
     }
 }
 
-fn do_create(cfg: &Config, defaults: &Defaults, mut opts: CreateOpts, ui: &Ui, animate: bool) -> Result<i32> {
+fn do_create(
+    cfg: &Config,
+    defaults: &Defaults,
+    mut opts: CreateOpts,
+    ui: &Ui,
+    animate: bool,
+) -> Result<i32> {
     let wall = Instant::now();
     let cwd = std::env::current_dir()?;
 
@@ -424,7 +464,11 @@ fn do_create(cfg: &Config, defaults: &Defaults, mut opts: CreateOpts, ui: &Ui, a
             .file_name()
             .map(|n| n.to_string_lossy().to_string())
             .unwrap_or_else(|| "template".to_string());
-        CreateSource::Folder { path: fp, meta, folder_name }
+        CreateSource::Folder {
+            path: fp,
+            meta,
+            folder_name,
+        }
     } else {
         let r = smart::resolve(cfg, &opts.key)?;
         if r.approx {
@@ -437,10 +481,17 @@ fn do_create(cfg: &Config, defaults: &Defaults, mut opts: CreateOpts, ui: &Ui, a
     };
 
     // 1.5) 向导：依次确认名称、包名前缀、作者、描述（都要按回车默认值可跳过）
-    if opts.wizard && !opts.json && std::io::stdin().is_terminal() && std::io::stdout().is_terminal() {
+    if opts.wizard
+        && !opts.json
+        && std::io::stdin().is_terminal()
+        && std::io::stdout().is_terminal()
+    {
         println!();
         println!("  {}", ui.accent_bold("创建向导"));
-        println!("  {}", ui.dim("方括号里是默认值，回车即用；直接 Ctrl+C 可放弃"));
+        println!(
+            "  {}",
+            ui.dim("方括号里是默认值，回车即用；直接 Ctrl+C 可放弃")
+        );
         let dn = src.default_name();
         let cur = opts.name.clone().unwrap_or_default();
         let name_in = ask_text(ui, "工程名", if cur.is_empty() { &dn } else { &cur });
@@ -462,15 +513,28 @@ fn do_create(cfg: &Config, defaults: &Defaults, mut opts: CreateOpts, ui: &Ui, a
                 opts.vars.push((k, v.trim().to_string()));
             }
         }
+        if let CreateSource::Tpl(t) = &src {
+            if !t.options.is_empty() && opts.options.is_empty() {
+                opts.options = ask_options(t, ui);
+            }
+        }
         println!();
     }
     // 2) 工程名
     let default_name = src.default_name();
-    let user_given = opts.name.as_ref().map(|s| !s.trim().is_empty()).unwrap_or(false);
+    let user_given = opts
+        .name
+        .as_ref()
+        .map(|s| !s.trim().is_empty())
+        .unwrap_or(false);
     let mut explicit = user_given;
     let mut name = if user_given {
         opts.name.clone().unwrap().trim().to_string()
-    } else if !opts.yes && !opts.json && std::io::stdin().is_terminal() && std::io::stdout().is_terminal() {
+    } else if !opts.yes
+        && !opts.json
+        && std::io::stdin().is_terminal()
+        && std::io::stdout().is_terminal()
+    {
         match prompt_name(&default_name, ui) {
             Some(v) => {
                 explicit = true;
@@ -493,7 +557,9 @@ fn do_create(cfg: &Config, defaults: &Defaults, mut opts: CreateOpts, ui: &Ui, a
     if !opts.force && !explicit {
         let root0 = opts.base.join(&name);
         let occupied = root0.is_dir()
-            && std::fs::read_dir(&root0).map(|mut i| i.next().is_some()).unwrap_or(false);
+            && std::fs::read_dir(&root0)
+                .map(|mut i| i.next().is_some())
+                .unwrap_or(false);
         if occupied {
             for i in 2..1000 {
                 let cand = format!("{name}-{i}");
@@ -508,10 +574,17 @@ fn do_create(cfg: &Config, defaults: &Defaults, mut opts: CreateOpts, ui: &Ui, a
 
     // 4) 构建计划
     let (plan, requires): (scaffold::Plan, Vec<String>) = match &src {
-        CreateSource::Tpl(t) => (
-            scaffold::Plan::build(t, &name, &opts.base, defaults, &opts.vars)?,
-            t.requires.clone(),
-        ),
+        CreateSource::Tpl(t) => {
+            let chosen = scaffold::resolve_options(t, &opts.options)?;
+            let mut req = t.requires.clone();
+            for o in &chosen {
+                req.extend(o.requires.iter().cloned());
+            }
+            (
+                scaffold::Plan::build(t, &name, &opts.base, defaults, &opts.vars, &opts.options)?,
+                req,
+            )
+        }
         CreateSource::Folder { path, .. } => (
             folder::build_folder_plan(
                 path,
@@ -535,7 +608,9 @@ fn do_create(cfg: &Config, defaults: &Defaults, mut opts: CreateOpts, ui: &Ui, a
         if let Some(old) = &auto_renamed_from {
             println!(
                 "  {}",
-                ui.warn(&format!("目标「{old}」已存在，自动改用「{name}」（可用 --force 就地覆盖）"))
+                ui.warn(&format!(
+                    "目标「{old}」已存在，自动改用「{name}」（可用 --force 就地覆盖）"
+                ))
             );
         }
         let missing = missing_tools(&requires);
@@ -563,7 +638,14 @@ fn do_create(cfg: &Config, defaults: &Defaults, mut opts: CreateOpts, ui: &Ui, a
         let min_ms = (430 + (total as u64 * 5).min(320)).min(800);
         let mut prog = anim::Progress::new(ui, total, min_ms, true);
         let res = scaffold::execute_with(&plan, opts.force, opts.dry_run, &mut |_t, d, label| {
-            prog.advance(d, if label.is_empty() { "收尾中…" } else { label });
+            prog.advance(
+                d,
+                if label.is_empty() {
+                    "收尾中…"
+                } else {
+                    label
+                },
+            );
         })?;
         let ms = prog.finish();
         (res, ms)
@@ -581,7 +663,9 @@ fn do_create(cfg: &Config, defaults: &Defaults, mut opts: CreateOpts, ui: &Ui, a
 
     // 8) 历史记录
     let wall_ms = wall.elapsed().as_millis() as u64;
-    if !opts.dry_run && !summary.created_paths.is_empty() || (!opts.dry_run && summary.created_dirs > 0) {
+    if !opts.dry_run && !summary.created_paths.is_empty()
+        || (!opts.dry_run && summary.created_dirs > 0)
+    {
         let mut files = summary.created_paths.clone();
         files.sort();
         let mut dirs: Vec<String> = plan.dirs.clone();
@@ -684,7 +768,10 @@ fn do_create(cfg: &Config, defaults: &Defaults, mut opts: CreateOpts, ui: &Ui, a
             println!("  {}", ui.ok(i18n::t("create.git_done")));
         }
         if let Some(e) = &git_err {
-            println!("  {}", ui.warn(&i18n::tf("create.git_skip", &[("e", e.to_string())])));
+            println!(
+                "  {}",
+                ui.warn(&i18n::tf("create.git_skip", &[("e", e.to_string())]))
+            );
         }
     }
 
@@ -697,7 +784,11 @@ fn do_create(cfg: &Config, defaults: &Defaults, mut opts: CreateOpts, ui: &Ui, a
     // 12) 下一步
     if !plan.notes.is_empty() {
         println!();
-        println!("  {} {}", ui.accent("▎"), ui.accent_bold(i18n::t("create.next")));
+        println!(
+            "  {} {}",
+            ui.accent("▎"),
+            ui.accent_bold(i18n::t("create.next"))
+        );
         for (i, n) in plan.notes.iter().enumerate() {
             println!("   {} {}", ui.dim(&format!("{}.", i + 1)), n);
         }
@@ -716,7 +807,11 @@ fn do_create(cfg: &Config, defaults: &Defaults, mut opts: CreateOpts, ui: &Ui, a
         };
         if go {
             println!();
-            println!("  {} {}", ui.accent("▎"), ui.accent_bold(i18n::t("create.execute")));
+            println!(
+                "  {} {}",
+                ui.accent("▎"),
+                ui.accent_bold(i18n::t("create.execute"))
+            );
             let o = runner::execute(
                 &plan.root,
                 &plan.notes,
@@ -744,7 +839,11 @@ fn do_create(cfg: &Config, defaults: &Defaults, mut opts: CreateOpts, ui: &Ui, a
         println!(
             "  {} {}",
             ui.star(),
-            ui.dim(&format!("{}完成 · 用时 {:.1}s", anim::baked_verb(&plan.template_id), el))
+            ui.dim(&format!(
+                "{}完成 · 用时 {:.1}s",
+                anim::baked_verb(&plan.template_id),
+                el
+            ))
         );
     }
     let code = match &run_out {
@@ -775,6 +874,52 @@ fn ask_text(ui: &Ui, label: &str, default: &str) -> String {
         v.to_string()
     }
 }
+
+/// 向导里的可选项勾选：输入编号（空格/逗号分隔），all / none，回车用默认。
+fn ask_options(tpl: &Template, ui: &Ui) -> Vec<String> {
+    use std::io::{BufRead, Write};
+    println!("  {}", ui.accent_bold(i18n::t("wizard.options")));
+    for (i, o) in tpl.options.iter().enumerate() {
+        let mark = if o.default { "●" } else { "○" };
+        println!(
+            "   {mark} {}. {:<18} {}",
+            i + 1,
+            o.id,
+            ui.dim(&o.description)
+        );
+    }
+    print!(
+        "  {} {}",
+        ui.accent("?"),
+        ui.dim(i18n::t("wizard.options_prompt"))
+    );
+    let _ = std::io::stdout().flush();
+    let mut line = String::new();
+    if std::io::stdin().lock().read_line(&mut line).is_err() {
+        return Vec::new();
+    }
+    let line = line.trim();
+    if line.is_empty() {
+        return Vec::new();
+    }
+    if line.eq_ignore_ascii_case("all") {
+        return vec!["all".into()];
+    }
+    if line.eq_ignore_ascii_case("none") {
+        return vec!["none".into()];
+    }
+    let mut out = Vec::new();
+    for tok in line.split(|c: char| c.is_whitespace() || c == ',' || c == ';') {
+        if let Ok(n) = tok.parse::<usize>() {
+            if let Some(o) = tpl.options.get(n.saturating_sub(1)) {
+                out.push(o.id.clone());
+            }
+        } else if tpl.option(tok).is_some() {
+            out.push(tok.to_string());
+        }
+    }
+    out
+}
 /// 询问是否立刻执行「下一步」；默认回车 = 执行
 fn ask_execute(ui: &Ui, plan: &scaffold::Plan) -> bool {
     use std::io::{BufRead, Write};
@@ -788,7 +933,9 @@ fn ask_execute(ui: &Ui, plan: &scaffold::Plan) -> bool {
     }
     print!(
         "   {} ",
-        ui.dim(&format!("要现在自动执行上面的步骤吗（{count} 条可执行）？[Y/n]"))
+        ui.dim(&format!(
+            "要现在自动执行上面的步骤吗（{count} 条可执行）？[Y/n]"
+        ))
     );
     let _ = std::io::stdout().flush();
     let mut line = String::new();
@@ -955,7 +1102,14 @@ fn print_tree_block(plan: &scaffold::Plan, ui: &Ui, animate: bool) {
 
 // ---------------------------------------------------------------- ui
 
-fn cmd_ui(cfg: &Config, defaults: &Defaults, args: UiArgs, ui: &Ui, animate: bool, config_source: Option<PathBuf>) -> Result<i32> {
+fn cmd_ui(
+    cfg: &Config,
+    defaults: &Defaults,
+    args: UiArgs,
+    ui: &Ui,
+    animate: bool,
+    config_source: Option<PathBuf>,
+) -> Result<i32> {
     if !std::io::stdout().is_terminal() || !std::io::stdin().is_terminal() {
         bail!("交互界面需要在终端里运行；脚本中请用 psqc new / psqc list / psqc search");
     }
@@ -971,7 +1125,12 @@ fn cmd_ui(cfg: &Config, defaults: &Defaults, args: UiArgs, ui: &Ui, animate: boo
     )?;
     match outcome {
         tui::UiOutcome::Quit => Ok(0),
-        tui::UiOutcome::Create { choice, name, git } => {
+        tui::UiOutcome::Create {
+            choice,
+            name,
+            git,
+            options,
+        } => {
             let key = match choice {
                 tui::Choice::Template(id) => id,
                 tui::Choice::Folder(p) => p.display().to_string(),
@@ -997,6 +1156,7 @@ fn cmd_ui(cfg: &Config, defaults: &Defaults, args: UiArgs, ui: &Ui, animate: boo
                 no_run: false,
                 auto_fix: false,
                 wizard: false,
+                options,
             };
             let _ = user_given;
             do_create(cfg, defaults, opts, ui, animate)
@@ -1061,12 +1221,20 @@ fn cmd_list(cfg: &Config, args: ListArgs, ui: &Ui) -> Result<i32> {
         println!(
             "  {} {}",
             ui.accent_bold(&i18n::tf("search.title", &[("q", q.clone())])),
-            ui.dim(&format!("· {}", i18n::tf("search.results", &[("n", items.len().to_string())])))
+            ui.dim(&format!(
+                "· {}",
+                i18n::tf("search.results", &[("n", items.len().to_string())])
+            ))
         );
     }
 
     let id_w = items.iter().map(|t| t.id.len()).max().unwrap_or(10).max(4);
-    let lang_w = items.iter().map(|t| t.language.len()).max().unwrap_or(8).max(6);
+    let lang_w = items
+        .iter()
+        .map(|t| t.language.len())
+        .max()
+        .unwrap_or(8)
+        .max(6);
     let name_w = items
         .iter()
         .map(|t| ui::display_width(t.display_name()))
@@ -1129,7 +1297,12 @@ fn cmd_search(cfg: &Config, args: SearchArgs, ui: &Ui) -> Result<i32> {
     let mut hits = smart::search(cfg, &query);
     let is_empty_query = smart::query_tokens(&query).is_empty();
     if is_empty_query {
-        hits.sort_by(|a, b| a.tpl.language.cmp(&b.tpl.language).then_with(|| a.tpl.id.cmp(&b.tpl.id)));
+        hits.sort_by(|a, b| {
+            a.tpl
+                .language
+                .cmp(&b.tpl.language)
+                .then_with(|| a.tpl.id.cmp(&b.tpl.id))
+        });
     }
     if let Some(n) = args.limit {
         hits.truncate(n);
@@ -1157,7 +1330,12 @@ fn cmd_search(cfg: &Config, args: SearchArgs, ui: &Ui) -> Result<i32> {
         if is_empty_query && !hits.is_empty() {
             // 停用词被过滤光，等同于无关键词
             for h in hits.iter().take(8) {
-                println!("  {}  {}  {}", ui.accent(&h.tpl.id), ui.dim(&h.tpl.language), h.tpl.display_name());
+                println!(
+                    "  {}  {}  {}",
+                    ui.accent(&h.tpl.id),
+                    ui.dim(&h.tpl.language),
+                    h.tpl.display_name()
+                );
             }
             println!();
             println!(
@@ -1172,17 +1350,17 @@ fn cmd_search(cfg: &Config, args: SearchArgs, ui: &Ui) -> Result<i32> {
                 ui.warn(&i18n::tf("search.none", &[("q", query.clone())]))
             );
         }
-        println!(
-            "{}",
-            ui.dim(&format!("  {}", i18n::t("search.suggest")))
-        );
+        println!("{}", ui.dim(&format!("  {}", i18n::t("search.suggest"))));
         return Ok(0);
     }
     println!();
     println!(
         "  {} {}",
         ui.accent_bold(&i18n::tf("search.title", &[("q", query.clone())])),
-        ui.dim(&format!("· {}", i18n::tf("search.results", &[("n", hits.len().to_string())])))
+        ui.dim(&format!(
+            "· {}",
+            i18n::tf("search.results", &[("n", hits.len().to_string())])
+        ))
     );
     println!();
     for (i, h) in hits.iter().enumerate() {
@@ -1198,10 +1376,17 @@ fn cmd_search(cfg: &Config, args: SearchArgs, ui: &Ui) -> Result<i32> {
             "      {}：{}  ·  {}",
             i18n::t("search.match"),
             h.reason,
-            i18n::tf("tui.files", &[("n", (t.files.len() + t.binary_files.len()).to_string())])
+            i18n::tf(
+                "tui.files",
+                &[("n", (t.files.len() + t.binary_files.len()).to_string())]
+            )
         );
         if !t.tags.is_empty() {
-            line2.push_str(&format!("  ·  {} {}", i18n::t("tui.tags"), t.tags.join(", ")));
+            line2.push_str(&format!(
+                "  ·  {} {}",
+                i18n::t("tui.tags"),
+                t.tags.join(", ")
+            ));
         }
         println!("{}", ui.dim(&line2));
         if !t.description.is_empty() {
@@ -1245,8 +1430,16 @@ fn cmd_deps(cfg: &Config, args: cli::DepsArgs, ui: &Ui) -> Result<i32> {
             continue;
         }
         let current = pkg::plan(tool).map(|(m, p)| format!("{} · {}", m.name(), m.command(&p)));
-        let summary = dep.map(deps::install_summary).unwrap_or_else(|| "未登记".to_string());
-        rendered.push((tool.clone(), dep, installed.clone(), current.clone(), summary.clone()));
+        let summary = dep
+            .map(deps::install_summary)
+            .unwrap_or_else(|| "未登记".to_string());
+        rendered.push((
+            tool.clone(),
+            dep,
+            installed.clone(),
+            current.clone(),
+            summary.clone(),
+        ));
         rows.push(serde_json::json!({
             "tool": tool,
             "name": dep.map(|d| d.name.clone()).unwrap_or_else(|| tool.clone()),
@@ -1278,15 +1471,28 @@ fn cmd_deps(cfg: &Config, args: cli::DepsArgs, ui: &Ui) -> Result<i32> {
         md.push_str("| 工具 | 版本 | 用途 | 获取方式 | 官网 |\n| --- | --- | --- | --- | --- |\n");
         for (tool, dep, _, _, summary) in &rendered {
             let (name, ver, purpose, url) = match dep {
-                Some(d) => (d.name.clone(), d.version.clone(), d.purpose.clone(), d.url.clone()),
+                Some(d) => (
+                    d.name.clone(),
+                    d.version.clone(),
+                    d.purpose.clone(),
+                    d.url.clone(),
+                ),
                 None => (tool.clone(), String::new(), String::new(), String::new()),
             };
             md.push_str(&format!(
                 "| `{tool}` | {} | {} | {} | {} |\n",
                 if ver.is_empty() { "—".into() } else { ver },
-                if purpose.is_empty() { "—".into() } else { purpose.replace('|', "\\|") },
+                if purpose.is_empty() {
+                    "—".into()
+                } else {
+                    purpose.replace('|', "\\|")
+                },
                 summary.replace('|', "\\|"),
-                if url.is_empty() { "—".into() } else { url.clone() },
+                if url.is_empty() {
+                    "—".into()
+                } else {
+                    url.clone()
+                },
             ));
             let _ = name;
         }
@@ -1296,7 +1502,11 @@ fn cmd_deps(cfg: &Config, args: cli::DepsArgs, ui: &Ui) -> Result<i32> {
     }
 
     println!();
-    println!("  {}  {}", ui.accent_bold(&title), ui.dim(&format!("· {} 项", rendered.len())));
+    println!(
+        "  {}  {}",
+        ui.accent_bold(&title),
+        ui.dim(&format!("· {} 项", rendered.len()))
+    );
     println!("  {}", ui.rule(82));
     if rendered.is_empty() {
         println!("  {}", ui.dim("没有需要额外安装的依赖"));
@@ -1304,12 +1514,12 @@ fn cmd_deps(cfg: &Config, args: cli::DepsArgs, ui: &Ui) -> Result<i32> {
     for (tool, dep, installed, current, summary) in &rendered {
         let name = dep.map(|d| d.name.as_str()).unwrap_or(tool.as_str());
         let ver = dep.map(|d| d.version.as_str()).unwrap_or("");
-        let mark = if installed.is_some() { ui.ok("●") } else { ui.warn("○") };
-        println!(
-            "  {mark} {}  {}",
-            ui::pad(tool, 18),
-            ui.bold(name)
-        );
+        let mark = if installed.is_some() {
+            ui.ok("●")
+        } else {
+            ui.warn("○")
+        };
+        println!("  {mark} {}  {}", ui::pad(tool, 18), ui.bold(name));
         let mut meta = Vec::new();
         if !ver.is_empty() {
             meta.push(format!("版本 {ver}"));
@@ -1352,7 +1562,7 @@ fn cmd_info(cfg: &Config, defaults: &Defaults, key: &str, json: bool, ui: &Ui) -
         smart::resolve(cfg, key)?.tpl.clone()
     };
     let sample_name = default_name_for(&tpl);
-    let plan = scaffold::Plan::build(&tpl, &sample_name, Path::new("."), defaults, &[])?;
+    let plan = scaffold::Plan::build(&tpl, &sample_name, Path::new("."), defaults, &[], &[])?;
 
     let placeholders: BTreeSet<String> = collect_placeholders(&tpl)
         .into_iter()
@@ -1384,6 +1594,20 @@ fn cmd_info(cfg: &Config, defaults: &Defaults, key: &str, json: bool, ui: &Ui) -
                 None => serde_json::json!({"tool": tool, "name": tool, "url": "", "install": []}),
             })
             .collect();
+        let option_rows: Vec<serde_json::Value> = tpl
+            .options
+            .iter()
+            .map(|o| {
+                serde_json::json!({
+                    "id": o.id,
+                    "name": o.name,
+                    "description": o.description,
+                    "default": o.default,
+                    "requires": o.requires,
+                    "notes": o.notes,
+                })
+            })
+            .collect();
         let out = serde_json::json!({
             "id": tpl.id,
             "name": tpl.display_name(),
@@ -1394,6 +1618,7 @@ fn cmd_info(cfg: &Config, defaults: &Defaults, key: &str, json: bool, ui: &Ui) -
             "default_name": tpl.default_name,
             "requires": tpl.requires,
             "dependencies": dep_rows,
+            "options": option_rows,
             "file_count": tpl.files.len() + tpl.binary_files.len(),
             "dir_count": tpl.dirs.len(),
             "notes": tpl.notes,
@@ -1425,7 +1650,11 @@ fn cmd_info(cfg: &Config, defaults: &Defaults, key: &str, json: bool, ui: &Ui) -
     };
     row(i18n::t("tui.aliases"), tpl.aliases.join(", "), ui);
     row(i18n::t("tui.tags"), tpl.tags.join(", "), ui);
-    row(i18n::t("tui.default_name"), tpl.default_name.clone().unwrap_or_default(), ui);
+    row(
+        i18n::t("tui.default_name"),
+        tpl.default_name.clone().unwrap_or_default(),
+        ui,
+    );
     row(i18n::t("tui.requires"), tpl.requires.join(", "), ui);
     if !tpl.requires.is_empty() {
         println!();
@@ -1441,7 +1670,11 @@ fn cmd_info(cfg: &Config, defaults: &Defaults, key: &str, json: bool, ui: &Ui) -
                     if !d.purpose.is_empty() {
                         println!("      {}", ui.dim(&d.purpose));
                     }
-                    println!("      {} {}", ui.dim("安装："), ui.dim(&deps::install_summary(d)));
+                    println!(
+                        "      {} {}",
+                        ui.dim("安装："),
+                        ui.dim(&deps::install_summary(d))
+                    );
                     if !d.url.is_empty() {
                         println!("      {} {}", ui.dim("官网："), ui.dim(&d.url));
                     }
@@ -1449,10 +1682,53 @@ fn cmd_info(cfg: &Config, defaults: &Defaults, key: &str, json: bool, ui: &Ui) -
                         println!("      {} {}", ui.dim("说明："), ui.dim(&d.manual));
                     }
                 }
-                None => println!("   {}  {}  {}", ui.warn("○"), ui.bold(tool), ui.dim("未登记获取方式")),
+                None => println!(
+                    "   {}  {}  {}",
+                    ui.warn("○"),
+                    ui.bold(tool),
+                    ui.dim("未登记获取方式")
+                ),
             }
         }
     }
+    if !tpl.options.is_empty() {
+        println!();
+        println!("  {}", ui.accent_bold(i18n::t("info.options")));
+        for o in &tpl.options {
+            let head = format!("{}  {}", ui.accent(&o.id), ui.bold(&o.name));
+            let tail = if o.default {
+                format!(
+                    "  {}",
+                    ui.dim(&format!("[{}]", i18n::t("tui.option_default")))
+                )
+            } else {
+                String::new()
+            };
+            println!("   {}  {head}{tail}", ui.item(""));
+            if !o.description.is_empty() {
+                println!("      {}", ui.dim(&o.description));
+            }
+            if !o.requires.is_empty() {
+                println!(
+                    "      {} {}",
+                    ui.dim("需要："),
+                    ui.dim(&o.requires.join(", "))
+                );
+            }
+            for n in &o.notes {
+                println!("      {} {}", ui.dim("·"), ui.dim(n));
+            }
+        }
+        println!();
+        println!(
+            "  {}",
+            ui.dim(&format!(
+                "psqc new {} <名称> --option <ID>   或   --all-options",
+                tpl.id
+            ))
+        );
+    }
+
     row(
         i18n::t("info.scale_label"),
         i18n::tf(
@@ -1496,10 +1772,7 @@ fn cmd_info(cfg: &Config, defaults: &Defaults, key: &str, json: bool, ui: &Ui) -
     println!();
     println!(
         "  {}",
-        ui.dim(&i18n::tf(
-            "info.footer",
-            &[("id", tpl.id.clone())]
-        ))
+        ui.dim(&i18n::tf("info.footer", &[("id", tpl.id.clone())]))
     );
     Ok(0)
 }
@@ -1563,7 +1836,11 @@ fn collect_placeholders(tpl: &Template) -> BTreeSet<String> {
 fn cmd_pack(cfg: &Config, loaded: &config::Loaded, args: PackArgs, ui: &Ui) -> Result<i32> {
     let folder_path = {
         let p = args.folder.clone();
-        if p.is_absolute() { p } else { std::env::current_dir()?.join(p) }
+        if p.is_absolute() {
+            p
+        } else {
+            std::env::current_dir()?.join(p)
+        }
     };
     if !folder_path.is_dir() {
         bail!("文件夹不存在：{}", args.folder.display());
@@ -1584,19 +1861,25 @@ fn cmd_pack(cfg: &Config, loaded: &config::Loaded, args: PackArgs, ui: &Ui) -> R
             .id
             .to_ascii_lowercase()
             .chars()
-            .map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '-' })
+            .map(|c| {
+                if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
+                    c
+                } else {
+                    '-'
+                }
+            })
             .collect();
         d.join(format!("{safe}.toml"))
     });
     if args.register {
         if let Some(tf) = &target_user_file {
             let is_registered_here = loaded.user_templates.iter().any(|p| p == tf);
-            let exists_other = cfg.templates.iter().any(|t| t.id.eq_ignore_ascii_case(&tpl.id));
+            let exists_other = cfg
+                .templates
+                .iter()
+                .any(|t| t.id.eq_ignore_ascii_case(&tpl.id));
             if tf.exists() && !args.force {
-                bail!(
-                    "用户模板 {} 已存在，如需覆盖请加 --force",
-                    tf.display()
-                );
+                bail!("用户模板 {} 已存在，如需覆盖请加 --force", tf.display());
             }
             if exists_other && !is_registered_here && !args.force {
                 bail!(
@@ -1617,7 +1900,11 @@ fn cmd_pack(cfg: &Config, loaded: &config::Loaded, args: PackArgs, ui: &Ui) -> R
     let mut written_to: Option<PathBuf> = None;
 
     if let Some(out) = &args.out {
-        let p = if out.is_absolute() { out.clone() } else { std::env::current_dir()?.join(out) };
+        let p = if out.is_absolute() {
+            out.clone()
+        } else {
+            std::env::current_dir()?.join(out)
+        };
         if p.exists() && !args.force {
             bail!("{} 已存在，如需覆盖请加 --force", p.display());
         }
@@ -1684,12 +1971,12 @@ fn cmd_pack(cfg: &Config, loaded: &config::Loaded, args: PackArgs, ui: &Ui) -> R
         );
     }
     if let Some(p) = &registered_to {
+        println!("  {} {}", ui.ok("已注册模板"), ui.accent_bold(&tpl.id));
         println!(
-            "  {} {}",
-            ui.ok("已注册模板"),
-            ui.accent_bold(&tpl.id)
+            "     {} {}",
+            ui.dim("位置"),
+            ui.path(&p.display().to_string())
         );
-        println!("     {} {}", ui.dim("位置"), ui.path(&p.display().to_string()));
     }
     println!(
         "     {} {} 个文件{} · {} 个空目录 · 约 {:.1} KB",
@@ -1711,7 +1998,11 @@ fn cmd_pack(cfg: &Config, loaded: &config::Loaded, args: PackArgs, ui: &Ui) -> R
             ui.dim(&report.smart_desc)
         );
         if report.renamed_paths > 0 {
-            println!("     {} {} 个路径被重命名", ui.dim("路径替换"), report.renamed_paths);
+            println!(
+                "     {} {} 个路径被重命名",
+                ui.dim("路径替换"),
+                report.renamed_paths
+            );
         }
     } else {
         println!(
@@ -1724,16 +2015,30 @@ fn cmd_pack(cfg: &Config, loaded: &config::Loaded, args: PackArgs, ui: &Ui) -> R
             "     {} {} 项  {}",
             ui.dim("已忽略"),
             report.ignored.len(),
-            ui.dim(&report.ignored.iter().take(6).cloned().collect::<Vec<_>>().join("  "))
+            ui.dim(
+                &report
+                    .ignored
+                    .iter()
+                    .take(6)
+                    .cloned()
+                    .collect::<Vec<_>>()
+                    .join("  ")
+            )
         );
     }
     if !report.skipped.is_empty() {
-        println!("     {}", ui.warn(&format!("跳过 {} 个文件：", report.skipped.len())));
+        println!(
+            "     {}",
+            ui.warn(&format!("跳过 {} 个文件：", report.skipped.len()))
+        );
         for s in report.skipped.iter().take(8) {
             println!("       {} {}", ui.dim("·"), s);
         }
         if report.skipped.len() > 8 {
-            println!("       {}", ui.dim(&format!("… 还有 {} 个", report.skipped.len() - 8)));
+            println!(
+                "       {}",
+                ui.dim(&format!("… 还有 {} 个", report.skipped.len() - 8))
+            );
         }
     }
     println!();
@@ -1748,7 +2053,10 @@ fn cmd_pack(cfg: &Config, loaded: &config::Loaded, args: PackArgs, ui: &Ui) -> R
     } else {
         println!(
             "  {}",
-            ui.dim(&format!("保存为文件后可在配置里引用，或加 --register 直接注册：psqc pack {} --register", args.folder.display()))
+            ui.dim(&format!(
+                "保存为文件后可在配置里引用，或加 --register 直接注册：psqc pack {} --register",
+                args.folder.display()
+            ))
         );
     }
     Ok(0)
@@ -1756,10 +2064,18 @@ fn cmd_pack(cfg: &Config, loaded: &config::Loaded, args: PackArgs, ui: &Ui) -> R
 
 // ---------------------------------------------------------------- sync
 
-fn cmd_sync(cfg: &Config, defaults: &Defaults, args: SyncArgs, ui: &Ui, animate: bool) -> Result<i32> {
+fn cmd_sync(
+    cfg: &Config,
+    defaults: &Defaults,
+    args: SyncArgs,
+    ui: &Ui,
+    animate: bool,
+) -> Result<i32> {
     let cwd = std::env::current_dir()?;
     let wall = Instant::now();
-    let (plan, matched_note): (scaffold::Plan, Option<String>) = if let Some(fp) = is_folder_key(cfg, &args.template, &cwd) {
+    let (plan, matched_note): (scaffold::Plan, Option<String>) = if let Some(fp) =
+        is_folder_key(cfg, &args.template, &cwd)
+    {
         let dir = match &args.dir {
             Some(d) => resolve_base(Some(d.clone()), defaults, &cwd),
             None => cwd.clone(),
@@ -1770,7 +2086,10 @@ fn cmd_sync(cfg: &Config, defaults: &Defaults, args: SyncArgs, ui: &Ui, animate:
             .filter(|s| !s.trim().is_empty())
             .or_else(|| dir.file_name().map(|n| n.to_string_lossy().to_string()))
             .unwrap_or_else(|| "project".to_string());
-        let base = dir.parent().map(|p| p.to_path_buf()).unwrap_or_else(|| cwd.clone());
+        let base = dir
+            .parent()
+            .map(|p| p.to_path_buf())
+            .unwrap_or_else(|| cwd.clone());
         let plan = folder::build_folder_plan(&fp, &name, &base, defaults, &[], args.no_smart, &[])?;
         (plan, None)
     } else {
@@ -1779,7 +2098,11 @@ fn cmd_sync(cfg: &Config, defaults: &Defaults, args: SyncArgs, ui: &Ui, animate:
             Some(d) => resolve_base(Some(d.clone()), defaults, &cwd),
             None => cwd.clone(),
         };
-        let dir = if dir.is_absolute() { dir } else { cwd.join(dir) };
+        let dir = if dir.is_absolute() {
+            dir
+        } else {
+            cwd.join(dir)
+        };
         if !dir.is_dir() {
             bail!("工程目录不存在：{}", dir.display());
         }
@@ -1789,10 +2112,16 @@ fn cmd_sync(cfg: &Config, defaults: &Defaults, args: SyncArgs, ui: &Ui, animate:
             .filter(|s| !s.trim().is_empty())
             .or_else(|| dir.file_name().map(|n| n.to_string_lossy().to_string()))
             .unwrap_or_else(|| default_name_for(r.tpl));
-        let base = dir.parent().map(|p| p.to_path_buf()).unwrap_or_else(|| cwd.clone());
-        let plan = scaffold::Plan::build(r.tpl, &name, &base, defaults, &[])?;
+        let base = dir
+            .parent()
+            .map(|p| p.to_path_buf())
+            .unwrap_or_else(|| cwd.clone());
+        let plan = scaffold::Plan::build(r.tpl, &name, &base, defaults, &[], &[])?;
         let note = if r.approx {
-            Some(format!("「{}」按智能匹配选中了 {}（{}）", args.template, r.tpl.id, r.reason))
+            Some(format!(
+                "「{}」按智能匹配选中了 {}（{}）",
+                args.template, r.tpl.id, r.reason
+            ))
         } else {
             None
         };
@@ -1808,7 +2137,11 @@ fn cmd_sync(cfg: &Config, defaults: &Defaults, args: SyncArgs, ui: &Ui, animate:
             ui.dim("·"),
             ui.accent_bold(&plan.template_id)
         );
-        println!("   {} {}", ui.dim("目录"), ui.path(&plan.root.display().to_string()));
+        println!(
+            "   {} {}",
+            ui.dim("目录"),
+            ui.path(&plan.root.display().to_string())
+        );
         if let Some(n) = &matched_note {
             println!("   {}", ui.dim(&format!("· {n}")));
         }
@@ -1822,7 +2155,14 @@ fn cmd_sync(cfg: &Config, defaults: &Defaults, args: SyncArgs, ui: &Ui, animate:
         let min_ms = (420 + (total as u64 * 4).min(260)).min(700);
         let mut prog = anim::Progress::new(ui, total, min_ms, true);
         let res = scaffold::sync(&plan, args.overwrite, args.dry_run, &mut |_t, d, label| {
-            prog.advance(d, if label.is_empty() { "比对完成" } else { label });
+            prog.advance(
+                d,
+                if label.is_empty() {
+                    "比对完成"
+                } else {
+                    label
+                },
+            );
         })?;
         let _ = prog.finish();
         res
@@ -1854,22 +2194,26 @@ fn cmd_sync(cfg: &Config, defaults: &Defaults, args: SyncArgs, ui: &Ui, animate:
         println!(
             "  {} {}",
             ui.ok("工程已是最新，没有缺失文件"),
-            ui.dim(&format!("· {} 个文件内容一致 · {:.1}s", sum.same, wall.elapsed().as_secs_f64()))
+            ui.dim(&format!(
+                "· {} 个文件内容一致 · {:.1}s",
+                sum.same,
+                wall.elapsed().as_secs_f64()
+            ))
         );
         return Ok(0);
     }
     let mut parts = Vec::new();
     if sum.added > 0 {
-        parts.push(format!(
-            "{} 新增",
-            sum.added
-        ));
+        parts.push(format!("{} 新增", sum.added));
     }
     if sum.updated > 0 {
         parts.push(format!("{} 覆盖", sum.updated));
     }
     if sum.differs > 0 && !args.overwrite {
-        parts.push(format!("{} 内容不同（未覆盖，加 --overwrite）", sum.differs));
+        parts.push(format!(
+            "{} 内容不同（未覆盖，加 --overwrite）",
+            sum.differs
+        ));
     }
     if sum.created_dirs > 0 {
         parts.push(format!("{} 个新目录", sum.created_dirs));
@@ -1883,12 +2227,22 @@ fn cmd_sync(cfg: &Config, defaults: &Defaults, args: SyncArgs, ui: &Ui, animate:
     );
     if !sum.added_paths.is_empty() {
         println!();
-        println!("  {}", ui.accent_bold(if args.dry_run { "将新增" } else { "已新增" }));
+        println!(
+            "  {}",
+            ui.accent_bold(if args.dry_run {
+                "将新增"
+            } else {
+                "已新增"
+            })
+        );
         for p in sum.added_paths.iter().take(40) {
             println!("   {} {}", ui.green("+"), p);
         }
         if sum.added_paths.len() > 40 {
-            println!("   {}", ui.dim(&format!("… 还有 {} 个", sum.added_paths.len() - 40)));
+            println!(
+                "   {}",
+                ui.dim(&format!("… 还有 {} 个", sum.added_paths.len() - 40))
+            );
         }
     }
     if !sum.differs_paths.is_empty() && !args.overwrite {
@@ -1898,7 +2252,10 @@ fn cmd_sync(cfg: &Config, defaults: &Defaults, args: SyncArgs, ui: &Ui, animate:
             println!("   {} {}", ui.yellow("~"), p);
         }
         if sum.differs_paths.len() > 20 {
-            println!("   {}", ui.dim(&format!("… 还有 {} 个", sum.differs_paths.len() - 20)));
+            println!(
+                "   {}",
+                ui.dim(&format!("… 还有 {} 个", sum.differs_paths.len() - 20))
+            );
         }
     }
     println!();
@@ -1970,7 +2327,11 @@ fn cmd_undo(args: UndoArgs, ui: &Ui) -> Result<i32> {
         ui.bold("psqc undo"),
         ui.dim(&format!("· {} · {}", entry.time, entry.template))
     );
-    println!("   {} {}", ui.dim("工程"), ui.path(&root.display().to_string()));
+    println!(
+        "   {} {}",
+        ui.dim("工程"),
+        ui.path(&root.display().to_string())
+    );
     println!(
         "   {} {} 个由 psqc 创建且仍存在的文件会被删除；用户后来新增的文件与目录一律保留",
         ui.dim("说明"),
@@ -1984,7 +2345,10 @@ fn cmd_undo(args: UndoArgs, ui: &Ui) -> Result<i32> {
             println!("   {} {}", ui.red("-"), root.join(f).display());
         }
         if existing.len() > 30 {
-            println!("   {}", ui.dim(&format!("… 还有 {} 个", existing.len() - 30)));
+            println!(
+                "   {}",
+                ui.dim(&format!("… 还有 {} 个", existing.len() - 30))
+            );
         }
     }
     println!();
@@ -2023,7 +2387,10 @@ fn cmd_undo(args: UndoArgs, ui: &Ui) -> Result<i32> {
     if rep.kept_files > 0 {
         println!(
             "  {}",
-            ui.warn(&format!("{} 个文件删除失败或路径异常，已保留", rep.kept_files))
+            ui.warn(&format!(
+                "{} 个文件删除失败或路径异常，已保留",
+                rep.kept_files
+            ))
         );
     }
     Ok(0)
@@ -2037,41 +2404,146 @@ struct ToolDef {
 }
 
 const TOOLS: &[ToolDef] = &[
-    ToolDef { cmd: "git", label: "Git" },
-    ToolDef { cmd: "cargo", label: "Rust / Cargo" },
-    ToolDef { cmd: "rustc", label: "Rust 编译器" },
-    ToolDef { cmd: "node", label: "Node.js" },
-    ToolDef { cmd: "npm", label: "npm" },
-    ToolDef { cmd: "pnpm", label: "pnpm" },
-    ToolDef { cmd: "bun", label: "Bun" },
-    ToolDef { cmd: "deno", label: "Deno" },
-    ToolDef { cmd: "java", label: "Java" },
-    ToolDef { cmd: "mvn", label: "Maven" },
-    ToolDef { cmd: "gradle", label: "Gradle" },
-    ToolDef { cmd: "python", label: "Python" },
-    ToolDef { cmd: "pip", label: "pip" },
-    ToolDef { cmd: "uv", label: "uv" },
-    ToolDef { cmd: "go", label: "Go" },
-    ToolDef { cmd: "cmake", label: "CMake" },
-    ToolDef { cmd: "gcc", label: "GCC" },
-    ToolDef { cmd: "g++", label: "G++" },
-    ToolDef { cmd: "dotnet", label: ".NET SDK" },
-    ToolDef { cmd: "ruby", label: "Ruby" },
-    ToolDef { cmd: "php", label: "PHP" },
-    ToolDef { cmd: "composer", label: "Composer" },
-    ToolDef { cmd: "flutter", label: "Flutter" },
-    ToolDef { cmd: "dart", label: "Dart" },
-    ToolDef { cmd: "swift", label: "Swift" },
-    ToolDef { cmd: "elixir", label: "Elixir" },
-    ToolDef { cmd: "zig", label: "Zig" },
-    ToolDef { cmd: "nim", label: "Nim" },
-    ToolDef { cmd: "lua", label: "Lua" },
-    ToolDef { cmd: "docker", label: "Docker" },
-    ToolDef { cmd: "kubectl", label: "kubectl" },
-    ToolDef { cmd: "helm", label: "Helm" },
-    ToolDef { cmd: "terraform", label: "Terraform" },
-    ToolDef { cmd: "ansible-playbook", label: "Ansible" },
-    ToolDef { cmd: "Rscript", label: "R" },
+    ToolDef {
+        cmd: "git",
+        label: "Git",
+    },
+    ToolDef {
+        cmd: "cargo",
+        label: "Rust / Cargo",
+    },
+    ToolDef {
+        cmd: "rustc",
+        label: "Rust 编译器",
+    },
+    ToolDef {
+        cmd: "node",
+        label: "Node.js",
+    },
+    ToolDef {
+        cmd: "npm",
+        label: "npm",
+    },
+    ToolDef {
+        cmd: "pnpm",
+        label: "pnpm",
+    },
+    ToolDef {
+        cmd: "bun",
+        label: "Bun",
+    },
+    ToolDef {
+        cmd: "deno",
+        label: "Deno",
+    },
+    ToolDef {
+        cmd: "java",
+        label: "Java",
+    },
+    ToolDef {
+        cmd: "mvn",
+        label: "Maven",
+    },
+    ToolDef {
+        cmd: "gradle",
+        label: "Gradle",
+    },
+    ToolDef {
+        cmd: "python",
+        label: "Python",
+    },
+    ToolDef {
+        cmd: "pip",
+        label: "pip",
+    },
+    ToolDef {
+        cmd: "uv",
+        label: "uv",
+    },
+    ToolDef {
+        cmd: "go",
+        label: "Go",
+    },
+    ToolDef {
+        cmd: "cmake",
+        label: "CMake",
+    },
+    ToolDef {
+        cmd: "gcc",
+        label: "GCC",
+    },
+    ToolDef {
+        cmd: "g++",
+        label: "G++",
+    },
+    ToolDef {
+        cmd: "dotnet",
+        label: ".NET SDK",
+    },
+    ToolDef {
+        cmd: "ruby",
+        label: "Ruby",
+    },
+    ToolDef {
+        cmd: "php",
+        label: "PHP",
+    },
+    ToolDef {
+        cmd: "composer",
+        label: "Composer",
+    },
+    ToolDef {
+        cmd: "flutter",
+        label: "Flutter",
+    },
+    ToolDef {
+        cmd: "dart",
+        label: "Dart",
+    },
+    ToolDef {
+        cmd: "swift",
+        label: "Swift",
+    },
+    ToolDef {
+        cmd: "elixir",
+        label: "Elixir",
+    },
+    ToolDef {
+        cmd: "zig",
+        label: "Zig",
+    },
+    ToolDef {
+        cmd: "nim",
+        label: "Nim",
+    },
+    ToolDef {
+        cmd: "lua",
+        label: "Lua",
+    },
+    ToolDef {
+        cmd: "docker",
+        label: "Docker",
+    },
+    ToolDef {
+        cmd: "kubectl",
+        label: "kubectl",
+    },
+    ToolDef {
+        cmd: "helm",
+        label: "Helm",
+    },
+    ToolDef {
+        cmd: "terraform",
+        label: "Terraform",
+    },
+    ToolDef {
+        cmd: "ansible-playbook",
+        label: "Ansible",
+    },
+    ToolDef {
+        cmd: "Rscript",
+        label: "R",
+    },
 ];
 
 fn probe_args(cmd: &str) -> &'static [&'static str] {
@@ -2169,7 +2641,10 @@ fn cmd_doctor(cfg: &Config, json: bool, fix: bool, ui: &Ui) -> Result<i32> {
     println!(
         "  {} {}",
         ui.accent_bold("模板可用性"),
-        ui.dim(&format!("· {ok} / {} 个模板当前环境可直接生成", cfg.templates.len()))
+        ui.dim(&format!(
+            "· {ok} / {} 个模板当前环境可直接生成",
+            cfg.templates.len()
+        ))
     );
     let mut missing_map: std::collections::BTreeMap<String, Vec<String>> = Default::default();
     for (id, miss) in &tpl_rows {
@@ -2221,7 +2696,9 @@ fn cmd_doctor(cfg: &Config, json: bool, fix: bool, ui: &Ui) -> Result<i32> {
         } else {
             println!(
                 "  {}",
-                ui.ok(&format!("已安装 {done} 个工具；新装的工具需要重开终端才能进 PATH"))
+                ui.ok(&format!(
+                    "已安装 {done} 个工具；新装的工具需要重开终端才能进 PATH"
+                ))
             );
         }
         println!();
@@ -2291,7 +2768,10 @@ fn cmd_lang(loaded: &config::Loaded, args: cli::LangArgs, ui: &Ui) -> Result<i32
             "{}",
             ui.accent_bold(&i18n::tf(
                 "lang.current",
-                &[("name", cur.native().to_string()), ("code", cur.code().to_string())]
+                &[
+                    ("name", cur.native().to_string()),
+                    ("code", cur.code().to_string())
+                ]
             ))
         );
         println!("{}", ui.dim(i18n::t("lang.available")));
@@ -2300,10 +2780,7 @@ fn cmd_lang(loaded: &config::Loaded, args: cli::LangArgs, ui: &Ui) -> Result<i32
             println!("  {mark} {:<4} {}", l.code(), l.native());
         }
         println!();
-        println!(
-            "{}",
-            ui.dim(i18n::t("lang.hint"))
-        );
+        println!("{}", ui.dim(i18n::t("lang.hint")));
         return Ok(0);
     };
 
@@ -2312,10 +2789,7 @@ fn cmd_lang(loaded: &config::Loaded, args: cli::LangArgs, ui: &Ui) -> Result<i32
             "{}",
             i18n::tf(
                 "lang.unknown",
-                &[
-                    ("code", code.clone()),
-                    ("list", codes.join(" / ")),
-                ]
+                &[("code", code.clone()), ("list", codes.join(" / ")),]
             )
         );
     };
@@ -2417,7 +2891,12 @@ fn cmd_config(cfg: &Config, loaded: &config::Loaded, action: ConfigCmd, ui: &Ui)
                     );
                     if loaded.user_templates.is_empty() {
                         println!();
-                        println!("  {}", ui.dim("（还没有注册的自定义模板，用 psqc pack <文件夹> --register 添加）"));
+                        println!(
+                            "  {}",
+                            ui.dim(
+                                "（还没有注册的自定义模板，用 psqc pack <文件夹> --register 添加）"
+                            )
+                        );
                     } else {
                         println!();
                         for p in &loaded.user_templates {
@@ -2472,7 +2951,11 @@ fn cmd_export(cfg: &Config, out: Option<PathBuf>, force: bool, ui: &Ui) -> Resul
     // 用户自定义模板（内置里没有的）原样输出
     let builtin_ids: BTreeSet<String> = config::BUILTIN_FILES
         .iter()
-        .flat_map(|(_, src)| toml::from_str::<Config>(src).map(|c| c.templates).unwrap_or_default())
+        .flat_map(|(_, src)| {
+            toml::from_str::<Config>(src)
+                .map(|c| c.templates)
+                .unwrap_or_default()
+        })
         .map(|t| t.id.to_ascii_lowercase())
         .collect();
     for t in &cfg.templates {
@@ -2527,9 +3010,6 @@ fn print_help(ui: &Ui, cfg: &Config) -> Result<()> {
         println!("  {} {}", ui.lang(lang), ui.dim(&ids.join("  ")));
     }
     println!();
-    println!(
-        "{}",
-        ui.dim(i18n::t("help.examples"))
-    );
+    println!("{}", ui.dim(i18n::t("help.examples")));
     Ok(())
 }

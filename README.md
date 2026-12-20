@@ -1,6 +1,6 @@
 # psqc — Project Structure Quick Creator
 
-> 一条命令，把「规范工程目录」直接铺好。**150 个内置模板**（Java / Spring Boot / Quarkus / JavaFX、React / Vue / Next / Nuxt / Remix / SvelteKit / Angular、Node / Nest / Fastify / Hono / Bun / Socket.IO / BullMQ、FastAPI / Flask / Django / Scrapy / PyTorch / Streamlit / Gradio、Rust / Axum / Actix / Tauri / Bevy / Embassy、Go / Gin / Echo / gRPC、C#、Kotlin、Flutter / React Native / 小程序、PHP / WordPress、Ruby / Swift、Godot / Pygame、**MicroPython / CircuitPython / ESP-IDF / STM32 / Pico SDK / Zephyr / AVR / 8051 / Arduino / FPGA**、CUDA、R、Clojure、Bash、PowerShell、Blender、Helm、Ansible、LaTeX / Typst、Zig / Nim、Docker / Terraform / Kustomize、Fortran / COBOL / Ada / Elixir / Erlang / Haskell / OCaml / F# / Crystal / Odin / V / Julia / Perl / Prolog / Racket / Tcl / D / Scala / Groovy / Solidity / NASM / MASM / TASM / 6502 / Z80 / 68000 / Game Boy / Vala ……），全部编译进一个 exe，**零依赖、离线可用**。
+> 一条命令，把「规范工程目录」直接铺好。**154 个内置模板**（Java / Spring Boot / Quarkus / JavaFX、React / Vue / Next / Nuxt / Remix / SvelteKit / Angular、Node / Nest / Fastify / Hono / Bun / Socket.IO / BullMQ、FastAPI / Flask / Django / Scrapy / PyTorch / Streamlit / Gradio、Rust / Axum / Actix / Tauri / Bevy / Embassy、Go / Gin / Echo / gRPC、C#、Kotlin、Flutter / React Native / 小程序、PHP / WordPress、Ruby / Swift、Godot / Pygame、**MicroPython / CircuitPython / ESP-IDF / STM32 / Pico SDK / Zephyr / AVR / 8051 / Arduino / FPGA**、CUDA、R、Clojure、Bash、PowerShell、Blender、Helm、Ansible、LaTeX / Typst、Zig / Nim、Docker / Terraform / Kustomize、Fortran / COBOL / Ada / Elixir / Erlang / Haskell / OCaml / F# / Crystal / Odin / V / Julia / Perl / Prolog / Racket / Tcl / D / Scala / Groovy / Solidity / NASM / MASM / TASM / 6502 / Z80 / 68000 / Game Boy / Vala ……），全部编译进一个 exe，**零依赖、离线可用**。
 
 还能**把任意文件夹直接当模板**、交互式 TUI 选择器、智能模糊搜索与拼写纠错、扫光/进度条/逐行浮现的终端动效、生成历史与安全撤销，以及**生成后自动装依赖 / 起服务**（--run，缺工具会告诉你装什么）。
 
@@ -122,6 +122,8 @@ psqc completions bash > /etc/bash_completion.d/psqc
 | `-y, --yes` | 不询问工程名，直接用模板默认名（脚本里建议加） |
 | `--no-smart` | 文件夹模板：关闭智能名称替换（原样复制） |
 | `--exclude <GLOB>` | 文件夹模板：额外忽略规则，可多次 |
+| `--option <ID>` / `--opt <ID>` | 勾选模板可选项，可多次或逗号分隔，如 `--option redis,security` |
+| `--all-options` | 打开模板的全部可选项 |
 | `--run` | 生成后自动执行安装类步骤（`npm install` / `pip install` …） |
 | `--run-all` | 连长驻命令（`npm run dev` / `cargo run`）也执行，隐含 `--run` |
 | `--no-run` | 不询问、也不执行任何命令 |
@@ -322,13 +324,13 @@ psqc my-template shop                # 注册后即可像内置模板一样使�
 
 > 二进制文件默认不打包（只记录结构）；需要连图片/字体一起带走时加 `--binary`。
 
-## 7. 内置模板（150 个）
+## 7. 内置模板（154 个）
 
 > 生成永远不需要工具链（纯文本落盘）；只有 `composer` / `bundle` / `swift build` / `terraform` / `kubectl` / `docker compose` 这些运行步骤需要对应环境，`psqc doctor` 会列出本机缺什么。
 
 ### 依赖目录（`dependencies.toml`）
 
-所有模板只写 `requires = ["node", "npm"]`，具体「是什么、要什么版本、去哪儿下载、各平台怎么装」统一放在仓库根目录的 `dependencies.toml`（编译进 exe）。目前收录 **126 个工具**，包括运行时、编译器、交叉工具链、模拟器和冷门语言。
+所有模板只写 `requires = ["node", "npm"]`，具体「是什么、要什么版本、去哪儿下载、各平台怎么装」统一放在仓库根目录的 `dependencies.toml`（编译进 exe）。目前收录 **130 个工具**，包括运行时、编译器、交叉工具链、模拟器和冷门语言。
 
 ```toml
 [[dependency]]
@@ -354,6 +356,37 @@ psqc doctor                 # 按模板汇总缺什么，并给出获取方式
 ```
 
 `psqc pkg <工具>` 和 `doctor --fix` 会优先按 `dependencies.toml` 里的包名调用本机包管理器；没有对应包的冷门工具会显示官网和手动安装说明。
+
+### 可选项扩展（`template.options`）
+
+模板可以在 TOML 里声明可选依赖，创建时再决定要不要：
+
+```bash
+psqc new java-web shop --option redis,security,openapi
+psqc new saas-api api --all-options
+psqc                               # TUI 里选中模板后，空格勾选、回车继续
+```
+
+`psqc info java-web` 会列出全部可选项。配置写法：
+
+```toml
+[[template.options]]
+id = "redis"
+name = "Redis 缓存"
+description = "Spring Data Redis + StringRedisTemplate"
+default = false
+requires = ["docker"]
+notes = ["docker compose up -d redis"]
+
+[template.options.files]
+"src/main/java/{{package_path}}/config/RedisConfig.java" = "..."
+
+[template.options.append."pom.xml"]
+marker = "<!-- psqc:options -->"
+content = """<dependency>...</dependency>"""
+```
+
+可选项支持：追加文件、追加空目录、按 marker 往已有文件插入片段、追加 `requires` 与 `notes`。不选任何项时只启用 `default = true` 的项；`--all-options` 全开；TUI 里全部取消则传 `none`。
 
 ### 后端 / API 服务
 
@@ -455,6 +488,15 @@ psqc doctor                 # 按模板汇总缺什么，并给出获取方式
 | `pygame-game` | Python | Pygame 2D 游戏（Python） | `pygame` `python-game` `py-game` |
 | `raylib-game` | C++ | raylib C++ 游戏（CMake） | `raylib` `cpp-raylib` `c-game` |
 | `bevy-game` | Rust | Bevy 游戏（Rust ECS） | `bevy` `rust-game` `bevy-game` |
+
+### WebAssembly / SaaS
+
+| ID | 语言 | 说明 | 别名 |
+| --- | --- | --- | --- |
+| `wasm-app` | Rust | Rust/WASM 应用（wasm-bindgen + Vite + PWA/Docker 选项） | `wasm-web` `rust-wasm-app` |
+| `wasm-edge` | Rust | Cloudflare Workers 边缘函数（KV/Cron/CORS 选项） | `workers-rust` `edge-function` |
+| `saas-api` | Rust | 多租户 SaaS API（Axum + SQLx + PostgreSQL） | `saas` `multi-tenant` |
+| `saas-dashboard` | TypeScript | SaaS 控制台（React + Vite + 图表/账单/设置） | `saas-web` `saas-console` |
 
 ### 系统 / 嵌入式 / 其他语言
 

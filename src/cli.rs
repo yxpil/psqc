@@ -203,6 +203,14 @@ pub struct NewArgs {
     #[arg(long = "git")]
     pub git_init: bool,
 
+    /// 启用模板可选项，可重复：--option redis --option security；all / none 表示全开 / 全关
+    #[arg(long = "option", alias = "opt", value_name = "ID")]
+    pub options: Vec<String>,
+
+    /// 启用全部可选项
+    #[arg(long = "all-options")]
+    pub all_options: bool,
+
     /// 自定义变量，KEY=VALUE，可多次
     #[arg(short = 'v', long = "var", value_name = "KEY=VALUE")]
     pub vars: Vec<String>,
@@ -452,7 +460,8 @@ pub struct UpdateArgs {
 }
 
 #[derive(Subcommand, Debug)]
-pub enum ConfigCmd {    /// 打印当前生效的设置与自定义模板
+pub enum ConfigCmd {
+    /// 打印当前生效的设置与自定义模板
     Show,
     /// 显示配置文件查找路径
     Path,

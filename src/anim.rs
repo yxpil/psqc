@@ -15,7 +15,10 @@ pub fn enabled(no_anim: bool) -> bool {
     if std::env::var_os("PSQC_NO_ANIM").is_some() {
         return false;
     }
-    if std::env::var("CI").map(|v| !v.is_empty() && v != "0" && v != "false").unwrap_or(false) {
+    if std::env::var("CI")
+        .map(|v| !v.is_empty() && v != "0" && v != "false")
+        .unwrap_or(false)
+    {
         return false;
     }
     if std::env::var("TERM").map(|v| v == "dumb").unwrap_or(false) {
@@ -31,7 +34,9 @@ fn out(s: &str) {
 }
 
 fn term_cols() -> usize {
-    crossterm::terminal::size().map(|(w, _)| w as usize).unwrap_or(100)
+    crossterm::terminal::size()
+        .map(|(w, _)| w as usize)
+        .unwrap_or(100)
 }
 
 fn frame_char(tick: u64) -> &'static str {
@@ -164,7 +169,8 @@ impl<'a> Progress<'a> {
         };
         // 固定部分宽度：2 空格 + spinner(1) + 空格 + bar + 空格 + pct(4) + 空格 + count + 空格 + 时间 + 空格
         let time = format!("{el:.1}s");
-        let fixed = 2 + 1 + 1 + bar_w + 1 + 4 + 1 + display_width(&count) + 1 + display_width(&time) + 2;
+        let fixed =
+            2 + 1 + 1 + bar_w + 1 + 4 + 1 + display_width(&count) + 1 + display_width(&time) + 2;
         let label_w = cols.saturating_sub(fixed);
         let label = if label_w >= 6 {
             clip(&self.label, label_w)
@@ -181,7 +187,11 @@ impl<'a> Progress<'a> {
         );
         // 极端窄终端兜底截断（按纯文本宽度近似，不截断转义）
         if cols < 30 {
-            line = format!("  {spin} {} {}", self.ui.accent_bold(&pct), self.ui.dim(&time));
+            line = format!(
+                "  {spin} {} {}",
+                self.ui.accent_bold(&pct),
+                self.ui.dim(&time)
+            );
         }
         out(&format!("\r\x1b[2K{line}"));
     }
@@ -204,12 +214,17 @@ impl<'a> Progress<'a> {
                     self.shown = shown;
                     self.done = ((shown * self.total as f64).round() as usize).min(self.total);
                     self.tick += 1;
-                    self.label = if p < 1.0 { "写入中…".to_string() } else { "完成".to_string() };
+                    self.label = if p < 1.0 {
+                        "写入中…".to_string()
+                    } else {
+                        "完成".to_string()
+                    };
                     self.render(0.0);
                     if p >= 1.0 {
                         break;
                     }
-                    let sleep = Duration::from_millis(16).min(remaining.saturating_sub(start.elapsed()));
+                    let sleep =
+                        Duration::from_millis(16).min(remaining.saturating_sub(start.elapsed()));
                     if !sleep.is_zero() {
                         std::thread::sleep(sleep);
                     }
@@ -236,7 +251,9 @@ impl Drop for Progress<'_> {
 
 /// 根据模板 id 稳定地挑一个「烘焙」动词，增加一点 Claude 式的小趣味
 pub fn baked_verb(id: &str) -> &'static str {
-    const VERBS: [&str; 8] = ["烘焙", "编织", "酿造", "打磨", "拼装", "雕琢", "锻造", "揉捏"];
+    const VERBS: [&str; 8] = [
+        "烘焙", "编织", "酿造", "打磨", "拼装", "雕琢", "锻造", "揉捏",
+    ];
     let mut h: u64 = 1469598103934665603;
     for b in id.bytes() {
         h ^= b as u64;

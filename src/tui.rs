@@ -39,6 +39,7 @@ pub enum UiOutcome {
         choice: Choice,
         name: String,
         git: bool,
+        options: Vec<String>,
     },
     Quit,
 }
@@ -46,6 +47,7 @@ pub enum UiOutcome {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Stage {
     List,
+    Options,
     Name,
     Folder,
 }
@@ -133,7 +135,10 @@ struct Input {
 
 impl Input {
     fn new() -> Self {
-        Self { text: String::new(), pos: 0 }
+        Self {
+            text: String::new(),
+            pos: 0,
+        }
     }
     fn byte_idx(&self, char_idx: usize) -> usize {
         self.text
@@ -195,6 +200,12 @@ struct State<'a> {
     tree_cache: Option<(String, Vec<String>)>,
     /// 用户配置文件路径（Ctrl+L 切换语言后写回；None 表示写默认用户配置）
     config_source: Option<PathBuf>,
+    /// 当前模板已勾选的可选项（id）
+    selected_options: Vec<String>,
+    /// 选项列表光标
+    option_index: usize,
+    /// 用户是否动过选项（用于区分“全不选”和“未选择”）
+    options_touched: bool,
 }
 
 impl<'a> State<'a> {
@@ -280,7 +291,10 @@ impl<'a> State<'a> {
         let next = all[(idx + 1) % all.len()];
         i18n::set(next);
         let _ = crate::config::set_language(next.code(), self.config_source.as_deref());
-        self.status = Some(tf("tui.lang_switched", &[("lang", next.native().to_string())]));
+        self.status = Some(tf(
+            "tui.lang_switched",
+            &[("lang", next.native().to_string())],
+        ));
     }
 }
 
@@ -300,7 +314,15 @@ pub fn run(
     config_source: Option<PathBuf>,
 ) -> Result<UiOutcome> {
     let mut terminal = ratatui::init();
-    let res = run_inner(&mut terminal, cfg, defaults, preselect, base_dir, git, config_source);
+    let res = run_inner(
+        &mut terminal,
+        cfg,
+        defaults,
+        preselect,
+        base_dir,
+        git,
+        config_source,
+    );
     ratatui::restore();
     res
 }
@@ -334,6 +356,9 @@ fn run_inner(
         status: None,
         tree_cache: None,
         config_source,
+        selected_options: Vec::new(),
+        option_index: 0,
+        options_touched: false,
     };
     st.refilter();
     if let Some(key) = preselect {
@@ -366,6 +391,7 @@ fn run_inner(
                     return Ok(out);
                 }
             }
+            Stage::Options => handle_options_key(&mut st, key),
             Stage::Name => {
                 if let Some(out) = handle_name_key(&mut st, key) {
                     return Ok(out);
@@ -395,7 +421,11 @@ fn handle_list_key(st: &mut State, key: KeyEvent) -> Option<UiOutcome> {
         KeyCode::Char('l') if ctrl => st.cycle_lang(),
         KeyCode::Up => {
             if n > 0 {
-                st.selected = if st.selected == 0 { n - 1 } else { st.selected - 1 };
+                st.selected = if st.selected == 0 {
+                    n - 1
+                } else {
+                    st.selected - 1
+                };
             }
         }
         KeyCode::Down => {
@@ -446,13 +476,72 @@ fn handle_list_key(st: &mut State, key: KeyEvent) -> Option<UiOutcome> {
                 st.default_name = default_name_for(t);
                 st.choice = Some(Choice::Template(id));
                 st.name_input = Input::new();
-                st.stage = Stage::Name;
+                st.selected_options = t
+                    .options
+                    .iter()
+                    .filter(|o| o.default)
+                    .map(|o| o.id.clone())
+                    .collect();
+                st.option_index = 0;
+                st.options_touched = false;
+                st.stage = if t.options.is_empty() {
+                    Stage::Name
+                } else {
+                    Stage::Options
+                };
                 st.status = None;
             }
         }
         _ => {}
     }
     None
+}
+
+fn handle_options_key(st: &mut State, key: KeyEvent) {
+    let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
+    if ctrl && key.code == KeyCode::Char('l') {
+        st.cycle_lang();
+        return;
+    }
+    let Some(tpl) = st.current() else { return };
+    let ids: Vec<String> = tpl.options.iter().map(|o| o.id.clone()).collect();
+    let n = ids.len();
+    match key.code {
+        KeyCode::Esc => {
+            st.stage = Stage::List;
+            st.status = None;
+        }
+        KeyCode::Up => {
+            if n > 0 {
+                st.option_index = if st.option_index == 0 {
+                    n - 1
+                } else {
+                    st.option_index - 1
+                };
+            }
+        }
+        KeyCode::Down => {
+            if n > 0 {
+                st.option_index = (st.option_index + 1) % n;
+            }
+        }
+        KeyCode::Char(' ') => {
+            if let Some(id) = ids.get(st.option_index) {
+                if let Some(pos) = st.selected_options.iter().position(|x| x == id) {
+                    st.selected_options.remove(pos);
+                } else {
+                    st.selected_options.push(id.clone());
+                }
+                st.options_touched = true;
+            }
+        }
+        KeyCode::Enter => {
+            st.options_touched = true;
+            st.stage = Stage::Name;
+            st.status = None;
+        }
+        _ => {}
+    }
 }
 
 fn handle_folder_key(st: &mut State, key: KeyEvent) {
@@ -473,7 +562,11 @@ fn handle_folder_key(st: &mut State, key: KeyEvent) {
                 return;
             }
             let p = PathBuf::from(&raw);
-            let p = if p.is_absolute() { p } else { std::env::current_dir().unwrap_or_default().join(&p) };
+            let p = if p.is_absolute() {
+                p
+            } else {
+                std::env::current_dir().unwrap_or_default().join(&p)
+            };
             if !p.is_dir() {
                 st.status = Some(tf("tui.folder_missing", &[("p", p.display().to_string())]));
                 return;
@@ -485,7 +578,11 @@ fn handle_folder_key(st: &mut State, key: KeyEvent) {
                 .unwrap_or_else(|| "project".to_string());
             let def = meta.default_name.clone().unwrap_or_else(|| {
                 let s = crate::vars::slugify(&stem);
-                if s.is_empty() { "my-project".to_string() } else { format!("{s}-copy") }
+                if s.is_empty() {
+                    "my-project".to_string()
+                } else {
+                    format!("{s}-copy")
+                }
             });
             st.default_name = def;
             st.choice = Some(Choice::Folder(p));
@@ -500,10 +597,9 @@ fn handle_folder_key(st: &mut State, key: KeyEvent) {
         KeyCode::Home => st.folder_input.pos = 0,
         KeyCode::End => st.folder_input.pos = st.folder_input.text.chars().count(),
         KeyCode::Char('u') if ctrl => st.folder_input.clear(),
-        KeyCode::Char(c) if !ctrl
-            && !c.is_control() => {
-                st.folder_input.insert(c);
-            }
+        KeyCode::Char(c) if !ctrl && !c.is_control() => {
+            st.folder_input.insert(c);
+        }
         _ => {}
     }
 }
@@ -538,7 +634,16 @@ fn handle_name_key(st: &mut State, key: KeyEvent) -> Option<UiOutcome> {
                 return None;
             }
             if let Some(choice) = st.choice.clone() {
-                return Some(UiOutcome::Create { choice, name, git: st.git });
+                let mut options = st.selected_options.clone();
+                if st.options_touched && options.is_empty() {
+                    options.push("none".to_string());
+                }
+                return Some(UiOutcome::Create {
+                    choice,
+                    name,
+                    git: st.git,
+                    options,
+                });
             }
         }
         KeyCode::Backspace => st.name_input.backspace(),
@@ -548,10 +653,9 @@ fn handle_name_key(st: &mut State, key: KeyEvent) -> Option<UiOutcome> {
         KeyCode::Home => st.name_input.pos = 0,
         KeyCode::End => st.name_input.pos = st.name_input.text.chars().count(),
         KeyCode::Char('u') if ctrl => st.name_input.clear(),
-        KeyCode::Char(c) if !ctrl
-            && !c.is_control() => {
-                st.name_input.insert(c);
-            }
+        KeyCode::Char(c) if !ctrl && !c.is_control() => {
+            st.name_input.insert(c);
+        }
         _ => {}
     }
     None
@@ -562,15 +666,24 @@ fn handle_name_key(st: &mut State, key: KeyEvent) -> Option<UiOutcome> {
 fn draw(frame: &mut Frame, st: &mut State, phase: f64) {
     let area = frame.area();
     // 整屏背景
-    frame.render_widget(Block::default().style(Style::default().bg(BG).fg(TEXT)), area);
+    frame.render_widget(
+        Block::default().style(Style::default().bg(BG).fg(TEXT)),
+        area,
+    );
     if area.width < 58 || area.height < 13 {
         let msg = vec![
-            Line::from(Span::styled("✻ psqc", Style::default().fg(ACCENT_C).add_modifier(Modifier::BOLD))),
+            Line::from(Span::styled(
+                "✻ psqc",
+                Style::default().fg(ACCENT_C).add_modifier(Modifier::BOLD),
+            )),
             Line::from(""),
             Line::from(Span::styled(
                 tf(
                     "tui.too_small",
-                    &[("w", area.width.to_string()), ("h", area.height.to_string())],
+                    &[
+                        ("w", area.width.to_string()),
+                        ("h", area.height.to_string()),
+                    ],
                 ),
                 Style::default().fg(YELLOW),
             )),
@@ -580,6 +693,7 @@ fn draw(frame: &mut Frame, st: &mut State, phase: f64) {
     }
     match st.stage {
         Stage::List => draw_list(frame, area, st, phase),
+        Stage::Options => draw_options(frame, area, st, phase),
         Stage::Name => draw_name(frame, area, st, phase),
         Stage::Folder => draw_folder(frame, area, st, phase),
     }
@@ -590,7 +704,10 @@ fn styled(s: impl Into<String>, color: Color) -> Span<'static> {
 }
 
 fn bold_styled(s: impl Into<String>, color: Color) -> Span<'static> {
-    Span::styled(s.into(), Style::default().fg(color).add_modifier(Modifier::BOLD))
+    Span::styled(
+        s.into(),
+        Style::default().fg(color).add_modifier(Modifier::BOLD),
+    )
 }
 
 /// 扫光文字（按字符插值颜色）
@@ -609,7 +726,9 @@ fn shimmer_spans(text: &str, phase: f64) -> Vec<Span<'static>> {
         let (r, g, b) = mix((34, 116, 126), ACCENT_LIGHT, k);
         out.push(Span::styled(
             ch.to_string(),
-            Style::default().fg(Color::Rgb(r, g, b)).add_modifier(Modifier::BOLD),
+            Style::default()
+                .fg(Color::Rgb(r, g, b))
+                .add_modifier(Modifier::BOLD),
         ));
     }
     out
@@ -646,14 +765,27 @@ fn draw_list(frame: &mut Frame, area: Rect, st: &mut State, phase: f64) {
     let footer_h = chunks[3];
 
     // 标题行
-    let langs: std::collections::BTreeSet<&str> = st.cfg.templates.iter().map(|t| t.language.as_str()).collect();
+    let langs: std::collections::BTreeSet<&str> = st
+        .cfg
+        .templates
+        .iter()
+        .map(|t| t.language.as_str())
+        .collect();
     let right = format!(
         "{} · {} ",
-        tf("tui.template_count", &[("n", st.cfg.templates.len().to_string())]),
+        tf(
+            "tui.template_count",
+            &[("n", st.cfg.templates.len().to_string())]
+        ),
         tf("tui.lang_count", &[("n", langs.len().to_string())]),
     );
     frame.render_widget(
-        Paragraph::new(header_line(area.width, right, phase, t("tui.project_generator"))),
+        Paragraph::new(header_line(
+            area.width,
+            right,
+            phase,
+            t("tui.project_generator"),
+        )),
         header_h,
     );
 
@@ -671,11 +803,19 @@ fn draw_list(frame: &mut Frame, area: Rect, st: &mut State, phase: f64) {
         spans.push(styled(format!("  {}", t("tui.search_hint")), MUTED));
     } else {
         spans.push(styled(
-            format!("   {}", tf("tui.matches", &[("n", st.hits.len().to_string())])),
+            format!(
+                "   {}",
+                tf("tui.matches", &[("n", st.hits.len().to_string())])
+            ),
             MUTED,
         ));
     }
-    let search_rect = Rect { x: body.x, y: body.y, width: body.width, height: 1 };
+    let search_rect = Rect {
+        x: body.x,
+        y: body.y,
+        width: body.width,
+        height: 1,
+    };
     frame.render_widget(Paragraph::new(Line::from(spans)), search_rect);
 
     let body2 = Rect {
@@ -726,7 +866,11 @@ fn draw_list(frame: &mut Frame, area: Rect, st: &mut State, phase: f64) {
         styled(format!("{}  ", t("tui.language")), MUTED),
         styled("Esc ", ACCENT_C),
         styled(
-            if st.query.is_empty() { t("tui.quit") } else { t("tui.clear") },
+            if st.query.is_empty() {
+                t("tui.quit")
+            } else {
+                t("tui.clear")
+            },
             MUTED,
         ),
     ];
@@ -752,11 +896,7 @@ fn draw_list(frame: &mut Frame, area: Rect, st: &mut State, phase: f64) {
 
 /// 顶部模式页签
 fn draw_tabs(frame: &mut Frame, rect: Rect, st: &State, phase: f64) {
-    let counts = [
-        st.cfg.templates.len(),
-        st.favorites.len(),
-        st.recent.len(),
-    ];
+    let counts = [st.cfg.templates.len(), st.favorites.len(), st.recent.len()];
     let views = [View::All, View::Fav, View::Recent];
     let mut spans: Vec<Span<'static>> = vec![Span::raw(" ")];
     for (i, v) in views.iter().enumerate() {
@@ -793,8 +933,14 @@ fn draw_list_pane(frame: &mut Frame, rect: Rect, st: &mut State, phase: f64) {
     if n == 0 {
         let msg = vec![
             Line::from(""),
-            Line::from(Span::styled(format!("  {}", t("tui.no_match")), Style::default().fg(YELLOW))),
-            Line::from(Span::styled(format!("  {}", t("tui.no_match_hint")), Style::default().fg(MUTED))),
+            Line::from(Span::styled(
+                format!("  {}", t("tui.no_match")),
+                Style::default().fg(YELLOW),
+            )),
+            Line::from(Span::styled(
+                format!("  {}", t("tui.no_match_hint")),
+                Style::default().fg(MUTED),
+            )),
         ];
         frame.render_widget(Paragraph::new(msg), rect);
         return;
@@ -839,7 +985,11 @@ fn draw_list_pane(frame: &mut Frame, rect: Rect, st: &mut State, phase: f64) {
         let sel = idx == st.selected;
         let cursor = if sel { "▸ " } else { "  " };
         let id_txt = clip(&t.id, id_w);
-        let id_pad = format!("{}{}", id_txt, " ".repeat(id_w.saturating_sub(display_width(&id_txt))));
+        let id_pad = format!(
+            "{}{}",
+            id_txt,
+            " ".repeat(id_w.saturating_sub(display_width(&id_txt)))
+        );
         let show_lang = inner_w >= 34;
         let used_prefix = 2 + id_w + 2 + if show_lang { lang_w + 2 } else { 0 };
         let name_w = inner_w.saturating_sub(used_prefix + 1);
@@ -871,14 +1021,21 @@ fn draw_list_pane(frame: &mut Frame, rect: Rect, st: &mut State, phase: f64) {
             ));
             if show_lang {
                 let lt = clip(&t.language, lang_w);
-                let lp = format!("{}{}", lt, " ".repeat(lang_w.saturating_sub(display_width(&lt))));
+                let lp = format!(
+                    "{}{}",
+                    lt,
+                    " ".repeat(lang_w.saturating_sub(display_width(&lt)))
+                );
                 spans.push(Span::styled(
                     format!("{lp}  "),
                     Style::default().fg(DIM_ACCENT_C).bg(cur_bg),
                 ));
             }
             spans.push(Span::styled(
-                format!("{name_txt}{}", " ".repeat(inner_w.saturating_sub(used_prefix + display_width(&name_txt)))),
+                format!(
+                    "{name_txt}{}",
+                    " ".repeat(inner_w.saturating_sub(used_prefix + display_width(&name_txt)))
+                ),
                 Style::default().fg(TEXT).bg(cur_bg),
             ));
         } else {
@@ -889,10 +1046,17 @@ fn draw_list_pane(frame: &mut Frame, rect: Rect, st: &mut State, phase: f64) {
             ));
             if show_lang {
                 let lt = clip(&t.language, lang_w);
-                let lp = format!("{}{}", lt, " ".repeat(lang_w.saturating_sub(display_width(&lt))));
+                let lp = format!(
+                    "{}{}",
+                    lt,
+                    " ".repeat(lang_w.saturating_sub(display_width(&lt)))
+                );
                 spans.push(Span::styled(format!("{lp}  "), Style::default().fg(MUTED)));
             }
-            spans.push(Span::styled(name_txt, Style::default().fg(Color::Rgb(176, 200, 205))));
+            spans.push(Span::styled(
+                name_txt,
+                Style::default().fg(Color::Rgb(176, 200, 205)),
+            ));
         }
         lines.push(Line::from(spans));
     }
@@ -901,10 +1065,21 @@ fn draw_list_pane(frame: &mut Frame, rect: Rect, st: &mut State, phase: f64) {
 
 fn cached_tree<'a>(st: &'a mut State, t: &Template) -> &'a Vec<String> {
     let key = format!("{}|{}", t.id, default_name_for(t));
-    let stale = st.tree_cache.as_ref().map(|(k, _)| *k != key).unwrap_or(true);
+    let stale = st
+        .tree_cache
+        .as_ref()
+        .map(|(k, _)| *k != key)
+        .unwrap_or(true);
     if stale {
         let sample = default_name_for(t);
-        let lines = match scaffold::Plan::build(t, &sample, Path::new("."), st.defaults, &[]) {
+        let lines = match scaffold::Plan::build(
+            t,
+            &sample,
+            Path::new("."),
+            st.defaults,
+            &[],
+            &st.selected_options,
+        ) {
             Ok(plan) => {
                 let node = tree::build(&plan.all_paths());
                 tree::render(&sample, &node, 400)
@@ -950,7 +1125,10 @@ fn draw_preview_pane(frame: &mut Frame, rect: Rect, st: &mut State, wide: bool) 
         styled(
             format!(
                 "  ·  {}",
-                tf("tui.files", &[("n", (t.files.len() + t.binary_files.len()).to_string())])
+                tf(
+                    "tui.files",
+                    &[("n", (t.files.len() + t.binary_files.len()).to_string())]
+                )
             ),
             MUTED,
         ),
@@ -979,7 +1157,10 @@ fn draw_preview_pane(frame: &mut Frame, rect: Rect, st: &mut State, wide: bool) 
         let wrapped = wrap_plain(&v, w.saturating_sub(pw).max(8));
         for (i, part) in wrapped.into_iter().enumerate() {
             if i == 0 {
-                lines.push(Line::from(vec![styled(prefix.clone(), MUTED), styled(part, TEXT)]));
+                lines.push(Line::from(vec![
+                    styled(prefix.clone(), MUTED),
+                    styled(part, TEXT),
+                ]));
             } else {
                 lines.push(Line::from(vec![
                     Span::raw(" ".repeat(pw)),
@@ -1033,7 +1214,11 @@ fn tree_line(raw: &str, is_root: bool) -> Line<'static> {
     let (prefix, rest) = raw.split_at(idx);
     // 去掉目录尾部的 /
     let is_dir = rest.ends_with('/');
-    let name = if is_dir { &rest[..rest.len() - 1] } else { rest };
+    let name = if is_dir {
+        &rest[..rest.len() - 1]
+    } else {
+        rest
+    };
     let name_style = if is_dir {
         Style::default().fg(BLUE).add_modifier(Modifier::BOLD)
     } else {
@@ -1074,6 +1259,153 @@ fn wrap_plain(s: &str, width: usize) -> Vec<String> {
     out
 }
 
+fn draw_options(frame: &mut Frame, area: Rect, st: &State, phase: f64) {
+    let chunks = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([
+            Constraint::Length(1),
+            Constraint::Min(6),
+            Constraint::Length(1),
+        ])
+        .split(area);
+
+    let tpl = match &st.choice {
+        Some(Choice::Template(id)) => st.cfg.templates.iter().find(|t| &t.id == id),
+        _ => None,
+    };
+    let Some(tpl) = tpl else { return };
+
+    frame.render_widget(
+        Paragraph::new(header_line(
+            area.width,
+            format!("{} ", t("tui.options")),
+            phase,
+            t("tui.project_generator"),
+        )),
+        chunks[0],
+    );
+
+    let mut lines: Vec<Line<'static>> = Vec::new();
+    lines.push(Line::from(vec![
+        Span::raw("  "),
+        bold_styled(tpl.id.clone(), ACCENT_C),
+        styled("  ", MUTED),
+        bold_styled(tpl.display_name().to_string(), TEXT),
+    ]));
+    lines.push(Line::from(vec![
+        Span::raw("  "),
+        styled(t("tui.options_hint"), MUTED),
+    ]));
+    lines.push(Line::from(""));
+
+    let visible = chunks[1].height.saturating_sub(5) as usize;
+    let n = tpl.options.len();
+    let offset = if n > visible && visible > 0 {
+        st.option_index
+            .saturating_sub(visible.saturating_sub(1))
+            .min(n - visible)
+    } else {
+        0
+    };
+    for (i, o) in tpl
+        .options
+        .iter()
+        .enumerate()
+        .skip(offset)
+        .take(visible.max(1))
+    {
+        let active = i == st.option_index;
+        let checked = st.selected_options.iter().any(|x| x == &o.id);
+        let cursor = if active { "❯ " } else { "  " };
+        let mut spans = vec![
+            Span::raw("  "),
+            styled(cursor, ACCENT_C),
+            if checked {
+                styled("[x] ", GREEN)
+            } else {
+                styled("[ ] ", MUTED)
+            },
+            if active {
+                bold_styled(o.id.clone(), ACCENT_LIGHT_C)
+            } else {
+                styled(o.id.clone(), TEXT)
+            },
+            styled("  ", MUTED),
+            if active {
+                styled(o.name.clone(), TEXT)
+            } else {
+                styled(o.name.clone(), MUTED)
+            },
+        ];
+        if o.default {
+            spans.push(styled(
+                format!("  [{}]", t("tui.option_default")),
+                DIM_ACCENT_C,
+            ));
+        }
+        let line = Line::from(spans);
+        if active {
+            lines.push(line.style(Style::default().bg(PANEL_SEL)));
+        } else {
+            lines.push(line);
+        }
+    }
+
+    if let Some(o) = tpl.options.get(st.option_index) {
+        lines.push(Line::from(""));
+        if !o.description.is_empty() {
+            for l in wrap_plain(&o.description, area.width.saturating_sub(8) as usize)
+                .into_iter()
+                .take(3)
+            {
+                lines.push(Line::from(vec![
+                    Span::raw("    "),
+                    styled(l, Color::Rgb(176, 200, 205)),
+                ]));
+            }
+        }
+        if !o.requires.is_empty() {
+            lines.push(Line::from(vec![
+                Span::raw("    "),
+                styled(format!("{} ", t("tui.requires")), MUTED),
+                styled(o.requires.join(", "), YELLOW),
+            ]));
+        }
+        for note in o.notes.iter().take(2) {
+            lines.push(Line::from(vec![
+                Span::raw("    "),
+                styled("· ", DIM_ACCENT_C),
+                styled(note.clone(), MUTED),
+            ]));
+        }
+    }
+
+    frame.render_widget(
+        Paragraph::new(Text::from(lines)).block(Block::default().padding(Padding::new(0, 2, 1, 0))),
+        chunks[1],
+    );
+
+    let mut hints: Vec<Span<'static>> = vec![
+        Span::raw(" "),
+        styled("↑↓ ", ACCENT_C),
+        styled(format!("{}  ", t("tui.select")), MUTED),
+        styled("Space ", ACCENT_C),
+        styled(format!("{}  ", t("tui.on")), MUTED),
+        styled("Enter ", ACCENT_C),
+        styled(format!("{}  ", t("tui.create_step")), MUTED),
+        styled("Esc ", ACCENT_C),
+        styled(format!("{}  ", t("tui.clear")), MUTED),
+    ];
+    let left_w: usize = hints.iter().map(|s| display_width(&s.content)).sum();
+    let right = format!("psqc v{}  ", crate::update::current());
+    let gap = (area.width as usize).saturating_sub(left_w + display_width(&right));
+    if gap > 0 {
+        hints.push(Span::raw(" ".repeat(gap)));
+        hints.push(styled(right, MUTED));
+    }
+    frame.render_widget(Paragraph::new(Line::from(hints)), chunks[2]);
+}
+
 fn draw_name(frame: &mut Frame, area: Rect, st: &State, phase: f64) {
     let right = match &st.choice {
         Some(Choice::Template(_)) => t("tui.create_step").to_string(),
@@ -1081,7 +1413,12 @@ fn draw_name(frame: &mut Frame, area: Rect, st: &State, phase: f64) {
         None => String::new(),
     };
     let mut lines: Vec<Line<'static>> = Vec::new();
-    lines.push(header_line(area.width, right, phase, t("tui.project_generator")));
+    lines.push(header_line(
+        area.width,
+        right,
+        phase,
+        t("tui.project_generator"),
+    ));
     lines.push(Line::from(""));
     lines.push(Line::from(""));
 
@@ -1098,8 +1435,14 @@ fn draw_name(frame: &mut Frame, area: Rect, st: &State, phase: f64) {
                     bold_styled(t.display_name().to_string(), TEXT),
                 ]));
                 lines.push(Line::from(""));
-                for l in wrap_plain(&t.description, area.width.saturating_sub(4) as usize).into_iter().take(4) {
-                    lines.push(Line::from(vec![styled("  ", MUTED), styled(l, Color::Rgb(176, 200, 205))]));
+                for l in wrap_plain(&t.description, area.width.saturating_sub(4) as usize)
+                    .into_iter()
+                    .take(4)
+                {
+                    lines.push(Line::from(vec![
+                        styled("  ", MUTED),
+                        styled(l, Color::Rgb(176, 200, 205)),
+                    ]));
                 }
             }
         }
@@ -1120,7 +1463,10 @@ fn draw_name(frame: &mut Frame, area: Rect, st: &State, phase: f64) {
     }
 
     lines.push(Line::from(""));
-    lines.push(Line::from(styled("  ────────────────────────────────────────────", Color::Rgb(38, 60, 66))));
+    lines.push(Line::from(styled(
+        "  ────────────────────────────────────────────",
+        Color::Rgb(38, 60, 66),
+    )));
     lines.push(Line::from(""));
 
     // 工程名输入
@@ -1129,7 +1475,10 @@ fn draw_name(frame: &mut Frame, area: Rect, st: &State, phase: f64) {
     lines.push(Line::from(vec![
         Span::raw("  "),
         bold_styled(format!("{}  ", t("tui.name")), ACCENT_C),
-        Span::styled(before, Style::default().fg(TEXT).add_modifier(Modifier::BOLD)),
+        Span::styled(
+            before,
+            Style::default().fg(TEXT).add_modifier(Modifier::BOLD),
+        ),
         styled("▌", ACCENT_LIGHT_C),
         Span::styled(after, Style::default().fg(TEXT)),
     ]));
@@ -1164,7 +1513,10 @@ fn draw_name(frame: &mut Frame, area: Rect, st: &State, phase: f64) {
                 Style::default().fg(GREEN).add_modifier(Modifier::BOLD),
             )
         } else {
-            Span::styled(format!("Ctrl+G {}", t("tui.off")), Style::default().fg(MUTED))
+            Span::styled(
+                format!("Ctrl+G {}", t("tui.off")),
+                Style::default().fg(MUTED),
+            )
         },
     ]));
     if let Some(s) = &st.status {
@@ -1224,12 +1576,25 @@ fn draw_folder(frame: &mut Frame, area: Rect, st: &State, phase: f64) {
     )));
     lines.push(Line::from(""));
     lines.push(Line::from(""));
-    let before: String = st.folder_input.text.chars().take(st.folder_input.pos).collect();
-    let after: String = st.folder_input.text.chars().skip(st.folder_input.pos).collect();
+    let before: String = st
+        .folder_input
+        .text
+        .chars()
+        .take(st.folder_input.pos)
+        .collect();
+    let after: String = st
+        .folder_input
+        .text
+        .chars()
+        .skip(st.folder_input.pos)
+        .collect();
     lines.push(Line::from(vec![
         Span::raw("  "),
         bold_styled(format!("{}  ", t("tui.folder")), ACCENT_C),
-        Span::styled(before, Style::default().fg(TEXT).add_modifier(Modifier::BOLD)),
+        Span::styled(
+            before,
+            Style::default().fg(TEXT).add_modifier(Modifier::BOLD),
+        ),
         styled("▌", ACCENT_LIGHT_C),
         Span::styled(after, Style::default().fg(TEXT)),
     ]));
@@ -1331,6 +1696,9 @@ mod tests {
             status: None,
             tree_cache: None,
             config_source: None,
+            selected_options: Vec::new(),
+            option_index: 0,
+            options_touched: false,
         };
         st.refilter();
 

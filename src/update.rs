@@ -174,7 +174,11 @@ fn fetch() -> Option<Info> {
     let url = format!("https://api.github.com/repos/{REPO}/releases/latest");
     let text = curl_json(&url)?;
     let v: serde_json::Value = serde_json::from_str(&text).ok()?;
-    let tag = v.get("tag_name")?.as_str()?.trim_start_matches('v').to_string();
+    let tag = v
+        .get("tag_name")?
+        .as_str()?
+        .trim_start_matches('v')
+        .to_string();
     let html = v
         .get("html_url")
         .and_then(|h| h.as_str())

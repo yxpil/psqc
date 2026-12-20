@@ -299,6 +299,47 @@ pacman = "dmd"
 apk = "ldc"
 
 [[dependency]]
+tool = "psql"
+name = "PostgreSQL Client"
+purpose = "用于 SaaS 多租户 API（数据库迁移 / 调试）"
+version = "16+"
+url = "https://www.postgresql.org/download/"
+winget = "PostgreSQL.PostgreSQL.16"
+choco = "postgresql"
+scoop = "postgresql"
+brew = "postgresql@16"
+apt = "postgresql-client"
+dnf = "postgresql"
+pacman = "postgresql"
+apk = "postgresql-client"
+
+[[dependency]]
+tool = "sqlx-cli"
+name = "SQLx CLI"
+purpose = "用于 Rust SaaS API 的数据库迁移"
+version = "0.8+"
+url = "https://crates.io/crates/sqlx-cli"
+cargo = "sqlx-cli --no-default-features --features postgres,rustls"
+
+[[dependency]]
+tool = "wasm-pack"
+name = "wasm-pack"
+purpose = "用于 Rust → WebAssembly 应用构建"
+version = "0.13+"
+url = "https://rustwasm.github.io/wasm-pack/"
+brew = "wasm-pack"
+scoop = "wasm-pack"
+cargo = "wasm-pack"
+
+[[dependency]]
+tool = "wrangler"
+name = "Wrangler"
+purpose = "用于 Cloudflare Workers 边缘函数"
+version = "3+"
+url = "https://developers.cloudflare.com/workers/wrangler/"
+npm = "wrangler"
+
+[[dependency]]
 tool = "docker"
 name = "Docker"
 purpose = "2 个模板的构建 / 运行依赖"

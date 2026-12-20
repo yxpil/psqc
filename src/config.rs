@@ -215,7 +215,8 @@ pub fn set_language(code: &str, explicit: Option<&Path>) -> Result<PathBuf> {
     let path = match explicit {
         Some(p) => p.to_path_buf(),
         None => {
-            let dir = config_dir().context("找不到用户配置目录，请用 `psqc lang <code> --config <路径>` 指定文件")?;
+            let dir = config_dir()
+                .context("找不到用户配置目录，请用 `psqc lang <code> --config <路径>` 指定文件")?;
             std::fs::create_dir_all(&dir)
                 .with_context(|| format!("创建配置目录失败：{}", dir.display()))?;
             dir.join("psqc.toml")
@@ -254,8 +255,7 @@ pub fn set_language(code: &str, explicit: Option<&Path>) -> Result<PathBuf> {
         );
     }
 
-    std::fs::write(&path, text)
-        .with_context(|| format!("写入配置文件失败：{}", path.display()))?;
+    std::fs::write(&path, text).with_context(|| format!("写入配置文件失败：{}", path.display()))?;
     Ok(path)
 }
 

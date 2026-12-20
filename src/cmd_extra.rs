@@ -23,7 +23,9 @@ pub fn cmd_pkg(args: PkgArgs, ui: &Ui) -> Result<i32> {
     if managers.is_empty() {
         println!(
             "{}",
-            ui.warn("本机没有检测到可用的包管理器（winget / brew / apt / pacman / pip / cargo / npm）")
+            ui.warn(
+                "本机没有检测到可用的包管理器（winget / brew / apt / pacman / pip / cargo / npm）"
+            )
         );
         for line in pkg::manual_hint(tool) {
             println!("  {} {}", ui.dim("·"), line);
@@ -37,7 +39,13 @@ pub fn cmd_pkg(args: PkgArgs, ui: &Ui) -> Result<i32> {
     println!(
         "  {} {}",
         ui.dim("本机可用："),
-        ui.accent(&managers.iter().map(|m| m.name()).collect::<Vec<_>>().join(" / "))
+        ui.accent(
+            &managers
+                .iter()
+                .map(|m| m.name())
+                .collect::<Vec<_>>()
+                .join(" / ")
+        )
     );
 
     match pkg::plan(tool) {
@@ -104,7 +112,11 @@ pub fn cmd_version(cfg: &Config, args: VersionArgs, ui: &Ui) -> Result<i32> {
     println!();
     println!(" {} {}", ui.star(), ui.bold("psqc"));
     println!("  {}", ui.rule(72));
-    println!("  {} {}", ui.dim(&crate::ui::pad("版本", 10)), ui.accent_bold(&format!("v{cur}")));
+    println!(
+        "  {} {}",
+        ui.dim(&crate::ui::pad("版本", 10)),
+        ui.accent_bold(&format!("v{cur}"))
+    );
     println!(
         "  {} {}",
         ui.dim(&crate::ui::pad("目标平台", 10)),
@@ -117,10 +129,18 @@ pub fn cmd_version(cfg: &Config, args: VersionArgs, ui: &Ui) -> Result<i32> {
         langs.len()
     );
     if let Some(d) = &cfg_dir {
-        println!("  {} {}", ui.dim(&crate::ui::pad("配置目录", 10)), ui.path(&d.display().to_string()));
+        println!(
+            "  {} {}",
+            ui.dim(&crate::ui::pad("配置目录", 10)),
+            ui.path(&d.display().to_string())
+        );
     }
     for d in &tpl_dirs {
-        println!("  {} {}", ui.dim(&crate::ui::pad("模板目录", 10)), ui.path(&d.display().to_string()));
+        println!(
+            "  {} {}",
+            ui.dim(&crate::ui::pad("模板目录", 10)),
+            ui.path(&d.display().to_string())
+        );
     }
     println!(
         "  {} {}",
@@ -137,7 +157,10 @@ pub fn cmd_version(cfg: &Config, args: VersionArgs, ui: &Ui) -> Result<i32> {
             Some(c) => println!(
                 "  {} {}",
                 ui.dim(&crate::ui::pad("更新", 10)),
-                ui.dim(&format!("已是最新（上次检查 {}/24h 内，v{}）", c.checked, c.latest))
+                ui.dim(&format!(
+                    "已是最新（上次检查 {}/24h 内，v{}）",
+                    c.checked, c.latest
+                ))
             ),
             None => println!(
                 "  {} {}",
@@ -199,7 +222,11 @@ pub fn cmd_update(args: UpdateArgs, ui: &Ui) -> Result<i32> {
         ui.dim("最新"),
         ui.accent_bold(&format!("v{}", info.latest))
     );
-    println!("  {} {}", ui.dim(&crate::ui::pad("页面", 8)), ui.dim(&info.url));
+    println!(
+        "  {} {}",
+        ui.dim(&crate::ui::pad("页面", 8)),
+        ui.dim(&info.url)
+    );
     println!(
         "  {} {}",
         ui.dim(&crate::ui::pad("资产", 8)),
@@ -243,7 +270,10 @@ pub fn cmd_update(args: UpdateArgs, ui: &Ui) -> Result<i32> {
     println!(
         "  {} {}",
         ui.dim("下载："),
-        ui.accent(&format!("psqc update --download \"{}\"", std::env::temp_dir().to_string_lossy()))
+        ui.accent(&format!(
+            "psqc update --download \"{}\"",
+            std::env::temp_dir().to_string_lossy()
+        ))
     );
     println!("  {} {}", ui.dim("或手动："), ui.dim(&info.url));
     Ok(0)

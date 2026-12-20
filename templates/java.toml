@@ -73,6 +73,7 @@ dirs = [
             <artifactId>spring-boot-starter-test</artifactId>
             <scope>test</scope>
         </dependency>
+        <!-- psqc:options -->
     </dependencies>
 
     <build>
@@ -574,6 +575,219 @@ CREATE TABLE `sys_user` (
 - 新增一个业务模块：在 entity/dto 定义数据、mapper 写 SQL、service 写逻辑、controller 暴露接口。
 - 参数校验放在 DTO 上（jakarta.validation），业务规则放在 Service。
 - 异常不要吞掉，统一抛 BizException 交给 GlobalExceptionHandler。
+'''
+
+
+# ---------------------------------------------------------------------
+# 可选扩展：psqc java-web my-app --option redis --option security
+# 全部：--all-options；只看：psqc info java-web
+# ---------------------------------------------------------------------
+
+[[template.options]]
+id = "redis"
+name = "Redis 缓存"
+description = "Spring Data Redis + StringRedisTemplate 配置"
+default = false
+notes = ["已启用 Redis：默认连 localhost:6379，可用 SPRING_DATA_REDIS_HOST 覆盖"]
+[template.options.files]
+"src/main/java/{{package_path}}/config/RedisConfig.java" = '''
+package {{package}}.config;
+
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.data.redis.connection.RedisConnectionFactory;
+import org.springframework.data.redis.core.StringRedisTemplate;
+
+@Configuration
+public class RedisConfig {
+    @Bean
+    public StringRedisTemplate stringRedisTemplate(RedisConnectionFactory factory) {
+        return new StringRedisTemplate(factory);
+    }
+}
+'''
+[template.options.append."pom.xml"]
+marker = "<!-- psqc:options -->"
+content = '''        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-data-redis</artifactId>
+        </dependency>'''
+
+[[template.options]]
+id = "security"
+name = "Spring Security"
+description = "安全过滤器链 + 无状态 API 基础配置"
+default = false
+notes = ["已启用 Security：默认放行 /api/health，其余请求需要认证"]
+[template.options.files]
+"src/main/java/{{package_path}}/config/SecurityConfig.java" = '''
+package {{package}}.config;
+
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.web.SecurityFilterChain;
+
+@Configuration
+public class SecurityConfig {
+    @Bean
+    public SecurityFilterChain apiFilterChain(HttpSecurity http) throws Exception {
+        http.csrf(csrf -> csrf.disable())
+            .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+            .authorizeHttpRequests(auth -> auth
+                .requestMatchers("/api/health", "/actuator/health").permitAll()
+                .anyRequest().authenticated());
+        return http.build();
+    }
+}
+'''
+[template.options.append."pom.xml"]
+marker = "<!-- psqc:options -->"
+content = '''        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-security</artifactId>
+        </dependency>'''
+
+[[template.options]]
+id = "actuator"
+name = "Actuator 健康检查"
+description = "暴露 health / info / metrics 端点"
+default = false
+notes = ["Actuator：http://localhost:8080/actuator/health"]
+[template.options.files]
+"src/main/resources/application-actuator.yml" = '''
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      show-details: always
+'''
+[template.options.append."pom.xml"]
+marker = "<!-- psqc:options -->"
+content = '''        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-actuator</artifactId>
+        </dependency>'''
+
+[[template.options]]
+id = "openapi"
+name = "OpenAPI / Swagger"
+description = "springdoc-openapi，自动生成接口文档"
+default = false
+notes = ["接口文档：http://localhost:8080/swagger-ui.html"]
+[template.options.files]
+"src/main/java/{{package_path}}/config/OpenApiConfig.java" = '''
+package {{package}}.config;
+
+import io.swagger.v3.oas.models.OpenAPI;
+import io.swagger.v3.oas.models.info.Info;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+
+@Configuration
+public class OpenApiConfig {
+    @Bean
+    public OpenAPI apiInfo() {
+        return new OpenAPI().info(new Info()
+            .title("{{project_name}} API")
+            .version("{{version}}")
+            .description("{{description}}"));
+    }
+}
+'''
+[template.options.append."pom.xml"]
+marker = "<!-- psqc:options -->"
+content = '''        <dependency>
+            <groupId>org.springdoc</groupId>
+            <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
+            <version>2.6.0</version>
+        </dependency>'''
+
+[[template.options]]
+id = "lombok"
+name = "Lombok"
+description = "编译期生成 getter / setter / builder"
+default = false
+[template.options.append."pom.xml"]
+marker = "<!-- psqc:options -->"
+content = '''        <dependency>
+            <groupId>org.projectlombok</groupId>
+            <artifactId>lombok</artifactId>
+            <optional>true</optional>
+        </dependency>'''
+
+[[template.options]]
+id = "flyway"
+name = "Flyway 数据库迁移"
+description = "启动时自动执行 db/migration 下的 SQL"
+default = false
+notes = ["把建表 SQL 放进 src/main/resources/db/migration/V1__init.sql"]
+[template.options.files]
+"src/main/resources/db/migration/V1__init.sql" = '''
+-- {{project_name}} 初始迁移
+CREATE TABLE IF NOT EXISTS app_meta (
+    id BIGINT PRIMARY KEY AUTO_INCREMENT,
+    k VARCHAR(64) NOT NULL UNIQUE,
+    v VARCHAR(255) NOT NULL
+);
+'''
+[template.options.append."pom.xml"]
+marker = "<!-- psqc:options -->"
+content = '''        <dependency>
+            <groupId>org.flywaydb</groupId>
+            <artifactId>flyway-core</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.flywaydb</groupId>
+            <artifactId>flyway-mysql</artifactId>
+        </dependency>'''
+
+[[template.options]]
+id = "docker"
+name = "Docker 部署"
+description = "多阶段 Dockerfile + MySQL/Redis Compose"
+default = false
+requires = ["docker"]
+notes = ["docker compose up -d 启动 MySQL / Redis", "docker build -t {{slug}} ."]
+[template.options.files]
+"Dockerfile" = '''
+FROM maven:3.9-eclipse-temurin-21 AS build
+WORKDIR /app
+COPY pom.xml .
+RUN mvn -q -DskipTests dependency:go-offline
+COPY src ./src
+RUN mvn -q -DskipTests package
+
+FROM eclipse-temurin:21-jre
+WORKDIR /app
+COPY --from=build /app/target/*.jar app.jar
+EXPOSE 8080
+ENTRYPOINT ["java","-jar","/app/app.jar"]
+'''
+"compose.yaml" = '''
+services:
+  mysql:
+    image: mysql:8.4
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: {{snake}}
+    ports: ["3306:3306"]
+    volumes: ["mysql-data:/var/lib/mysql"]
+  redis:
+    image: redis:7-alpine
+    ports: ["6379:6379"]
+volumes:
+  mysql-data:
+'''
+".dockerignore" = '''
+target
+.git
+.idea
+*.iml
 '''
 
 # ---------------------------------------------------------------------

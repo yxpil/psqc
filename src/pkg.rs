@@ -63,13 +63,23 @@ impl Manager {
     fn root(self) -> bool {
         matches!(
             self,
-            Manager::Apt | Manager::Dnf | Manager::Pacman | Manager::Yay | Manager::Paru | Manager::Zypper | Manager::Apk
+            Manager::Apt
+                | Manager::Dnf
+                | Manager::Pacman
+                | Manager::Yay
+                | Manager::Paru
+                | Manager::Zypper
+                | Manager::Apk
         )
     }
 
     /// 生成完整安装命令
     pub fn command(self, pkg: &str) -> String {
-        let sudo = if self.root() && !is_root() { "sudo " } else { "" };
+        let sudo = if self.root() && !is_root() {
+            "sudo "
+        } else {
+            ""
+        };
         match self {
             Manager::Winget => format!(
                 "winget install --id {pkg} -e --silent --accept-source-agreements --accept-package-agreements"
@@ -106,7 +116,8 @@ fn is_root() -> bool {
     #[cfg(unix)]
     {
         // 不去调外部 id：geteuid 需要 libc，这里用 UID 环境近似
-        std::env::var("EUID").map(|v| v == "0").unwrap_or(false) || std::env::var("USER") .map(|u| u == "root").unwrap_or(false)
+        std::env::var("EUID").map(|v| v == "0").unwrap_or(false)
+            || std::env::var("USER").map(|u| u == "root").unwrap_or(false)
     }
     #[cfg(not(unix))]
     {
@@ -192,7 +203,10 @@ pub fn describe_managers() -> String {
     if list.is_empty() {
         return "没有检测到包管理器".to_string();
     }
-    list.iter().map(|m| m.name()).collect::<Vec<_>>().join(" / ")
+    list.iter()
+        .map(|m| m.name())
+        .collect::<Vec<_>>()
+        .join(" / ")
 }
 
 /// 工具 → 包名：统一查 `dependencies.toml`（见 `deps` 模块）
@@ -310,7 +324,9 @@ mod tests {
 
     #[test]
     fn command_shapes() {
-        assert!(Manager::Winget.command("X.Y").contains("winget install --id X.Y"));
+        assert!(Manager::Winget
+            .command("X.Y")
+            .contains("winget install --id X.Y"));
         assert!(Manager::Brew.command("cask:foo").contains("--cask foo"));
         assert!(Manager::Apt.command("go").contains("apt-get install -y go"));
         assert!(Manager::Yay.command("go").contains("yay -S"));

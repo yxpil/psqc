@@ -51,6 +51,40 @@ pub struct SyncSummary {
     pub elapsed_ms: u128,
 }
 
+/// 解析要应用的选项：
+/// * 空 → 只启用 `default = true`
+/// * `all` → 全部；`none` → 一个都不启用
+/// * 其余按 id / name 精确匹配（忽略大小写）
+pub fn resolve_options<'a>(
+    tpl: &'a Template,
+    selected: &[String],
+) -> Result<Vec<&'a crate::model::TemplateOption>> {
+    if selected.is_empty() {
+        return Ok(tpl.options.iter().filter(|o| o.default).collect());
+    }
+    if selected.iter().any(|s| s.eq_ignore_ascii_case("none")) {
+        return Ok(Vec::new());
+    }
+    if selected.iter().any(|s| s.eq_ignore_ascii_case("all")) {
+        return Ok(tpl.options.iter().collect());
+    }
+    let mut out: Vec<&crate::model::TemplateOption> = Vec::new();
+    for id in selected {
+        let opt = tpl
+            .option(id)
+            .or_else(|| {
+                tpl.options
+                    .iter()
+                    .find(|o| o.display_name().eq_ignore_ascii_case(id))
+            })
+            .with_context(|| format!("模板 {} 没有可选项 {id}", tpl.id))?;
+        if !out.iter().any(|o| o.id == opt.id) {
+            out.push(opt);
+        }
+    }
+    Ok(out)
+}
+
 impl Plan {
     pub fn build(
         tpl: &Template,
@@ -58,18 +92,21 @@ impl Plan {
         base_dir: &Path,
         defaults: &Defaults,
         extra: &[(String, String)],
+        selected: &[String],
     ) -> Result<Self> {
         if name.contains('/') || name.contains('\\') {
             bail!("工程名不能包含路径分隔符：{name}");
         }
         let vars = Vars::build(name, tpl, defaults, extra)?;
         let mut unknown = BTreeSet::new();
+        let chosen = resolve_options(tpl, selected)?;
 
         let mut dirs = Vec::new();
         for d in &tpl.dirs {
             let rendered = vars.render(d, &mut unknown);
             dirs.push(
-                normalize_rel(&rendered).with_context(|| format!("模板 {} 的目录项非法", tpl.id))?,
+                normalize_rel(&rendered)
+                    .with_context(|| format!("模板 {} 的目录项非法", tpl.id))?,
             );
         }
 
@@ -82,6 +119,53 @@ impl Plan {
             files.push((rel, content));
         }
 
+        // 可选扩展：额外目录 / 文件 / 片段
+        for opt in &chosen {
+            for d in &opt.dirs {
+                let rp = vars.render(d, &mut unknown);
+                dirs.push(
+                    normalize_rel(&rp)
+                        .with_context(|| format!("模板 {} 选项 {} 的目录项非法", tpl.id, opt.id))?,
+                );
+            }
+            for (path, body) in &opt.files {
+                let rp = vars.render(path, &mut unknown);
+                let rel = normalize_rel(&rp).with_context(|| {
+                    format!("模板 {} 选项 {} 的文件路径 {} 非法", tpl.id, opt.id, path)
+                })?;
+                if files.iter().any(|(p, _)| p == &rel) {
+                    bail!("模板 {} 的选项 {} 试图重复添加文件 {rel}", tpl.id, opt.id);
+                }
+                files.push((rel, vars.render(body, &mut unknown)));
+            }
+            for (path, patch) in &opt.append {
+                let rp = vars.render(path, &mut unknown);
+                let rel = normalize_rel(&rp).with_context(|| {
+                    format!("模板 {} 选项 {} 的插入路径 {} 非法", tpl.id, opt.id, path)
+                })?;
+                let Some((_, body)) = files.iter_mut().find(|(p, _)| p == &rel) else {
+                    bail!(
+                        "模板 {} 的选项 {} 要往 {rel} 插入内容，但模板没有这个文件",
+                        tpl.id,
+                        opt.id
+                    );
+                };
+                let snippet = vars.render(&patch.content, &mut unknown);
+                let marker = vars.render(&patch.marker, &mut unknown);
+                if !marker.trim().is_empty() && body.contains(&marker) {
+                    *body = body.replacen(&marker, &format!("{marker}\n{snippet}"), 1);
+                } else {
+                    if !body.ends_with('\n') {
+                        body.push('\n');
+                    }
+                    body.push_str(&snippet);
+                    if !body.ends_with('\n') {
+                        body.push('\n');
+                    }
+                }
+            }
+        }
+
         let mut binary_files = Vec::new();
         for (path, b64) in &tpl.binary_files {
             let rp = vars.render(path, &mut unknown);
@@ -89,7 +173,9 @@ impl Plan {
                 .with_context(|| format!("模板 {} 的二进制路径 {} 非法", tpl.id, path))?;
             let data = base64::engine::general_purpose::STANDARD
                 .decode(b64.trim())
-                .with_context(|| format!("模板 {} 的二进制文件 {} 不是合法 base64", tpl.id, path))?;
+                .with_context(|| {
+                    format!("模板 {} 的二进制文件 {} 不是合法 base64", tpl.id, path)
+                })?;
             binary_files.push((rel, data));
         }
 
@@ -132,6 +218,11 @@ impl Plan {
             .notes
             .iter()
             .map(|n| vars.render(n, &mut BTreeSet::new()))
+            .chain(
+                chosen
+                    .iter()
+                    .flat_map(|o| o.notes.iter().map(|n| vars.render(n, &mut BTreeSet::new()))),
+            )
             .collect();
 
         Ok(Self {
@@ -290,8 +381,7 @@ pub fn execute_with(
             if old == *data {
                 summary.skipped_files += 1;
             } else {
-                std::fs::write(&p, data)
-                    .with_context(|| format!("写入失败：{}", p.display()))?;
+                std::fs::write(&p, data).with_context(|| format!("写入失败：{}", p.display()))?;
                 summary.updated_files += 1;
             }
         } else {
@@ -306,15 +396,14 @@ pub fn execute_with(
         cb(total, done, rel);
         let p = plan.root.join(rel);
         ensure_parent(&p, &mut summary)?;
-        let data = std::fs::read(src)
-            .with_context(|| format!("读取源文件失败：{}", src.display()))?;
+        let data =
+            std::fs::read(src).with_context(|| format!("读取源文件失败：{}", src.display()))?;
         if p.exists() {
             let old = std::fs::read(&p).unwrap_or_default();
             if old == data {
                 summary.skipped_files += 1;
             } else {
-                std::fs::write(&p, &data)
-                    .with_context(|| format!("写入失败：{}", p.display()))?;
+                std::fs::write(&p, &data).with_context(|| format!("写入失败：{}", p.display()))?;
                 summary.updated_files += 1;
             }
         } else {
@@ -333,7 +422,9 @@ pub fn execute_with(
             if !p.is_dir() {
                 continue;
             }
-            let empty = std::fs::read_dir(&p).map(|mut i| i.next().is_none()).unwrap_or(false);
+            let empty = std::fs::read_dir(&p)
+                .map(|mut i| i.next().is_none())
+                .unwrap_or(false);
             if empty {
                 let keep = p.join(".gitkeep");
                 if !keep.exists() {
@@ -390,35 +481,36 @@ pub fn sync(
     let total = plan.total_files();
     let mut done = 0usize;
 
-    let handle = |rel: &str, data: Vec<u8>, sum: &mut SyncSummary, dummy: &mut usize| -> Result<()> {
-        let p = plan.root.join(rel);
-        if !p.exists() {
-            sum.added += 1;
-            sum.added_paths.push(rel.to_string());
-            if !dry_run {
-                if let Some(parent) = p.parent() {
-                    std::fs::create_dir_all(parent)?;
-                }
-                std::fs::write(&p, &data)
-                    .with_context(|| format!("写入失败：{}", p.display()))?;
-            }
-        } else {
-            let old = std::fs::read(&p).unwrap_or_default();
-            if old == data {
-                sum.same += 1;
-            } else {
-                sum.differs += 1;
-                sum.differs_paths.push(rel.to_string());
-                if overwrite && !dry_run {
+    let handle =
+        |rel: &str, data: Vec<u8>, sum: &mut SyncSummary, dummy: &mut usize| -> Result<()> {
+            let p = plan.root.join(rel);
+            if !p.exists() {
+                sum.added += 1;
+                sum.added_paths.push(rel.to_string());
+                if !dry_run {
+                    if let Some(parent) = p.parent() {
+                        std::fs::create_dir_all(parent)?;
+                    }
                     std::fs::write(&p, &data)
                         .with_context(|| format!("写入失败：{}", p.display()))?;
-                    sum.updated += 1;
+                }
+            } else {
+                let old = std::fs::read(&p).unwrap_or_default();
+                if old == data {
+                    sum.same += 1;
+                } else {
+                    sum.differs += 1;
+                    sum.differs_paths.push(rel.to_string());
+                    if overwrite && !dry_run {
+                        std::fs::write(&p, &data)
+                            .with_context(|| format!("写入失败：{}", p.display()))?;
+                        sum.updated += 1;
+                    }
                 }
             }
-        }
-        let _ = dummy;
-        Ok(())
-    };
+            let _ = dummy;
+            Ok(())
+        };
 
     for (rel, content) in &plan.files {
         cb(total, done, rel);
@@ -434,8 +526,8 @@ pub fn sync(
     }
     for (rel, src) in &plan.copy_files {
         cb(total, done, rel);
-        let data = std::fs::read(src)
-            .with_context(|| format!("读取源文件失败：{}", src.display()))?;
+        let data =
+            std::fs::read(src).with_context(|| format!("读取源文件失败：{}", src.display()))?;
         let mut dummy = 0usize;
         handle(rel, data, &mut sum, &mut dummy)?;
         done += 1;
@@ -461,6 +553,59 @@ pub fn git_init(root: &Path) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn resolves_and_applies_options() {
+        use crate::model::{AppendPatch, TemplateOption};
+        use std::collections::BTreeMap;
+
+        let mut tpl = Template {
+            id: "demo".into(),
+            description: "demo".into(),
+            ..Default::default()
+        };
+        tpl.files
+            .insert("Cargo.toml".into(), "[dependencies]\n# marker\n".into());
+        let mut opt = TemplateOption {
+            id: "redis".into(),
+            name: "Redis".into(),
+            default: true,
+            notes: vec!["redis enabled".into()],
+            ..Default::default()
+        };
+        opt.files
+            .insert("src/cache.rs".into(), "pub fn ping() {}".into());
+        let mut append = BTreeMap::new();
+        append.insert(
+            "Cargo.toml".to_string(),
+            AppendPatch {
+                marker: "# marker".into(),
+                content: "redis = \"0.27\"".into(),
+            },
+        );
+        opt.append = append;
+        tpl.options.push(opt);
+        tpl.options.push(TemplateOption {
+            id: "docker".into(),
+            name: "Docker".into(),
+            ..Default::default()
+        });
+
+        assert_eq!(resolve_options(&tpl, &[]).unwrap().len(), 1);
+        assert_eq!(resolve_options(&tpl, &["all".into()]).unwrap().len(), 2);
+        assert!(resolve_options(&tpl, &["none".into()]).unwrap().is_empty());
+        assert!(resolve_options(&tpl, &["nope".into()]).is_err());
+
+        let defaults = Defaults::from(&crate::model::Settings::default());
+        let plan =
+            Plan::build(&tpl, "demo-app", Path::new("."), &defaults, &[], &[]).expect("build plan");
+        assert!(plan.files.iter().any(|(p, _)| p == "src/cache.rs"));
+        assert!(plan
+            .files
+            .iter()
+            .any(|(p, c)| p == "Cargo.toml" && c.contains("redis")));
+        assert!(plan.notes.iter().any(|n| n.contains("redis")));
+    }
 
     #[test]
     fn rejects_unsafe_paths() {

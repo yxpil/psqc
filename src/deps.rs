@@ -178,7 +178,9 @@ mod tests {
 
     #[test]
     fn catalog_has_core_tools() {
-        for t in ["node", "npm", "python", "pip", "cargo", "go", "java", "mvn", "cmake", "git"] {
+        for t in [
+            "node", "npm", "python", "pip", "cargo", "go", "java", "mvn", "cmake", "git",
+        ] {
             assert!(get(t).is_some(), "依赖目录缺少 {t}");
         }
     }

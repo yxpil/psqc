@@ -33,7 +33,9 @@ pub struct Ui {
 impl Ui {
     pub fn new(no_color: bool) -> Self {
         let forced_off = no_color
-            || std::env::var_os("NO_COLOR").map(|v| !v.is_empty()).unwrap_or(false)
+            || std::env::var_os("NO_COLOR")
+                .map(|v| !v.is_empty())
+                .unwrap_or(false)
             || std::env::var("CLICOLOR").map(|v| v == "0").unwrap_or(false)
             || std::env::var("TERM").map(|v| v == "dumb").unwrap_or(false);
         if forced_off || !std::io::stdout().is_terminal() {
@@ -252,9 +254,16 @@ fn truecolor_supported() -> bool {
     }
     if let Ok(term) = std::env::var("TERM") {
         let term = term.to_ascii_lowercase();
-        if ["kitty", "wezterm", "direct", "truecolor", "alacritty", "ghostty"]
-            .iter()
-            .any(|x| term.contains(x))
+        if [
+            "kitty",
+            "wezterm",
+            "direct",
+            "truecolor",
+            "alacritty",
+            "ghostty",
+        ]
+        .iter()
+        .any(|x| term.contains(x))
         {
             return true;
         }
@@ -266,7 +275,11 @@ fn truecolor_supported() -> bool {
 /// 线性插值
 pub fn mix(a: (u8, u8, u8), b: (u8, u8, u8), t: f64) -> (u8, u8, u8) {
     let t = t.clamp(0.0, 1.0);
-    let f = |x: u8, y: u8| (x as f64 + (y as f64 - x as f64) * t).round().clamp(0.0, 255.0) as u8;
+    let f = |x: u8, y: u8| {
+        (x as f64 + (y as f64 - x as f64) * t)
+            .round()
+            .clamp(0.0, 255.0) as u8
+    };
     (f(a.0, b.0), f(a.1, b.1), f(a.2, b.2))
 }
 

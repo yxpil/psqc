@@ -12,7 +12,12 @@ pub struct Vars {
 }
 
 impl Vars {
-    pub fn build(name: &str, tpl: &Template, d: &Defaults, extra: &[(String, String)]) -> Result<Self> {
+    pub fn build(
+        name: &str,
+        tpl: &Template,
+        d: &Defaults,
+        extra: &[(String, String)],
+    ) -> Result<Self> {
         let name = name.trim();
         if name.is_empty() {
             bail!("工程名不能为空");
@@ -170,7 +175,10 @@ fn is_han(ch: char) -> bool {
 fn han_pinyin(ch: char) -> Option<String> {
     let mut buf = [0u8; 4];
     let s: &str = ch.encode_utf8(&mut buf);
-    s.to_pinyin().next().flatten().map(|p| p.plain().to_string())
+    s.to_pinyin()
+        .next()
+        .flatten()
+        .map(|p| p.plain().to_string())
 }
 
 /// 切成 ASCII 单词：汉字转拼音，其余非 ASCII 字符丢弃

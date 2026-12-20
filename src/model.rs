@@ -86,6 +86,9 @@ pub struct Template {
     /// 需要创建的空目录
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub dirs: Vec<String>,
+    /// 可选扩展：生成时按需勾选（追加依赖、文件、配置）
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub options: Vec<TemplateOption>,
     /// 文件内容：相对路径 -> 正文（支持 {{变量}}）
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub files: BTreeMap<String, String>,
@@ -98,6 +101,55 @@ impl Template {
     pub fn display_name(&self) -> &str {
         self.name.as_deref().unwrap_or(&self.id)
     }
+
+    pub fn option(&self, id: &str) -> Option<&TemplateOption> {
+        self.options.iter().find(|o| o.id.eq_ignore_ascii_case(id))
+    }
+}
+
+/// 模板可选项：勾选后追加依赖 / 文件 / 片段 / 提示。
+#[derive(Debug, Clone, Default, Deserialize, Serialize)]
+pub struct TemplateOption {
+    pub id: String,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub description: String,
+    /// 没有显式选择时是否默认启用
+    #[serde(default)]
+    pub default: bool,
+    /// 额外需要的外部工具（会参与 doctor / 创建提示）
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub requires: Vec<String>,
+    /// 勾选后追加的提示命令
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub notes: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub dirs: Vec<String>,
+    /// 额外文件：相对路径 -> 正文
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub files: BTreeMap<String, String>,
+    /// 往已有文件里插入片段：路径 -> { marker, content }
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub append: BTreeMap<String, AppendPatch>,
+}
+
+impl TemplateOption {
+    pub fn display_name(&self) -> &str {
+        if self.name.is_empty() {
+            &self.id
+        } else {
+            &self.name
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default, Deserialize, Serialize)]
+pub struct AppendPatch {
+    /// 插入锚点；为空则追加到文件末尾
+    #[serde(default)]
+    pub marker: String,
+    pub content: String,
 }
 
 /// 由 Settings 解析出的、可直接使用的具体值

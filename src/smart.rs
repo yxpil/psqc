@@ -29,7 +29,14 @@ fn synonyms(tok: &str) -> &'static [&'static str] {
         "移动" | "手机" | "安卓" => &["mobile", "android", "ios", "flutter", "react-native"],
         "小程序" => &["miniprogram", "wechat", "uni-app"],
         "游戏" => &["game", "godot", "bevy", "love2d", "pygame", "raylib"],
-        "文档" | "手册" => &["docs", "documentation", "vitepress", "docusaurus", "hugo", "mkdocs"],
+        "文档" | "手册" => &[
+            "docs",
+            "documentation",
+            "vitepress",
+            "docusaurus",
+            "hugo",
+            "mkdocs",
+        ],
         "博客" | "个人网站" => &["blog", "hugo", "astro", "docusaurus"],
         "后台" | "管理后台" | "面板" => &["admin", "dashboard", "panel"],
         "接口" => &["api", "rest", "graphql", "grpc"],
@@ -45,9 +52,15 @@ fn synonyms(tok: &str) -> &'static [&'static str] {
         "库" | "组件库" => &["lib", "library", "component", "storybook"],
         "插件" => &["plugin", "extension", "obsidian"],
         "扩展" => &["extension", "plugin", "vscode", "chrome"],
-        "部署" | "运维" | "基础设施" => {
-            &["devops", "terraform", "ansible", "helm", "docker", "k8s", "kubernetes"]
-        }
+        "部署" | "运维" | "基础设施" => &[
+            "devops",
+            "terraform",
+            "ansible",
+            "helm",
+            "docker",
+            "k8s",
+            "kubernetes",
+        ],
         "容器" => &["docker", "compose", "kubernetes", "helm"],
         "机器人" | "bot" => &["bot", "discord", "telegram"],
         "论文" | "排版" | "学术" => &["latex", "paper", "thesis"],
@@ -66,9 +79,33 @@ fn synonyms(tok: &str) -> &'static [&'static str] {
 
 /// 查询里的口语停用词（中文按整词替换，英文按 token 过滤）
 const STOP_ZH: &[&str] = &[
-    "我想做一个", "我想做", "我想要", "我要做", "我要", "帮我", "请", "做一个", "做个", "做一个",
-    "创建一个", "创建", "生成一个", "生成", "新建", "一个", "项目", "工程", "模板", "的", "用", "基于",
-    "使用", "和", "与", "带", "版",
+    "我想做一个",
+    "我想做",
+    "我想要",
+    "我要做",
+    "我要",
+    "帮我",
+    "请",
+    "做一个",
+    "做个",
+    "做一个",
+    "创建一个",
+    "创建",
+    "生成一个",
+    "生成",
+    "新建",
+    "一个",
+    "项目",
+    "工程",
+    "模板",
+    "的",
+    "用",
+    "基于",
+    "使用",
+    "和",
+    "与",
+    "带",
+    "版",
 ];
 const STOP_EN: &[&str] = &[
     "a", "an", "the", "project", "template", "create", "make", "build", "for", "with", "new", "to",
@@ -214,7 +251,8 @@ fn match_str(target: &str, tok: &str) -> i32 {
     // 英文拼写纠错：与整个目标串或其中的单词比较
     if tok.is_ascii() && tok.len() >= 4 {
         let mut best = 0;
-        let words = std::iter::once(target).chain(target.split(|c: char| !c.is_ascii_alphanumeric()));
+        let words =
+            std::iter::once(target).chain(target.split(|c: char| !c.is_ascii_alphanumeric()));
         for w in words {
             if w.len() >= 3 {
                 let d = levenshtein(tok, w);
@@ -607,7 +645,8 @@ pub fn resolve<'a>(cfg: &'a Config, key: &str) -> Result<Resolved<'a>> {
     // 模糊命中且明显领先：如 vtreact → vite-react（44 分，第二名 32）
     let fuzzy_lead = top.score >= 36 && top.score - second >= 10;
 
-    if (strong && (unique || clear_lead)) || typo_auto || (unique && top.score >= 22) || fuzzy_lead {
+    if (strong && (unique || clear_lead)) || typo_auto || (unique && top.score >= 22) || fuzzy_lead
+    {
         return Ok(Resolved {
             tpl: top.tpl,
             approx: true,
@@ -648,10 +687,34 @@ mod tests {
     fn demo_cfg() -> Config {
         Config {
             templates: vec![
-                tpl("vite-react", "TypeScript", &["frontend", "react"], "React 18 + Vite", &["react"]),
-                tpl("flask", "Python", &["backend", "web"], "Flask Web 应用", &["py-flask"]),
-                tpl("rust-cli", "Rust", &["cli", "rust"], "Rust 命令行工具", &["rust"]),
-                tpl("godot-game", "GDScript", &["game"], "Godot 游戏", &["godot"]),
+                tpl(
+                    "vite-react",
+                    "TypeScript",
+                    &["frontend", "react"],
+                    "React 18 + Vite",
+                    &["react"],
+                ),
+                tpl(
+                    "flask",
+                    "Python",
+                    &["backend", "web"],
+                    "Flask Web 应用",
+                    &["py-flask"],
+                ),
+                tpl(
+                    "rust-cli",
+                    "Rust",
+                    &["cli", "rust"],
+                    "Rust 命令行工具",
+                    &["rust"],
+                ),
+                tpl(
+                    "godot-game",
+                    "GDScript",
+                    &["game"],
+                    "Godot 游戏",
+                    &["godot"],
+                ),
             ],
             ..Default::default()
         }

@@ -99,10 +99,9 @@ pub fn undo_entry(entry: &HistoryEntry) -> UndoReport {
     dirs.dedup();
     for rel in &dirs {
         let p = root.join(rel);
-        if p.is_dir() && is_empty_dir(&p)
-            && std::fs::remove_dir(&p).is_ok() {
-                rep.removed_dirs += 1;
-            }
+        if p.is_dir() && is_empty_dir(&p) && std::fs::remove_dir(&p).is_ok() {
+            rep.removed_dirs += 1;
+        }
     }
     // 清理文件所在目录链上的空目录
     let mut parents: Vec<PathBuf> = entry
@@ -113,18 +112,23 @@ pub fn undo_entry(entry: &HistoryEntry) -> UndoReport {
     parents.sort_by_key(|p| std::cmp::Reverse(p.components().count()));
     parents.dedup();
     for p in parents {
-        if p.starts_with(&root) && p != root && p.is_dir() && is_empty_dir(&p)
-            && std::fs::remove_dir(&p).is_ok() {
-                rep.removed_dirs += 1;
-            }
-    }
-    if root.is_dir() && is_empty_dir(&root)
-        && std::fs::remove_dir(&root).is_ok() {
-            rep.removed_root = true;
+        if p.starts_with(&root)
+            && p != root
+            && p.is_dir()
+            && is_empty_dir(&p)
+            && std::fs::remove_dir(&p).is_ok()
+        {
+            rep.removed_dirs += 1;
         }
+    }
+    if root.is_dir() && is_empty_dir(&root) && std::fs::remove_dir(&root).is_ok() {
+        rep.removed_root = true;
+    }
     rep
 }
 
 fn is_empty_dir(p: &Path) -> bool {
-    std::fs::read_dir(p).map(|mut i| i.next().is_none()).unwrap_or(false)
+    std::fs::read_dir(p)
+        .map(|mut i| i.next().is_none())
+        .unwrap_or(false)
 }

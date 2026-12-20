@@ -16,9 +16,13 @@ use std::path::PathBuf;
         psqc ui                        交互式模板选择器（搜索 + 预览）\n  \
         psqc search react              智能搜索模板\n  \
         psqc list                      查看全部模板\n  \
-        psqc sync javaweb              给当前工程补齐模板里缺失的文件\n\n\
-        配置文件：%APPDATA%\\psqc\\psqc.toml；用户模板目录：%APPDATA%\\psqc\\templates\\",
-    after_help = "提示：模板名支持别名与模糊匹配（拼错一点也能认出来）；不带任何参数在终端里直接打开交互界面。",
+        psqc sync javaweb              给当前工程补齐模板里缺失的文件\n  \
+        psqc pkg go                    用本机包管理器装工具（winget/brew/apt/pacman/pip…）\n  \
+        psqc doctor --fix              检查工具链并自动补装缺失的\n  \
+        psqc version                   版本信息\n  \
+        psqc update                    检查新版本\n\n\
+        配置文件：%APPDATA%\\psqc\\psqc.toml（macOS/Linux 为 ~/.config/psqc）；用户模板目录：%APPDATA%\\psqc\\templates\\",
+    after_help = "提示：模板名支持别名与模糊匹配（拼错一点也能认出来）；不带任何参数在终端里直接打开交互界面，←→ 切换模式。",
     disable_help_flag = false,
     propagate_version = true
 )]
@@ -69,11 +73,12 @@ pub enum Cmd {
     #[command(alias = "pick", alias = "tui", alias = "explore")]
     Ui(UiArgs),
 
-    /// 把文件夹打包成模板（可 --register 注册到用户模板库）
+    /// 把文件夹打包成模板（可 --register 注册到用户模板库；也可当"案例库"长期沉淀结构）
+    #[command(alias = "case", alias = "save")]
     Pack(PackArgs),
 
     /// 向已有工程补齐模板中缺失的文件
-    #[command(alias = "update", alias = "apply")]
+    #[command(alias = "apply")]
     Sync(SyncArgs),
 
     /// 查看最近的生成记录
@@ -82,15 +87,26 @@ pub enum Cmd {
     /// 撤销最近一次生成（只删除 psqc 创建且仍存在的文件）
     Undo(UndoArgs),
 
-    /// 检查本机工具链（java/node/python/rust 等），--fix 用 winget 补装缺失的常用工具
+    /// 检查本机工具链（java/node/python/rust 等），--fix 用本机包管理器补装缺失的常用工具
     Doctor {
         /// 以 JSON 输出
         #[arg(long)]
         json: bool,
-        /// 用 winget 自动安装缺失的常用工具
+        /// 自动安装缺失的常用工具（winget / brew / apt / pacman / pip …）
         #[arg(long)]
         fix: bool,
     },
+
+    /// 用本机包管理器安装一个工具（winget / brew / apt / pacman / pip / cargo / npm）
+    #[command(alias = "install")]
+    Pkg(PkgArgs),
+
+    /// 版本信息：版本号、目标平台、模板数量、配置目录、更新状态
+    #[command(alias = "ver")]
+    Version(VersionArgs),
+
+    /// 检查更新 / 下载当前平台的新版本
+    Update(UpdateArgs),
 
     /// 配置管理
     #[command(subcommand)]
@@ -355,9 +371,40 @@ pub struct UndoArgs {
     pub dry_run: bool,
 }
 
+#[derive(Args, Debug)]
+pub struct PkgArgs {
+    /// 工具名（node / go / java / mvn / cmake / pnpm …）
+    pub tool: String,
+
+    /// 只看会执行什么命令，不真的安装
+    #[arg(long = "dry-run")]
+    pub dry_run: bool,
+}
+
+#[derive(Args, Debug)]
+pub struct VersionArgs {
+    /// 以 JSON 输出
+    #[arg(long)]
+    pub json: bool,
+}
+
+#[derive(Args, Debug)]
+pub struct UpdateArgs {
+    /// 强制联网检查（忽略 24 小时缓存）
+    #[arg(long)]
+    pub force: bool,
+
+    /// 下载当前平台的新版本压缩包到指定目录（不给目录时为当前目录）
+    #[arg(short, long, value_name = "DIR", num_args = 0..=1, default_missing_value = ".")]
+    pub download: Option<PathBuf>,
+
+    /// 以 JSON 输出
+    #[arg(long)]
+    pub json: bool,
+}
+
 #[derive(Subcommand, Debug)]
-pub enum ConfigCmd {
-    /// 打印当前生效的设置与自定义模板
+pub enum ConfigCmd {    /// 打印当前生效的设置与自定义模板
     Show,
     /// 显示配置文件查找路径
     Path,

@@ -315,7 +315,7 @@ impl Step {
     }
 }
 
-fn which(tool: &str) -> bool {
+pub(crate) fn which(tool: &str) -> bool {
     #[cfg(windows)]
     {
         Command::new("where")
@@ -438,7 +438,7 @@ fn spawn_reader<R: Read + Send + 'static>(r: R, to_stderr: bool) -> std::thread:
 }
 
 /// 执行一条命令：输出实时透传，同时收集尾部文本用于诊断
-fn run_streaming(root: &Path, command: &str) -> Result<(Option<i32>, String)> {
+pub(crate) fn run_streaming(root: &Path, command: &str) -> Result<(Option<i32>, String)> {
     let mut child = shell(command)
         .current_dir(root)
         .stdin(Stdio::inherit())
@@ -477,10 +477,17 @@ fn print_rule(rule: &Rule, ui: &Ui) {
     }
 }
 
-/// winget 自动安装缺的工具
+/// 自动安装缺的工具：优先用本机可用的包管理器（winget/brew/apt/pacman/pip…），
+/// 实在没有配方时回退到 errors.toml 里登记的 winget id。
 pub fn install_tool(tool: &str, rules: &Rules, root: &Path, ui: &Ui) -> bool {
+    if crate::pkg::plan(tool).is_some() {
+        return crate::pkg::install(tool, root, ui);
+    }
     let Some(id) = winget_id(rules, tool) else {
         println!("    {}", ui.dim("这个工具没有登记自动安装方式，请手动安装"));
+        for line in crate::pkg::manual_hint(tool) {
+            println!("      {} {}", ui.dim("·"), ui.dim(&line));
+        }
         return false;
     };
     if !which("winget") {

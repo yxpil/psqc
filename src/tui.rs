@@ -14,16 +14,17 @@ use ratatui::Frame;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-// 调色板（Claude 暖色暗色主题）
-const BG: Color = Color::Rgb(24, 23, 21);
-const PANEL_SEL: Color = Color::Rgb(74, 48, 37);
-const TEXT: Color = Color::Rgb(226, 222, 215);
-const MUTED: Color = Color::Rgb(138, 134, 128);
-const ACCENT_C: Color = Color::Rgb(217, 119, 87);
-const ACCENT_LIGHT_C: Color = Color::Rgb(250, 214, 190);
-const BLUE: Color = Color::Rgb(137, 180, 250);
-const GREEN: Color = Color::Rgb(152, 195, 121);
-const YELLOW: Color = Color::Rgb(229, 192, 123);
+// 调色板（青色主题，与命令行一致）
+const BG: Color = Color::Rgb(10, 21, 24);
+const PANEL_SEL: Color = Color::Rgb(17, 54, 62);
+const TEXT: Color = Color::Rgb(224, 242, 245);
+const MUTED: Color = Color::Rgb(122, 150, 156);
+const ACCENT_C: Color = Color::Rgb(56, 190, 200);
+const ACCENT_LIGHT_C: Color = Color::Rgb(186, 244, 248);
+const DIM_ACCENT_C: Color = Color::Rgb(34, 116, 126);
+const BLUE: Color = Color::Rgb(129, 180, 240);
+const GREEN: Color = Color::Rgb(140, 214, 174);
+const YELLOW: Color = Color::Rgb(226, 196, 120);
 
 #[derive(Debug, Clone)]
 pub enum Choice {
@@ -46,6 +47,81 @@ enum Stage {
     List,
     Name,
     Folder,
+}
+
+/// 列表模式：← → 切换
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum View {
+    All,
+    Fav,
+    Recent,
+}
+
+impl View {
+    fn label(self) -> &'static str {
+        match self {
+            View::All => "模板",
+            View::Fav => "收藏",
+            View::Recent => "最近",
+        }
+    }
+    fn icon(self) -> &'static str {
+        match self {
+            View::All => "✦",
+            View::Fav => "★",
+            View::Recent => "◷",
+        }
+    }
+    fn step(self, dir: i32) -> Self {
+        let all = [View::All, View::Fav, View::Recent];
+        let i = all.iter().position(|v| *v == self).unwrap_or(0) as i32;
+        all[((i + dir).rem_euclid(3)) as usize]
+    }
+}
+
+fn fav_path() -> Option<PathBuf> {
+    crate::config::config_dir().map(|d| d.join("favorites.txt"))
+}
+
+fn load_favs() -> Vec<String> {
+    let Some(p) = fav_path() else {
+        return Vec::new();
+    };
+    std::fs::read_to_string(p)
+        .map(|t| {
+            t.lines()
+                .map(|l| l.trim().to_string())
+                .filter(|l| !l.is_empty() && !l.starts_with('#'))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn save_favs(list: &[String]) {
+    let Some(p) = fav_path() else { return };
+    if let Some(parent) = p.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    let mut text = String::from("# psqc 收藏的模板（一行一个 id）\n");
+    for id in list {
+        text.push_str(id);
+        text.push('\n');
+    }
+    let _ = std::fs::write(p, text);
+}
+
+/// 最近使用过的模板 id（按时间倒序、去重）
+fn load_recent() -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for e in crate::history::load().iter().rev() {
+        if !e.template.is_empty() && !out.contains(&e.template) {
+            out.push(e.template.clone());
+        }
+        if out.len() >= 30 {
+            break;
+        }
+    }
+    out
 }
 
 struct Input {
@@ -106,6 +182,9 @@ struct State<'a> {
     selected: usize,
     offset: usize,
     stage: Stage,
+    view: View,
+    favorites: Vec<String>,
+    recent: Vec<String>,
     name_input: Input,
     folder_input: Input,
     choice: Option<Choice>,
@@ -129,6 +208,20 @@ impl<'a> State<'a> {
                     .then_with(|| a.tpl.id.cmp(&b.tpl.id))
             });
         }
+        match self.view {
+            View::All => {}
+            View::Fav => hits.retain(|h| self.favorites.iter().any(|f| f == &h.tpl.id)),
+            View::Recent => {
+                let order = self.recent.clone();
+                hits.retain(|h| order.iter().any(|o| o == &h.tpl.id));
+                hits.sort_by_key(|h| {
+                    order
+                        .iter()
+                        .position(|o| o == &h.tpl.id)
+                        .unwrap_or(usize::MAX)
+                });
+            }
+        }
         self.hits = hits;
         self.selected = keep_id
             .and_then(|id| self.hits.iter().position(|h| h.tpl.id == id))
@@ -138,6 +231,35 @@ impl<'a> State<'a> {
 
     fn current(&self) -> Option<&'a Template> {
         self.hits.get(self.selected).map(|h| h.tpl)
+    }
+
+    fn switch_view(&mut self, dir: i32) {
+        self.view = self.view.step(dir);
+        self.query.clear();
+        self.refilter();
+        let n = self.hits.len();
+        self.status = Some(format!("{} {} · {} 个", self.view.icon(), self.view.label(), n));
+    }
+
+    fn toggle_fav(&mut self) {
+        let Some(t) = self.current() else { return };
+        let id = t.id.clone();
+        if let Some(pos) = self.favorites.iter().position(|f| f == &id) {
+            self.favorites.remove(pos);
+            self.status = Some(format!("已取消收藏 {}", id));
+        } else {
+            self.favorites.push(id.clone());
+            self.favorites.sort();
+            self.status = Some(format!("已收藏 {}（Ctrl+S 取消）", id));
+        }
+        save_favs(&self.favorites);
+        if self.view == View::Fav {
+            self.refilter();
+        }
+    }
+
+    fn is_fav(&self, id: &str) -> bool {
+        self.favorites.iter().any(|f| f == id)
     }
 }
 
@@ -172,6 +294,9 @@ fn run_inner(
         selected: 0,
         offset: 0,
         stage: Stage::List,
+        view: View::All,
+        favorites: load_favs(),
+        recent: load_recent(),
         name_input: Input::new(),
         folder_input: Input::new(),
         choice: None,
@@ -234,6 +359,9 @@ fn handle_list_key(st: &mut State, key: KeyEvent) -> Option<UiOutcome> {
                 return Some(UiOutcome::Quit);
             }
         }
+        KeyCode::Left => st.switch_view(-1),
+        KeyCode::Right => st.switch_view(1),
+        KeyCode::Char('s') if ctrl => st.toggle_fav(),
         KeyCode::Up => {
             if n > 0 {
                 st.selected = if st.selected == 0 { n - 1 } else { st.selected - 1 };
@@ -463,11 +591,17 @@ fn header_line(width: u16, right: String, phase: f64, subtitle: &str) -> Line<'s
 fn draw_list(frame: &mut Frame, area: Rect, st: &mut State, phase: f64) {
     let chunks = Layout::default()
         .direction(Direction::Vertical)
-        .constraints([Constraint::Length(1), Constraint::Min(5), Constraint::Length(1)])
+        .constraints([
+            Constraint::Length(1),
+            Constraint::Length(1),
+            Constraint::Min(5),
+            Constraint::Length(1),
+        ])
         .split(area);
     let header_h = chunks[0];
-    let body = chunks[1];
-    let footer_h = chunks[2];
+    let tabs_h = chunks[1];
+    let body = chunks[2];
+    let footer_h = chunks[3];
 
     // 标题行
     let langs: std::collections::BTreeSet<&str> = st.cfg.templates.iter().map(|t| t.language.as_str()).collect();
@@ -476,6 +610,9 @@ fn draw_list(frame: &mut Frame, area: Rect, st: &mut State, phase: f64) {
         Paragraph::new(header_line(area.width, right, phase, "项目生成器")),
         header_h,
     );
+
+    // 模式页签：← → 切换
+    draw_tabs(frame, tabs_h, st, phase);
 
     // 搜索行
     let mut spans: Vec<Span<'static>> = vec![
@@ -523,23 +660,71 @@ fn draw_list(frame: &mut Frame, area: Rect, st: &mut State, phase: f64) {
     draw_list_pane(frame, list_rect, st, phase);
     draw_preview_pane(frame, prev_rect, st, wide);
 
-    // 底部按键提示
-    let hints = vec![
+    // 底部：按键提示 + 版本 / 更新提示
+    let mut hints: Vec<Span<'static>> = vec![
         Span::raw(" "),
-        styled("直接输入 ", MUTED),
-        bold_styled("搜索", ACCENT_C),
-        styled("  ", MUTED),
-        bold_styled("↑↓", ACCENT_C),
-        styled(" 选择  ", MUTED),
-        bold_styled("Enter", ACCENT_C),
-        styled(" 创建  ", MUTED),
-        bold_styled("F2", ACCENT_C),
-        styled(" 从文件夹导入  ", MUTED),
-        bold_styled("Esc", ACCENT_C),
-        styled(if st.query.is_empty() { " 退出" } else { " 清空搜索" }, MUTED),
-        styled("   ·   psqc v2", MUTED),
+        styled("←→ ", ACCENT_C),
+        styled("模式  ", MUTED),
+        styled("↑↓ ", ACCENT_C),
+        styled("选择  ", MUTED),
+        styled("Enter ", ACCENT_C),
+        styled("创建  ", MUTED),
+        styled("F2 ", ACCENT_C),
+        styled("文件夹  ", MUTED),
+        styled("Ctrl+S ", ACCENT_C),
+        styled("收藏  ", MUTED),
+        styled("Esc ", ACCENT_C),
+        styled(if st.query.is_empty() { "退出" } else { "清空搜索" }, MUTED),
     ];
+    let left_w: usize = hints.iter().map(|s| display_width(&s.content)).sum();
+    let ver = format!("psqc v{}  ", crate::update::current());
+    let upd = match crate::update::newer_cached() {
+        Some(v) => format!("↑ v{v} 可用 · psqc update  "),
+        None => String::new(),
+    };
+    // 右侧优先显示操作反馈，没有反馈时显示版本 / 更新提示
+    let (right_text, right_color) = match &st.status {
+        Some(msg) => (format!("{msg}  "), ACCENT_LIGHT_C),
+        None => (format!("{upd}{ver}"), MUTED),
+    };
+    let right_w = display_width(&right_text);
+    let gap = (area.width as usize).saturating_sub(left_w + right_w);
+    if gap > 0 {
+        hints.push(Span::raw(" ".repeat(gap)));
+        hints.push(styled(&right_text, right_color));
+    }
     frame.render_widget(Paragraph::new(Line::from(hints)), footer_h);
+}
+
+/// 顶部模式页签
+fn draw_tabs(frame: &mut Frame, rect: Rect, st: &State, phase: f64) {
+    let counts = [
+        st.cfg.templates.len(),
+        st.favorites.len(),
+        st.recent.len(),
+    ];
+    let views = [View::All, View::Fav, View::Recent];
+    let mut spans: Vec<Span<'static>> = vec![Span::raw(" ")];
+    for (i, v) in views.iter().enumerate() {
+        let active = *v == st.view;
+        let text = format!(" {} {} {} ", v.icon(), v.label(), counts[i]);
+        if active {
+            let pulse = 0.5 + 0.5 * ((phase * std::f64::consts::TAU).sin());
+            let bg = mix((34, 116, 126), (56, 190, 200), pulse);
+            spans.push(Span::styled(
+                text,
+                Style::default()
+                    .fg(BG)
+                    .bg(Color::Rgb(bg.0, bg.1, bg.2))
+                    .add_modifier(Modifier::BOLD),
+            ));
+        } else {
+            spans.push(Span::styled(text, Style::default().fg(MUTED)));
+        }
+        spans.push(Span::raw(" "));
+    }
+    spans.push(styled("   ← → 切换模式", Color::Rgb(70, 100, 106)));
+    frame.render_widget(Paragraph::new(Line::from(spans)), rect);
 }
 
 fn draw_list_pane(frame: &mut Frame, rect: Rect, st: &mut State, phase: f64) {
@@ -602,12 +787,17 @@ fn draw_list_pane(frame: &mut Frame, rect: Rect, st: &mut State, phase: f64) {
         let used_prefix = 2 + id_w + 2 + if show_lang { lang_w + 2 } else { 0 };
         let name_w = inner_w.saturating_sub(used_prefix + 1);
         let name_txt = clip(t.display_name(), name_w.max(4));
+        let name_txt = if st.is_fav(&t.id) {
+            format!("{name_txt} ★")
+        } else {
+            name_txt
+        };
 
         let mut spans: Vec<Span<'static>> = Vec::new();
         if sel {
             let pulse = 0.5 + 0.5 * ((phase * std::f64::consts::TAU).sin());
             let cur_bg = PANEL_SEL;
-            let cursor_fg = mix((217, 119, 87), (250, 214, 190), 1.0 - pulse * 0.5);
+            let cursor_fg = mix((56, 190, 200), (186, 244, 248), 1.0 - pulse * 0.5);
             spans.push(Span::styled(
                 cursor,
                 Style::default()
@@ -618,7 +808,7 @@ fn draw_list_pane(frame: &mut Frame, rect: Rect, st: &mut State, phase: f64) {
             spans.push(Span::styled(
                 format!("{id_pad}  "),
                 Style::default()
-                    .fg(Color::Rgb(255, 240, 230))
+                    .fg(ACCENT_LIGHT_C)
                     .bg(cur_bg)
                     .add_modifier(Modifier::BOLD),
             ));
@@ -627,25 +817,25 @@ fn draw_list_pane(frame: &mut Frame, rect: Rect, st: &mut State, phase: f64) {
                 let lp = format!("{}{}", lt, " ".repeat(lang_w.saturating_sub(display_width(&lt))));
                 spans.push(Span::styled(
                     format!("{lp}  "),
-                    Style::default().fg(Color::Rgb(236, 190, 168)).bg(cur_bg),
+                    Style::default().fg(DIM_ACCENT_C).bg(cur_bg),
                 ));
             }
             spans.push(Span::styled(
                 format!("{name_txt}{}", " ".repeat(inner_w.saturating_sub(used_prefix + display_width(&name_txt)))),
-                Style::default().fg(Color::Rgb(250, 242, 234)).bg(cur_bg),
+                Style::default().fg(TEXT).bg(cur_bg),
             ));
         } else {
             spans.push(Span::raw("  "));
             spans.push(Span::styled(
                 format!("{id_pad}  "),
-                Style::default().fg(Color::Rgb(200, 132, 106)),
+                Style::default().fg(ACCENT_C),
             ));
             if show_lang {
                 let lt = clip(&t.language, lang_w);
                 let lp = format!("{}{}", lt, " ".repeat(lang_w.saturating_sub(display_width(&lt))));
                 spans.push(Span::styled(format!("{lp}  "), Style::default().fg(MUTED)));
             }
-            spans.push(Span::styled(name_txt, Style::default().fg(Color::Rgb(176, 171, 163))));
+            spans.push(Span::styled(name_txt, Style::default().fg(Color::Rgb(176, 200, 205))));
         }
         lines.push(Line::from(spans));
     }

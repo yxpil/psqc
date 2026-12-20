@@ -10,6 +10,9 @@ mod scaffold;
 mod smart;
 mod tree;
 mod runner;
+mod pkg;
+mod update;
+mod cmd_extra;
 mod tui;
 mod ui;
 mod vars;
@@ -45,6 +48,8 @@ const SUBCOMMANDS: &[&str] = &[
     "tui",
     "explore",
     "pack",
+    "case",
+    "save",
     "sync",
     "update",
     "apply",
@@ -54,6 +59,10 @@ const SUBCOMMANDS: &[&str] = &[
     "config",
     "export",
     "run",
+    "pkg",
+    "install",
+    "version",
+    "ver",
     "completions",
     "help",
 ];
@@ -159,6 +168,9 @@ fn run(cli: Cli, loaded: &config::Loaded, ui: &Ui, animate: bool) -> Result<i32>
         Some(Cmd::History(args)) => cmd_history(args, ui),
         Some(Cmd::Undo(args)) => cmd_undo(args, ui),
         Some(Cmd::Doctor { json, fix }) => cmd_doctor(cfg, json, fix, ui),
+        Some(Cmd::Pkg(args)) => cmd_extra::cmd_pkg(args, ui),
+        Some(Cmd::Version(args)) => cmd_extra::cmd_version(cfg, args, ui),
+        Some(Cmd::Update(args)) => cmd_extra::cmd_update(args, ui),
         Some(Cmd::Config(action)) => cmd_config(cfg, loaded, action, ui),
         Some(Cmd::Export { out, force }) => cmd_export(cfg, out, force, ui),
         Some(Cmd::Completions { shell }) => {
@@ -1876,6 +1888,11 @@ fn cmd_doctor(cfg: &Config, json: bool, fix: bool, ui: &Ui) -> Result<i32> {
     println!();
     println!(" {} {}", ui.star(), ui.bold("工具链检查"));
     println!("  {}", ui.rule(80));
+    println!(
+        "  {} {}",
+        ui.dim("包管理器："),
+        ui.accent(&pkg::describe_managers())
+    );
     for (cmd, label, ver) in &tool_rows {
         match ver {
             Some(v) => println!(

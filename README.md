@@ -20,6 +20,26 @@ psqc undo                        # 撤销上一次生成（只删 psqc 创建的
 
 ## 1. 安装
 
+三个平台都有官方构建（GitHub Actions 自动产出，随 tag 发布）：
+
+| 平台 | 下载 |
+| --- | --- |
+| Windows x64 | `psqc-x86_64-pc-windows-msvc.zip` |
+| macOS Apple Silicon | `psqc-aarch64-apple-darwin.tar.gz` |
+| macOS Intel | `psqc-x86_64-apple-darwin.tar.gz` |
+| Linux x64 | `psqc-x86_64-unknown-linux-gnu.tar.gz` |
+
+下载页：<https://github.com/yxpil/psqc/releases/latest>
+
+macOS / Linux 一条命令装：
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/yxpil/psqc/main/scripts/install.sh | bash
+# 安装到 ~/.local/bin/psqc；可用 PSQC_VERSION / PSQC_PREFIX 覆盖
+```
+
+从源码构建：
+
 ```powershell
 cd Psqc
 cargo build --release
@@ -39,7 +59,7 @@ cargo install --path .
 powershell -ExecutionPolicy Bypass -File scripts/install.ps1
 ```
 
-Linux / macOS：
+Linux / macOS 源码安装：
 
 ```bash
 cargo build --release
@@ -66,10 +86,14 @@ psqc completions bash > /etc/bash_completion.d/psqc
 | `psqc info <模板\|文件夹> [--json]` | 模板详情：目录树、变量、依赖、后续命令 |
 | `psqc pack <文件夹> [-o out.toml] [--id x] [-r] [--binary]` | 把文件夹打包成模板 TOML，`-r` 注册到用户模板库 |
 | `psqc run <模板> [-d 目录] [--dev] [--all]` | 在已有工程里执行该模板的「下一步」：装依赖、起服务，受阻时说明原因 |
+| `pack` 的同义写法：`psqc case <文件夹> -r` / `psqc save <文件夹> -r` | 把文件夹作为「结构案例」注册进模板库，之后 `psqc <id> 名字` 直接克隆 |
 | `psqc sync <模板> [-d 目录] [--overwrite] [--dry-run]` | 向已有工程补齐缺失文件（幂等，不覆盖用户改过的文件） |
 | `psqc history [-n 15] [--clear] [--json]` | 查看最近生成记录 |
 | `psqc undo [-y] [--dry-run]` | 撤销最近一次生成（只删 psqc 写的且仍存在的文件） |
-| `psqc doctor [--json] [--fix]` | 检查本机工具链（java / node / python / cargo / flutter / dotnet / godot …），`--fix` 用 winget 补装 |
+| `psqc doctor [--json] [--fix]` | 检查本机工具链（java / node / python / cargo / flutter / dotnet / godot …），`--fix` 用本机包管理器补装 |
+| `psqc pkg <工具> [--dry-run]` | 用本机包管理器安装单个工具（winget / brew / apt / pacman / pip / cargo / npm） |
+| `psqc version [--json]` | 版本、目标平台、模板数量、配置目录、更新状态 |
+| `psqc update [--force] [--download [DIR]] [--json]` | 检查 GitHub Releases 上的新版本，可下载当前平台压缩包 |
 | `psqc config show\|path\|dir\|init` | 查看生效配置、查找路径、用户模板目录、生成配置文件 |
 | `psqc export [-o psqc.toml]` | 导出「内置 + 自定义」的完整配置用于修改 |
 | `psqc completions <shell>` | 生成 PowerShell / bash / zsh / fish / elvish 补全 |
@@ -154,7 +178,7 @@ psqc run vite-react -d shop         # 之后在 shop 里补跑依赖安装
 把 exe 和 `templates\` 一起拷给别人，对方丢新的 `.toml` 进去就能用，`psqc list` 会显示「内置 N · 自定义 M」。
 ## 3. 终端体验
 
-参考 Claude Code 的暖橙主题（`#D97757`）与动效：
+全青色主题（`#38BEC8`），命令行与 TUI 一致：
 
 - **自适应配色**：真彩色 → 256 色 → 无颜色自动降级；Windows Terminal / VS Code 终端下色彩最好。
 - **扫光开场**：生成时标题文字有渐变光带扫过（`· ✢ ✳ ✶ ✻ ✽` 旋转符号）。
@@ -166,16 +190,58 @@ psqc run vite-react -d shop         # 之后在 shop 里补跑依赖安装
 
 | 按键 | 作用 |
 | --- | --- |
+| `←` `→` | 切换模式：模板 / 收藏 / 最近（顶部页签会亮起） |
 | 直接输入字符 | 实时搜索（中文/英文/拼音缩写都行） |
 | `↑` `↓` / `PageUp` `PageDown` / `Home` `End` | 移动选中项 |
-| `Enter` | 选中模板 → 进入工程名输入 |
+| `Enter` | 选中模板 → 进入工程名输入 → 回车创建 |
+| `Ctrl+S` | 收藏 / 取消收藏当前模板（存到 `%APPDATA%\psqc\favorites.txt`） |
 | `Esc` | 清空搜索；搜索为空时退出 |
 | `Ctrl+U` | 清空搜索词 |
 | `F2` | 切换到「输入文件夹路径当模板」 |
 | `Ctrl+G`（命名页） | 切换是否 `git init` |
 | `Ctrl+C` | 随时退出 |
 
+底部状态栏常驻显示 `psqc v<版本>`；如果 24 小时内的检查发现新版本，会显示 `↑ vX.Y.Z 可用 · psqc update`。
+
 宽屏为左右分屏（左列表 + 右预览：描述、标签、目录树），窄屏自动改成上下布局；窗口太小会提示放大。
+
+### 跨平台包管理器
+
+生成后自动执行、`doctor --fix`、`psqc pkg` 共用同一层适配：先探测本机**已经装好**的包管理器，再选对应包名。不需要用户记各个平台的命令。
+
+| 平台 | 优先级 |
+| --- | --- |
+| Windows | winget → choco → scoop |
+| macOS | brew（含 `--cask`） |
+| Linux | yay / paru（AUR）→ pacman → apt → dnf → zypper → apk |
+
+通用工具发布在 pip / cargo / npm 时也会走对应管理器（`uv`、`poetry`、`twine`、`pnpm`、`solc` …）。表里覆盖 60+ 工具（node / go / java / mvn / gradle / dotnet / php / ruby / cmake / docker / kubectl / terraform / godot / flutter，以及 gfortran / cobc / gnat / crystal / odin / v / dmd / scala / sbt / racket / swipl / nasm / vala 等偏门语言）。
+
+```bash
+psqc doctor              # 检查工具链，会显示本机可用的包管理器
+psqc doctor --fix        # 缺什么就按当前系统装什么
+psqc pkg go --dry-run    # 只看会执行哪条命令
+psqc pkg go              # 直接装
+```
+
+找不到配方时不会硬猜，而是按 Windows / macOS / Debian / Fedora / Arch 分行给出安装命令。
+
+### 检查更新
+
+```bash
+psqc version             # 当前版本 + 目标平台 + 模板数 + 更新状态
+psqc update              # 联网检查（缓存 24 小时）
+psqc update --force      # 忽略缓存
+psqc update --download   # 下载当前平台压缩包到当前目录
+```
+
+Release 资产按平台命名（`psqc-x86_64-pc-windows-msvc.zip`、`psqc-aarch64-apple-darwin.tar.gz`、`psqc-x86_64-unknown-linux-gnu.tar.gz` …），macOS / Linux 也可以直接：
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/yxpil/psqc/main/scripts/install.sh | bash
+```
+
+三个平台的构建、测试、打包、发版由 GitHub Actions 完成（`.github/workflows/ci.yml` / `release.yml`）：打 tag 即自动编译 4 个目标并上传 Release。
 
 ## 4. 智能匹配与搜索
 
@@ -496,6 +562,9 @@ src/
 ├── anim.rs      终端动效：spinner、扫光、进度条、逐行浮现
 ├── tui.rs       Ratatui 交互式选择器
 ├── runner.rs    生成后自动执行「下一步」：步骤识别、工具预检、失败诊断、自动修复
+├── pkg.rs       跨平台包管理器：winget/choco/scoop/brew/apt/dnf/pacman/yay/paru/zypper/apk/pip/cargo/npm
+├── update.rs    版本检查与下载（curl + 24h 缓存，零 HTTP 依赖）
+├── cmd_extra.rs pkg / version / update 三个子命令的实现
 ├── tree.rs      目录树渲染
 ├── vars.rs      工程名派生、日期、占位符渲染、拼写建议
 └── ui.rs        ANSI 配色、256/TrueColor 自适应、对齐
@@ -517,8 +586,10 @@ build.rs         扫描 templates/*.toml 生成 include_str! 列表（加模板�
 ```bash
 cargo test                                 # 单元测试（变量、路径安全、忽略规则、匹配打分、TUI 输入…）
 powershell -File scripts/smoke-test.ps1    # 逐个生成 115 个模板并检查残留占位符
-cargo clippy -- -D warnings
+cargo clippy --all-targets -- -D warnings
 ```
+
+CI（`.github/workflows/ci.yml`）在 Windows / macOS / Linux 三个平台跑 clippy、单元测试和「生成 javaweb / go-api / vite-react / flask / rust-cli / cobol-cli 再检查目录与占位符」的冒烟；打 tag 时 `release.yml` 交叉编译 4 个目标并自动挂到 Release。
 
 新增内置模板：在 `templates/` 下放一个 `.toml`（`[[template]]` 数组），`build.rs` 会自动把它编进二进制，无需改 Rust 代码。
 

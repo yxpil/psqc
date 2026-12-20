@@ -1,7 +1,7 @@
 {
   "name": "psqc",
-  "version": "2.2.0",
-  "description": "一条命令铺好规范工程目录：93 个内置模板（Java/React/Vue/Next/Node/Python/Rust/Go/PHP/Ruby/Swift/Docker/K8s…），单文件零依赖",
+  "version": "2.3.0",
+  "description": "一条命令铺好规范工程目录：115 个内置模板（Java/React/Vue/Next/Node/Python/Rust/Go/PHP/Ruby/Swift/Docker/K8s…），单文件零依赖",
   "keywords": [
     "scaffold",
     "project-generator",

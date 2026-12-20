@@ -6,6 +6,7 @@ const fs = require("fs");
 const path = require("path");
 const https = require("https");
 const crypto = require("crypto");
+const { execFileSync } = require("child_process");
 
 const pkg = require("./package.json");
 const SHAS = {
@@ -13,12 +14,13 @@ const SHAS = {
   "2.1.0": "2e01ffeee734f1d6bb65e8b2c48851fd50df615f8bea4bee6e67c1c519abccab",
   "2.2.0": "f46abfb32913687b815300b9c2a9504970e28ce094501b8d45c71d2397f7d2a8",
   "2.4.0": "f27954c4f9cef554f6835efc61a0756a43db70d8702cce969d5af49760062175",
+  "2.5.0": "6a16f5581dc96196981b7df997234cec54e7106d63e0e9ff2c9e26c37c470a52",
 };
 
 const vendorDir = path.join(__dirname, "vendor");
 const isWin = process.platform === "win32";
 const dest = path.join(vendorDir, isWin ? "psqc.exe" : "psqc");
-const url = `https://github.com/yxpil/psqc/releases/download/v${pkg.version}/psqc.exe`;
+const url = `https://github.com/yxpil/psqc/releases/download/v${pkg.version}/psqc-x86_64-pc-windows-msvc.zip`;
 
 function fail(message) {
   console.error(`\n[psqc] ${message}\n`);
@@ -80,7 +82,29 @@ function fetch(url, redirects = 5) {
       }
     }
 
-    fs.writeFileSync(dest, buf, { mode: 0o755 });
+    // Release 资产是 zip，解压出 psqc.exe（Windows 自带 PowerShell）
+    const zipPath = path.join(vendorDir, "psqc-download.zip");
+    fs.writeFileSync(zipPath, buf);
+    try {
+      execFileSync(
+        "powershell",
+        [
+          "-NoProfile",
+          "-NonInteractive",
+          "-Command",
+          `Expand-Archive -LiteralPath '${zipPath.replace(/'/g, "''")}' -DestinationPath '${vendorDir.replace(/'/g, "''")}' -Force`,
+        ],
+        { stdio: "inherit" }
+      );
+    } finally {
+      try {
+        fs.unlinkSync(zipPath);
+      } catch {}
+    }
+
+    if (!fs.existsSync(dest)) {
+      throw new Error(`解压后没有找到 ${dest}`);
+    }
     console.log(`[psqc] 就绪：${dest}`);
   } catch (err) {
     fail(

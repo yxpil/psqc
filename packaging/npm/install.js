@@ -9,6 +9,8 @@ const crypto = require("crypto");
 const { execFileSync } = require("child_process");
 
 const pkg = require("./package.json");
+
+// 2.8.0 起四平台都有独立资产；更早的版本只有 Windows x64。
 const SHAS = {
   "2.0.0": "1202447bb1432ce281ef8636be65cdaf21e2ad744aaab5f3c7218a064ee35850",
   "2.1.0": "2e01ffeee734f1d6bb65e8b2c48851fd50df615f8bea4bee6e67c1c519abccab",
@@ -17,12 +19,44 @@ const SHAS = {
   "2.5.0": "6a16f5581dc96196981b7df997234cec54e7106d63e0e9ff2c9e26c37c470a52",
   "2.6.0": "29083a9a433f93c81155ff5ffdfb62a91370491dacc8514a9d14c5bdec6fd1d1",
   "2.7.0": "816eab6a7881e40ce7b228e8f019aae8f619c1f0d45255443c01612e5a4145fb",
+  "2.8.0": {
+    "win32-x64": "4898ae21cdb8bf51eae645e6d186fb24b111868e92465ccd10a04654e8b99e3f",
+    "darwin-arm64": "88131b39882ceba4df3b893bc0ae5a0a02814ea4f4a2babf8142577c95d4fdb2",
+    "darwin-x64": "e769688a0ab093ff650b3e7dd9cea6c8bd01d9795a8173c04d6329c8b01002f1",
+    "linux-x64": "8c08106dbbd53e23b8117c702f6fa80c28b3083ba020cef785a79e6bca67d012",
+  },
 };
 
+const TARGETS = {
+  "win32-x64": {
+    asset: "psqc-x86_64-pc-windows-msvc.zip",
+    bin: "psqc.exe",
+    kind: "zip",
+  },
+  "darwin-arm64": {
+    asset: "psqc-aarch64-apple-darwin.tar.gz",
+    bin: "psqc",
+    kind: "tar",
+  },
+  "darwin-x64": {
+    asset: "psqc-x86_64-apple-darwin.tar.gz",
+    bin: "psqc",
+    kind: "tar",
+  },
+  "linux-x64": {
+    asset: "psqc-x86_64-unknown-linux-musl.tar.gz",
+    bin: "psqc",
+    kind: "tar",
+  },
+};
+
+const key = `${process.platform}-${process.arch}`;
+const target = TARGETS[key];
 const vendorDir = path.join(__dirname, "vendor");
-const isWin = process.platform === "win32";
-const dest = path.join(vendorDir, isWin ? "psqc.exe" : "psqc");
-const url = `https://github.com/yxpil/psqc/releases/download/v${pkg.version}/psqc-x86_64-pc-windows-msvc.zip`;
+const dest = path.join(vendorDir, target ? target.bin : "psqc");
+const url = target
+  ? `https://github.com/yxpil/psqc/releases/download/v${pkg.version}/${target.asset}`
+  : "";
 
 function fail(message) {
   console.error(`\n[psqc] ${message}\n`);
@@ -35,10 +69,11 @@ if (process.env.PSQC_SKIP_DOWNLOAD) {
   process.exit(0);
 }
 
-if (!isWin || process.arch !== "x64") {
+if (!target) {
   fail(
-    `当前 Release 只提供 Windows x64 二进制（本机 ${process.platform}/${process.arch}）。\n` +
-      "其他平台请用：cargo install --git https://github.com/yxpil/psqc"
+    `当前平台没有预编译包（${process.platform}/${process.arch}）。\n` +
+      "请用：cargo install --git https://github.com/yxpil/psqc\n" +
+      "或从 Release 下载源码包自行构建。"
   );
 }
 
@@ -65,6 +100,29 @@ function fetch(url, redirects = 5) {
   });
 }
 
+function expectedSha() {
+  const entry = SHAS[pkg.version];
+  if (typeof entry === "string") return entry;
+  return entry ? entry[key] : undefined;
+}
+
+function extract(archive) {
+  if (target.kind === "zip") {
+    execFileSync(
+      "powershell",
+      [
+        "-NoProfile",
+        "-NonInteractive",
+        "-Command",
+        `Expand-Archive -LiteralPath '${archive.replace(/'/g, "''")}' -DestinationPath '${vendorDir.replace(/'/g, "''")}' -Force`,
+      ],
+      { stdio: "inherit" }
+    );
+    return;
+  }
+  execFileSync("tar", ["-xzf", archive, "-C", vendorDir], { stdio: "inherit" });
+}
+
 (async () => {
   try {
     fs.mkdirSync(vendorDir, { recursive: true });
@@ -73,10 +131,10 @@ function fetch(url, redirects = 5) {
       return;
     }
 
-    console.log(`[psqc] 下载 ${pkg.version} …`);
+    console.log(`[psqc] 下载 ${pkg.version} · ${key} …`);
     const buf = await fetch(url);
 
-    const expected = SHAS[pkg.version];
+    const expected = expectedSha();
     if (expected) {
       const actual = crypto.createHash("sha256").update(buf).digest("hex");
       if (actual !== expected) {
@@ -84,34 +142,27 @@ function fetch(url, redirects = 5) {
       }
     }
 
-    // Release 资产是 zip，解压出 psqc.exe（Windows 自带 PowerShell）
-    const zipPath = path.join(vendorDir, "psqc-download.zip");
-    fs.writeFileSync(zipPath, buf);
+    const archive = path.join(vendorDir, `psqc-download.${target.kind === "zip" ? "zip" : "tar.gz"}`);
+    fs.writeFileSync(archive, buf);
     try {
-      execFileSync(
-        "powershell",
-        [
-          "-NoProfile",
-          "-NonInteractive",
-          "-Command",
-          `Expand-Archive -LiteralPath '${zipPath.replace(/'/g, "''")}' -DestinationPath '${vendorDir.replace(/'/g, "''")}' -Force`,
-        ],
-        { stdio: "inherit" }
-      );
+      extract(archive);
     } finally {
       try {
-        fs.unlinkSync(zipPath);
+        fs.unlinkSync(archive);
       } catch {}
     }
 
     if (!fs.existsSync(dest)) {
       throw new Error(`解压后没有找到 ${dest}`);
     }
+    if (process.platform !== "win32") {
+      fs.chmodSync(dest, 0o755);
+    }
     console.log(`[psqc] 就绪：${dest}`);
   } catch (err) {
     fail(
       `下载失败：${err.message}\n` +
-        `可手动下载：${url}\n` +
+        `可手动下载：${url || "https://github.com/yxpil/psqc/releases"}\n` +
         "或从源码构建：cargo install --git https://github.com/yxpil/psqc"
     );
   }

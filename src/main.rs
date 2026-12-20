@@ -80,6 +80,30 @@ fn main() {
         }
     }
 
+    // 管道下游提前关闭（`psqc list | head`）时不要甩一屏 panic：
+    // 当成正常结束，静默退出 0
+    std::panic::set_hook(Box::new(|info| {
+        let payload = info
+            .payload()
+            .downcast_ref::<String>()
+            .cloned()
+            .or_else(|| info.payload().downcast_ref::<&str>().map(|s| s.to_string()))
+            .unwrap_or_default();
+        let broken_pipe = payload.contains("failed printing to stdout")
+            || payload.contains("failed printing to stderr")
+            || payload.contains("Broken pipe")
+            || payload.contains("管道正在被关闭")
+            || payload.contains("os error 232")
+            || payload.contains("os error 32");
+        if broken_pipe {
+            std::process::exit(0);
+        }
+        eprintln!("psqc 内部错误：{payload}");
+        if let Some(loc) = info.location() {
+            eprintln!("  位置：{}:{}:{}", loc.file(), loc.line(), loc.column());
+        }
+    }));
+
     let raw: Vec<OsString> = std::env::args_os().collect();
     let cfg_arg = scan_config_arg(&raw);
 

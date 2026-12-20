@@ -885,7 +885,7 @@ fn ask_options(tpl: &Template, ui: &Ui) -> Vec<String> {
             "   {mark} {}. {:<18} {}",
             i + 1,
             o.id,
-            ui.dim(&o.description)
+            ui.dim(o.localized_description())
         );
     }
     print!(
@@ -958,7 +958,7 @@ fn cmd_run(cfg: &Config, _defaults: &Defaults, args: RunArgs, ui: &Ui) -> Result
     }
 
     let r = smart::resolve(cfg, &args.template)?;
-    if r.tpl.notes.is_empty() {
+    if r.tpl.localized_notes().is_empty() {
         println!(
             "  {}",
             ui.warn(&format!("模板 {} 没有登记「下一步」命令", r.tpl.id))
@@ -974,7 +974,7 @@ fn cmd_run(cfg: &Config, _defaults: &Defaults, args: RunArgs, ui: &Ui) -> Result
     );
     let o = runner::execute(
         &root,
-        &r.tpl.notes,
+        r.tpl.localized_notes(),
         &runner::Options {
             include_dev: args.dev || args.all,
             include_other: args.all,
@@ -1217,7 +1217,7 @@ fn cmd_list(loaded: &config::Loaded, args: ListArgs, ui: &Ui) -> Result<i32> {
                     "dirs": t.dirs.len(),
                     "default_name": t.default_name,
                     "requires": t.requires,
-                    "description": t.description,
+                    "description": t.localized_description(),
                 })
             })
             .collect();
@@ -1325,7 +1325,7 @@ fn cmd_search(cfg: &Config, args: SearchArgs, ui: &Ui) -> Result<i32> {
                     "score": h.score,
                     "reason": h.reason,
                     "tags": h.tpl.tags,
-                    "description": h.tpl.description,
+                    "description": h.tpl.localized_description(),
                     "files": h.tpl.files.len() + h.tpl.binary_files.len(),
                 })
             })
@@ -1396,8 +1396,8 @@ fn cmd_search(cfg: &Config, args: SearchArgs, ui: &Ui) -> Result<i32> {
             ));
         }
         println!("{}", ui.dim(&line2));
-        if !t.description.is_empty() {
-            println!("      {}", ui::clip(&t.description, 96));
+        if !t.localized_description().is_empty() {
+            println!("      {}", ui::clip(t.localized_description(), 96));
         }
     }
     if hits.len() == 1 {
@@ -1607,11 +1607,11 @@ fn cmd_info(cfg: &Config, defaults: &Defaults, key: &str, json: bool, ui: &Ui) -
             .map(|o| {
                 serde_json::json!({
                     "id": o.id,
-                    "name": o.name,
-                    "description": o.description,
+                    "name": o.display_name(),
+                    "description": o.localized_description(),
                     "default": o.default,
                     "requires": o.requires,
-                    "notes": o.notes,
+                    "notes": o.localized_notes(),
                 })
             })
             .collect();
@@ -1621,14 +1621,14 @@ fn cmd_info(cfg: &Config, defaults: &Defaults, key: &str, json: bool, ui: &Ui) -
             "language": tpl.language,
             "aliases": tpl.aliases,
             "tags": tpl.tags,
-            "description": tpl.description,
+            "description": tpl.localized_description(),
             "default_name": tpl.default_name,
             "requires": tpl.requires,
             "dependencies": dep_rows,
             "options": option_rows,
             "file_count": tpl.files.len() + tpl.binary_files.len(),
             "dir_count": tpl.dirs.len(),
-            "notes": tpl.notes,
+            "notes": tpl.localized_notes(),
             "paths": plan.all_paths(),
             "variables": vars,
             "source": source_label,
@@ -1643,9 +1643,9 @@ fn cmd_info(cfg: &Config, defaults: &Defaults, key: &str, json: bool, ui: &Ui) -
     if let Some(s) = &source_label {
         println!("  {}", ui.dim(&format!("{}：{s}", i18n::t("info.source"))));
     }
-    if !tpl.description.is_empty() {
+    if !tpl.localized_description().is_empty() {
         println!();
-        for l in wrap_plain(&tpl.description, 92) {
+        for l in wrap_plain(tpl.localized_description(), 92) {
             println!("  {l}");
         }
     }
@@ -1702,7 +1702,7 @@ fn cmd_info(cfg: &Config, defaults: &Defaults, key: &str, json: bool, ui: &Ui) -
         println!();
         println!("  {}", ui.accent_bold(i18n::t("info.options")));
         for o in &tpl.options {
-            let head = format!("{}  {}", ui.accent(&o.id), ui.bold(&o.name));
+            let head = format!("{}  {}", ui.accent(&o.id), ui.bold(o.display_name()));
             let tail = if o.default {
                 format!(
                     "  {}",
@@ -1712,8 +1712,8 @@ fn cmd_info(cfg: &Config, defaults: &Defaults, key: &str, json: bool, ui: &Ui) -
                 String::new()
             };
             println!("   {}  {head}{tail}", ui.item(""));
-            if !o.description.is_empty() {
-                println!("      {}", ui.dim(&o.description));
+            if !o.localized_description().is_empty() {
+                println!("      {}", ui.dim(o.localized_description()));
             }
             if !o.requires.is_empty() {
                 println!(
@@ -1722,7 +1722,7 @@ fn cmd_info(cfg: &Config, defaults: &Defaults, key: &str, json: bool, ui: &Ui) -
                     ui.dim(&o.requires.join(", "))
                 );
             }
-            for n in &o.notes {
+            for n in o.localized_notes() {
                 println!("      {} {}", ui.dim("·"), ui.dim(n));
             }
         }
@@ -1832,7 +1832,7 @@ fn collect_placeholders(tpl: &Template) -> BTreeSet<String> {
     for d in &tpl.dirs {
         scan(d, &mut set);
     }
-    for n in &tpl.notes {
+    for n in tpl.localized_notes() {
         scan(n, &mut set);
     }
     set

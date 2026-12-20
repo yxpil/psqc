@@ -13,6 +13,10 @@ requires = ["php", "composer"]
 description = "Slim 4 微框架：PSR-7/PSR-15、路由与中间件、JSON 响应、PHPUnit 测试、Composer PSR-4 自动加载。"
 notes = ["cd {{project_name}}", "composer install", "php -S localhost:8080 -t public"]
 
+[template.i18n.en]
+name = "PHP Slim API"
+description = "Slim 4 micro-framework with PSR-7/PSR-15, routes and middleware, JSON responses, PHPUnit tests, and Composer PSR-4 autoloading."
+
 [template.files]
 "composer.json" = '''
 {
@@ -194,6 +198,10 @@ requires = ["ruby"]
 description = "Sinatra + Rack：模块化应用、JSON 接口、RSpec 测试、Rake 任务、Puma 配置提示。"
 notes = ["cd {{project_name}}", "bundle install", "bundle exec rackup -p 9292"]
 
+[template.i18n.en]
+name = "Ruby Sinatra service"
+description = "Sinatra + Rack with modular app, JSON API, RSpec tests, Rake tasks, and Puma config notes."
+
 [template.files]
 "Gemfile" = '''
 source "https://rubygems.org"
@@ -353,6 +361,10 @@ default_name = "cpp-lib"
 requires = ["cmake"]
 description = "header-only C++17 库：INTERFACE target、install/export 配置、find_package 可用、CTest 测试。"
 notes = ["cd {{project_name}}", "cmake -S . -B build", "cmake --build build && ctest --test-dir build"]
+
+[template.i18n.en]
+name = "C++ header-only library (installable)"
+description = "Header-only C++17 library with INTERFACE target, install/export config, find_package support, and CTest."
 
 [template.files]
 "CMakeLists.txt" = '''
@@ -527,6 +539,10 @@ notes = [
   "cargo run --release   # 需 probe-rs 与调试器",
 ]  
 
+[template.i18n.en]
+name = "Rust embedded (RP2040)"
+description = "embassy-rp firmware skeleton with blink example, memory.x linker script, probe-rs flashing, defmt logging, and Pico/RP2040 support."
+
 [template.files]
 "Cargo.toml" = '''
 [package]
@@ -665,6 +681,10 @@ default_name = "swift-lib"
 requires = ["swift"]
 description = "Swift Package Manager 库：多平台声明、公开 API、XCTest 测试、DocC 注释示例。"
 notes = ["cd {{project_name}}", "swift build", "swift test"]
+
+[template.i18n.en]
+name = "Swift Package (library)"
+description = "Swift Package Manager library with multi-platform declaration, public API, XCTest, and DocC examples."
 
 [template.files]
 "Package.swift" = '''

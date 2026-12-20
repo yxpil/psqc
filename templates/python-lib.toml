@@ -21,6 +21,10 @@ dirs = [
   "docs",
 ]
 
+[template.i18n.en]
+name = "Python library (publishable)"
+description = "Publishable Python package with hatchling, src layout, py.typed marker, strict ruff/mypy, pytest, and pre-commit."
+
 [template.files]
 "pyproject.toml" = '''
 [build-system]

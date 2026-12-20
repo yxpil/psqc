@@ -14,6 +14,10 @@ description = "零构建的静态站点：语义化 HTML、CSS 变量与深色�
 notes = ["直接双击 index.html，或用任意静态服务器预览", "python -m http.server 8000"]
 dirs = ["css", "js", "assets", "pages"]
 
+[template.i18n.en]
+name = "Static website (HTML + CSS + JS)"
+description = "Zero-build static site with semantic HTML, CSS variables and dark mode, ES module scripts, and an assets directory; open directly in a browser."
+
 [template.files]
 "index.html" = '''
 <!doctype html>

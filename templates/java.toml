@@ -577,6 +577,14 @@ CREATE TABLE `sys_user` (
 - 异常不要吞掉，统一抛 BizException 交给 GlobalExceptionHandler。
 '''
 
+[template.i18n.en]
+name = "Java Web (Spring Boot 3 + Maven, layered)"
+description = "Standard Spring Boot 3 + MyBatis + Maven layout: controller / service / mapper / entity / dto / common / config / exception, with mapper XML, per-environment YAML, schema SQL, and tests."
+notes = [
+  "cd {{project_name}}",
+  "mvn spring-boot:run",
+  "Open http://localhost:8080/api/health",
+]
 
 # ---------------------------------------------------------------------
 # 可选扩展：psqc java-web my-app --option redis --option security
@@ -589,6 +597,10 @@ name = "Redis 缓存"
 description = "Spring Data Redis + StringRedisTemplate 配置"
 default = false
 notes = ["已启用 Redis：默认连 localhost:6379，可用 SPRING_DATA_REDIS_HOST 覆盖"]
+[template.options.i18n.en]
+name = "Redis cache"
+description = "Spring Data Redis + StringRedisTemplate configuration"
+notes = ["Redis enabled: connects to localhost:6379 by default; override with SPRING_DATA_REDIS_HOST"]
 [template.options.files]
 "src/main/java/{{package_path}}/config/RedisConfig.java" = '''
 package {{package}}.config;
@@ -619,6 +631,10 @@ name = "Spring Security"
 description = "安全过滤器链 + 无状态 API 基础配置"
 default = false
 notes = ["已启用 Security：默认放行 /api/health，其余请求需要认证"]
+[template.options.i18n.en]
+name = "Spring Security"
+description = "Security filter chain with a stateless API baseline"
+notes = ["Security enabled: /api/health is public, other requests require authentication"]
 [template.options.files]
 "src/main/java/{{package_path}}/config/SecurityConfig.java" = '''
 package {{package}}.config;
@@ -655,6 +671,10 @@ name = "Actuator 健康检查"
 description = "暴露 health / info / metrics 端点"
 default = false
 notes = ["Actuator：http://localhost:8080/actuator/health"]
+[template.options.i18n.en]
+name = "Actuator health checks"
+description = "Expose health / info / metrics endpoints"
+notes = ["Actuator: http://localhost:8080/actuator/health"]
 [template.options.files]
 "src/main/resources/application-actuator.yml" = '''
 management:
@@ -679,6 +699,10 @@ name = "OpenAPI / Swagger"
 description = "springdoc-openapi，自动生成接口文档"
 default = false
 notes = ["接口文档：http://localhost:8080/swagger-ui.html"]
+[template.options.i18n.en]
+name = "OpenAPI / Swagger"
+description = "springdoc-openapi for generated API documentation"
+notes = ["API docs: http://localhost:8080/swagger-ui.html"]
 [template.options.files]
 "src/main/java/{{package_path}}/config/OpenApiConfig.java" = '''
 package {{package}}.config;
@@ -712,6 +736,9 @@ id = "lombok"
 name = "Lombok"
 description = "编译期生成 getter / setter / builder"
 default = false
+[template.options.i18n.en]
+name = "Lombok"
+description = "Generate getters / setters / builders at compile time"
 [template.options.append."pom.xml"]
 marker = "<!-- psqc:options -->"
 content = '''        <dependency>
@@ -726,6 +753,10 @@ name = "Flyway 数据库迁移"
 description = "启动时自动执行 db/migration 下的 SQL"
 default = false
 notes = ["把建表 SQL 放进 src/main/resources/db/migration/V1__init.sql"]
+[template.options.i18n.en]
+name = "Flyway migrations"
+description = "Run SQL under db/migration automatically on startup"
+notes = ["Put schema SQL in src/main/resources/db/migration/V1__init.sql"]
 [template.options.files]
 "src/main/resources/db/migration/V1__init.sql" = '''
 -- {{project_name}} 初始迁移
@@ -753,6 +784,10 @@ description = "多阶段 Dockerfile + MySQL/Redis Compose"
 default = false
 requires = ["docker"]
 notes = ["docker compose up -d 启动 MySQL / Redis", "docker build -t {{slug}} ."]
+[template.options.i18n.en]
+name = "Docker deployment"
+description = "Multi-stage Dockerfile + MySQL/Redis Compose"
+notes = ["docker compose up -d to start MySQL / Redis", "docker build -t {{slug}} ."]
 [template.options.files]
 "Dockerfile" = '''
 FROM maven:3.9-eclipse-temurin-21 AS build
@@ -814,6 +849,10 @@ dirs = [
   "src/main/java/{{package_path}}/service",
   "src/test/java/{{package_path}}",
 ]
+
+[template.i18n.en]
+name = "Java Web (classic Servlet + JSP + WAR)"
+description = "Traditional Java Web project with src/main/webapp + WEB-INF/web.xml, Servlet/Filter/Listener/DAO layering; suits legacy and teaching."
 
 [template.files]
 "pom.xml" = '''
@@ -1082,6 +1121,10 @@ description = "带参数解析、日志与单元测试的 Java 命令行工程�
 notes = ["mvn -q package", "java -jar target/{{artifact_id}}-{{version}}.jar --name world"]
 dirs = ["src/test/java/{{package_path}}"]
 
+[template.i18n.en]
+name = "Java console app (Maven + shade)"
+description = "Java CLI project with argument parsing, logging, and unit tests, packaged as a runnable fat jar."
+
 [template.files]
 "pom.xml" = '''
 <?xml version="1.0" encoding="UTF-8"?>
@@ -1244,6 +1287,10 @@ dirs = [
   "src/test/resources",
   "docs",
 ]
+
+[template.i18n.en]
+name = "Java Web (Spring Boot 3 + Gradle Kotlin DSL)"
+description = "Same layered approach as java-web, built with Gradle Kotlin DSL and wrapper conventions."
 
 [template.files]
 "settings.gradle.kts" = '''

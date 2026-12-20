@@ -23,6 +23,10 @@ dirs = [
   "tests",
 ]
 
+[template.i18n.en]
+name = "C project (CMake)"
+description = "C11 project with static library + executable + CTest, strict warnings, and MSVC/GCC/Clang support."
+
 [template.files]
 "CMakeLists.txt" = '''
 cmake_minimum_required(VERSION 3.20)

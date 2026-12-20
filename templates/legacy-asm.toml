@@ -16,6 +16,10 @@ requires = ["ml", "dosbox"]
 description = "MASM 6.11 的 16 位 DOS .COM 骨架：TINY 模型、INT 21h 输出、build.bat 一键汇编链接，配 DOSBox 运行配置。"
 notes = ["cd {{project_name}}", "build.bat", "dosbox"]
 
+[template.i18n.en]
+name = "MASM 16-bit DOS (.COM)"
+description = "MASM 6.11 16-bit DOS .COM skeleton with TINY model, INT 21h output, build.bat assemble/link, and DOSBox config."
+
 [template.files]
 "README.md" = '''
 # {{project_name}}
@@ -116,6 +120,10 @@ requires = ["tasm", "tlink", "dosbox"]
 description = "Borland TASM 4/5 的 16 位 DOS .COM 骨架：IDEAL 之外的经典 MASM 语法、build.bat 汇编与 tlink /t。"
 notes = ["cd {{project_name}}", "build.bat", "dosbox"]
 
+[template.i18n.en]
+name = "TASM 16-bit DOS (.COM)"
+description = "Borland TASM 4/5 16-bit DOS .COM skeleton with classic MASM syntax, build.bat assembly, and tlink /t."
+
 [template.files]
 "README.md" = '''
 # {{project_name}}
@@ -213,6 +221,10 @@ requires = ["nasm", "dosbox"]
 description = "NASM 的 16 位 DOS .COM：ORG 100h、INT 21h 字符串输出、Makefile 与 DOSBox 运行说明，Windows/Linux 都能汇编。"
 notes = ["cd {{project_name}}", "make", "dosbox -c 'mount c build' -c 'c:' -c '{{slug}}.COM' -c 'exit'"]
 
+[template.i18n.en]
+name = "DOS .COM (NASM 16-bit)"
+description = "NASM 16-bit DOS .COM with ORG 100h, INT 21h string output, Makefile, and DOSBox notes; builds on Windows/Linux."
+
 [template.files]
 "README.md" = '''
 # {{project_name}}
@@ -291,6 +303,10 @@ default_name = "asm-8086-boot"
 requires = ["nasm", "qemu"]
 description = "512 字节 8086 引导扇区：BIOS INT 10h 打印、0xAA55 签名、QEMU 直接启动，适合学习实模式与自制 OS 第一步。"
 notes = ["cd {{project_name}}", "make", "make run"]
+
+[template.i18n.en]
+name = "8086 boot sector (NASM)"
+description = "512-byte 8086 boot sector with BIOS INT 10h printing, 0xAA55 signature, and direct QEMU boot; the first step into real mode and a hobby OS."
 
 [template.files]
 "README.md" = '''
@@ -393,6 +409,10 @@ default_name = "asm-6502"
 requires = ["cc65"]
 description = "6502 裸机骨架：ca65/ld65、零页指针打印、$8000 ROM 镜像与 $FFFA 向量表，可接任意 6502 模拟器或自制板。"
 notes = ["cd {{project_name}}", "make", "make disasm"]
+
+[template.i18n.en]
+name = "6502 bare metal (cc65)"
+description = "6502 bare-metal skeleton with ca65/ld65, zero-page pointer printing, $8000 ROM image, and $FFFA vectors; works with any 6502 emulator or board."
 
 [template.files]
 "README.md" = '''
@@ -512,6 +532,10 @@ default_name = "asm-nes"
 requires = ["cc65"]
 description = "NES 卡带最小骨架：iNES 头、PPU 初始化、调色板、命名表填充、NMI/IRQ 向量，生成可直接进模拟器的 .nes。"
 notes = ["cd {{project_name}}", "make", "fceux build/{{slug}}.nes"]
+
+[template.i18n.en]
+name = "NES / Famicom (ca65)"
+description = "Minimal NES cartridge skeleton with iNES header, PPU init, palette, nametable fill, NMI/IRQ vectors, and a runnable .nes ROM."
 
 [template.files]
 "README.md" = '''
@@ -698,6 +722,10 @@ requires = ["acme", "vice"]
 description = "C64 PRG 骨架：BASIC SYS 引导、屏幕/边框清屏、PETSCII 文本输出，ACME 直接产出可拖进 VICE 的 .prg。"
 notes = ["cd {{project_name}}", "make", "x64sc build/{{slug}}.prg"]
 
+[template.i18n.en]
+name = "Commodore 64 (ACME)"
+description = "C64 PRG skeleton with BASIC SYS launcher, screen/border clear, PETSCII text output, and ACME output loadable in VICE."
+
 [template.files]
 "README.md" = '''
 # {{project_name}}
@@ -793,6 +821,10 @@ requires = ["sjasmplus", "fuse-emulator"]
 description = "Z80 与 ZX Spectrum 骨架：ROM 打印例程（RST 10h）、ORG $8000、sjasmplus 直接导出 .sna 快照。"
 notes = ["cd {{project_name}}", "make", "fuse build/{{slug}}.sna"]
 
+[template.i18n.en]
+name = "Z80 / ZX Spectrum (sjasmplus)"
+description = "Z80 and ZX Spectrum skeleton with ROM print routine (RST 10h), ORG $8000, and sjasmplus .sna snapshot export."
+
 [template.files]
 "README.md" = '''
 # {{project_name}}
@@ -879,6 +911,10 @@ requires = ["vasm"]
 description = "68k 裸机骨架：vasm68k 语法、PC 相对寻址、轮询输出到 $00F00000、同时导出 bin 与 S-record。"
 notes = ["cd {{project_name}}", "make", "make srec"]
 
+[template.i18n.en]
+name = "Motorola 68000 (vasm)"
+description = "68k bare-metal skeleton with vasm68k syntax, PC-relative addressing, polling output to $00F00000, and bin/S-record export."
+
 [template.files]
 "README.md" = '''
 # {{project_name}}
@@ -963,6 +999,10 @@ default_name = "asm-arm32"
 requires = ["arm-none-eabi-gcc", "qemu"]
 description = "ARM32 裸机骨架：启动栈、PL011 UART 输出、链接脚本、objcopy 与 QEMU versatilepb 一键运行。"
 notes = ["cd {{project_name}}", "make", "make run"]
+
+[template.i18n.en]
+name = "ARM32 bare metal (QEMU versatilepb)"
+description = "ARM32 bare-metal skeleton with startup stack, PL011 UART output, linker script, objcopy, and one-command QEMU versatilepb run."
 
 [template.files]
 "README.md" = '''
@@ -1094,6 +1134,10 @@ default_name = "asm-mips"
 requires = ["mips-linux-gnu-gcc", "qemu"]
 description = "MIPS32 裸机骨架：0x80000000 入口、16550 UART 输出、链接脚本与 QEMU malta 一键启动。"
 notes = ["cd {{project_name}}", "make", "make run"]
+
+[template.i18n.en]
+name = "MIPS32 bare metal (QEMU malta)"
+description = "MIPS32 bare-metal skeleton with 0x80000000 entry, 16550 UART output, linker script, and one-command QEMU malta boot."
 
 [template.files]
 "README.md" = '''
@@ -1242,6 +1286,10 @@ default_name = "asm-gameboy"
 requires = ["rgbds"]
 description = "Game Boy DMG 最小 ROM：RGBDS、清 VRAM、BGP 调色、命名表填充、LCD 开启，rgbfix 修头校验。"
 notes = ["cd {{project_name}}", "make", "mgba build/{{slug}}.gb"]
+
+[template.i18n.en]
+name = "Game Boy (RGBDS)"
+description = "Minimal Game Boy DMG ROM with RGBDS, VRAM clear, BGP palette, nametable fill, LCD enable, and rgbfix header checksum."
 
 [template.files]
 "README.md" = '''

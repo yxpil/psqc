@@ -21,6 +21,10 @@ dirs = [
   "test",
 ]
 
+[template.i18n.en]
+name = "Go API (standard layout + net/http)"
+description = "Go standard project layout with cmd/api entry, internal handler/service/repository/model layers, reusable pkg, Makefile, and Dockerfile; standard library only."
+
 [template.files]
 "go.mod" = '''
 module {{slug}}

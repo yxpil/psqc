@@ -22,6 +22,10 @@ dirs = [
   "packages/ui/src",
 ]
 
+[template.i18n.en]
+name = "pnpm monorepo (Turborepo)"
+description = "pnpm workspace + Turborepo with apps/packages layering, shared TS config, cross-package deps, task caching, and parallelism."
+
 [template.files]
 "package.json" = '''
 {

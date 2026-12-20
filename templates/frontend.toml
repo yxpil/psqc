@@ -22,6 +22,11 @@ dirs = [
   "public",
 ]
 
+[template.i18n.en]
+name = "React + TypeScript + Vite (SPA)"
+description = "React 18 + Vite 5 + TypeScript single-page app with routing, layout, API client, Zustand state, hooks, utilities, ESLint, and Vitest."
+notes = ["cd {{project_name}}", "npm install", "npm run dev"]
+
 [template.files]
 "package.json" = '''
 {
@@ -549,6 +554,11 @@ description = "Vue 3 组合式 API + Vite + TS：router、pinia、axios 封装�
 notes = ["cd {{project_name}}", "npm install", "npm run dev"]
 dirs = ["src/components", "src/assets", "public"]
 
+[template.i18n.en]
+name = "Vue 3 + TypeScript + Vite (Pinia + Router)"
+description = "Vue 3 Composition API + Vite + TypeScript with router, Pinia, Axios wrapper, layered layouts and views, ESLint, and Vitest."
+notes = ["cd {{project_name}}", "npm install", "npm run dev"]
+
 [template.files]
 "package.json" = '''
 {
@@ -859,6 +869,11 @@ requires = ["node", "npm"]
 description = "Next.js App Router 结构：app 路由、components、lib、types、Tailwind、ESLint，含 route handler 与 server/client 组件示例。"
 notes = ["cd {{project_name}}", "npm install", "npm run dev"]
 dirs = ["public", "components/ui", "lib", "types"]
+
+[template.i18n.en]
+name = "Next.js 15 (App Router + TypeScript + Tailwind)"
+description = "Next.js App Router layout with app routes, components, lib, types, Tailwind, ESLint, plus route handler and server/client component examples."
+notes = ["cd {{project_name}}", "npm install", "npm run dev"]
 
 [template.files]
 "package.json" = '''

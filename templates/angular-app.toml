@@ -20,6 +20,10 @@ dirs = [
   "public",
 ]
 
+[template.i18n.en]
+name = "Angular 18 (Standalone)"
+description = "Angular 18 app with standalone components, routing, HttpClient services, SCSS, and CLI builds."
+
 [template.files]
 "package.json" = '''
 {

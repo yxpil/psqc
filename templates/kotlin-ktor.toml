@@ -22,6 +22,10 @@ dirs = [
   "src/test/kotlin/{{package_path}}",
 ]
 
+[template.i18n.en]
+name = "Kotlin Ktor service"
+description = "Ktor 2 + Kotlin 2 with Netty engine, content negotiation, CallLogging, modular routes, and testApplication tests."
+
 [template.files]
 "settings.gradle.kts" = '''
 rootProject.name = "{{slug}}"

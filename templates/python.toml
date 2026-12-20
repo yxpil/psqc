@@ -25,6 +25,11 @@ dirs = [
   "docs",
 ]
 
+[template.i18n.en]
+name = "Flask (app factory + Blueprint layering)"
+description = "Flask 3 application-factory layout with api / services / models layers, SQLAlchemy, Jinja templates, pytest cases, and gunicorn deployment notes."
+notes = ["cd {{project_name}}", "python -m venv .venv && .venv/Scripts/activate (Windows)", "pip install -r requirements.txt", "flask --app app run --debug"]
+
 [template.files]
 "requirements.txt" = '''
 Flask==3.0.3
@@ -399,6 +404,11 @@ dirs = [
   "tests",
   "scripts",
 ]
+
+[template.i18n.en]
+name = "FastAPI (layered + SQLAlchemy + versioned routes)"
+description = "Production FastAPI skeleton with core config, versioned api/v1 routes, models/schemas/services/repositories layers, SQLAlchemy sessions, health checks, and pytest."
+notes = ["cd {{project_name}}", "pip install -r requirements.txt", "uvicorn app.main:app --reload", "Open http://127.0.0.1:8000/docs"]
 
 [template.files]
 "requirements.txt" = '''
@@ -887,6 +897,11 @@ dirs = [
   "media",
   "templates",
 ]
+
+[template.i18n.en]
+name = "Django 5 (project + apps convention)"
+description = "Django 5 project skeleton with config project package, apps/home app, template and static directories, SQLite defaults; add modules with python manage.py startapp."
+notes = ["cd {{project_name}}", "pip install -r requirements.txt", "python manage.py migrate", "python manage.py runserver"]
 
 [template.files]
 "requirements.txt" = '''

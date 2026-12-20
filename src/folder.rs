@@ -28,6 +28,26 @@ pub struct FolderMeta {
     pub smart: Option<bool>,
     /// 额外忽略规则（同 .gitignore 语法）
     pub exclude: Vec<String>,
+    /// 模板文案的多语言覆盖，写入打包后的 `[template.i18n.*]`
+    #[serde(default)]
+    pub i18n: std::collections::BTreeMap<String, crate::model::LocalizedText>,
+}
+
+impl FolderMeta {
+    pub fn localized_name(&self, folder_name: &str) -> String {
+        crate::model::localized_entry(&self.i18n, crate::i18n::current().code())
+            .and_then(|l| l.name.clone())
+            .filter(|s| !s.trim().is_empty())
+            .or_else(|| self.name.clone())
+            .unwrap_or_else(|| format!("文件夹模板（{folder_name}）"))
+    }
+
+    pub fn localized_notes(&self) -> &[String] {
+        crate::model::localized_entry(&self.i18n, crate::i18n::current().code())
+            .map(|l| l.notes.as_slice())
+            .filter(|n| !n.is_empty())
+            .unwrap_or(&self.notes)
+    }
 }
 
 /// 默认忽略的目录 / 文件（可用 .psqcignore 里的 !规则 重新包含）
@@ -815,6 +835,7 @@ pub fn pack_folder(
         options: Vec::new(),
         files,
         binary_files,
+        i18n: meta.i18n.clone(),
     };
 
     Ok(PackReport {
@@ -930,6 +951,24 @@ pub fn template_to_toml(t: &Template, header_comment: Option<&str>) -> String {
     }
     if !t.dirs.is_empty() {
         out.push_str(&format!("dirs = {}\n", toml_str_array(&t.dirs)));
+    }
+    for (lang, loc) in &t.i18n {
+        if loc.is_empty() {
+            continue;
+        }
+        out.push_str(&format!(
+            "\n[template.i18n.{}]\n",
+            toml_basic(&lang.to_ascii_lowercase())
+        ));
+        if let Some(n) = &loc.name {
+            out.push_str(&format!("name = {}\n", toml_basic(n)));
+        }
+        if !loc.description.is_empty() {
+            out.push_str(&format!("description = {}\n", toml_basic(&loc.description)));
+        }
+        if !loc.notes.is_empty() {
+            out.push_str(&format!("notes = {}\n", toml_str_array(&loc.notes)));
+        }
     }
     if !t.files.is_empty() {
         out.push_str("\n[template.files]\n");
@@ -1140,18 +1179,15 @@ pub fn build_folder_plan(
         }
     }
 
-    let notes: Vec<String> = if meta.notes.is_empty() {
+    let notes: Vec<String> = if meta.localized_notes().is_empty() {
         Vec::new()
     } else {
-        meta.notes
+        meta.localized_notes()
             .iter()
             .map(|n| vars.render(n, &mut BTreeSet::new()))
             .collect()
     };
-    let template_name = meta
-        .name
-        .clone()
-        .unwrap_or_else(|| format!("文件夹模板（{folder_name}）"));
+    let template_name = meta.localized_name(&folder_name);
 
     Ok(Plan {
         template_id: id,
@@ -1229,6 +1265,16 @@ mod tests {
             binary_files: [("b.bin".to_string(), "AQID".to_string())]
                 .into_iter()
                 .collect(),
+            i18n: [(
+                "en".to_string(),
+                crate::model::LocalizedText {
+                    name: Some("Demo \"template\"".into()),
+                    description: "English demo".into(),
+                    notes: vec!["run it".into()],
+                },
+            )]
+            .into_iter()
+            .collect(),
             ..Default::default()
         };
         let s = template_to_toml(&t, None);
@@ -1236,6 +1282,10 @@ mod tests {
         assert_eq!(cfg.templates.len(), 1);
         assert_eq!(cfg.templates[0].files["a.txt"], "hello ''' world\n");
         assert_eq!(cfg.templates[0].binary_files["b.bin"], "AQID");
+        assert_eq!(
+            cfg.templates[0].i18n["en"].name.as_deref(),
+            Some("Demo \"template\"")
+        );
     }
 
     #[test]

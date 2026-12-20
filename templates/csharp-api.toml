@@ -22,6 +22,10 @@ dirs = [
   "Models",
 ]
 
+[template.i18n.en]
+name = "C# .NET Minimal API"
+description = ".NET 8 Minimal API with endpoint groups, DI services, Swagger, health checks, and record DTOs; no controller boilerplate."
+
 [template.files]
 "{{pascal}}.Api.csproj" = '''
 <Project Sdk="Microsoft.NET.Sdk.Web">

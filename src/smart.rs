@@ -281,13 +281,36 @@ fn match_str(target: &str, tok: &str) -> i32 {
     0
 }
 
+/// 汇总模板所有语言的名称与描述，保证中文界面也能用英文关键词搜到
+fn search_texts(t: &Template) -> (String, String) {
+    let mut names = vec![t.display_name().to_string()];
+    names.extend(
+        t.i18n
+            .values()
+            .filter_map(|l| l.name.as_deref())
+            .filter(|s| !s.trim().is_empty())
+            .map(str::to_string),
+    );
+    let mut descs = vec![t.description.clone()];
+    descs.extend(
+        t.i18n
+            .values()
+            .map(|l| l.description.as_str())
+            .filter(|s| !s.trim().is_empty())
+            .map(str::to_string),
+    );
+    (
+        names.join("\n").to_lowercase(),
+        descs.join("\n").to_lowercase(),
+    )
+}
+
 fn score_token(t: &Template, tok: &str) -> (i32, &'static str) {
     let id = t.id.to_lowercase();
-    let name = t.display_name().to_lowercase();
+    let (name, desc) = search_texts(t);
     let aliases: Vec<String> = t.aliases.iter().map(|a| a.to_lowercase()).collect();
     let lang = t.language.to_lowercase();
     let tags: Vec<String> = t.tags.iter().map(|s| s.to_lowercase()).collect();
-    let desc = t.description.to_lowercase();
 
     let mut best = (0i32, "");
     let consider = |score: i32, label: &'static str, best: &mut (i32, &'static str)| {
@@ -339,11 +362,10 @@ fn score_token(t: &Template, tok: &str) -> (i32, &'static str) {
 /// 不带同义词扩展的原始打分（避免递归）
 fn score_token_raw(t: &Template, tok: &str) -> (i32, &'static str) {
     let id = t.id.to_lowercase();
-    let name = t.display_name().to_lowercase();
+    let (name, desc) = search_texts(t);
     let aliases: Vec<String> = t.aliases.iter().map(|a| a.to_lowercase()).collect();
     let lang = t.language.to_lowercase();
     let tags: Vec<String> = t.tags.iter().map(|s| s.to_lowercase()).collect();
-    let desc = t.description.to_lowercase();
     let mut best = (0i32, "");
     let consider = |score: i32, label: &'static str, best: &mut (i32, &'static str)| {
         if score > best.0 {

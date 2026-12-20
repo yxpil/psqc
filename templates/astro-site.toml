@@ -21,6 +21,10 @@ dirs = [
   "src/assets",
 ]
 
+[template.i18n.en]
+name = "Astro content site"
+description = "Astro 4 site with layouts, components, content collections (Markdown blog), global styles, and a zero-JS start."
+
 [template.files]
 "package.json" = '''
 {

@@ -21,6 +21,10 @@ dirs = [
   "tests",
 ]
 
+[template.i18n.en]
+name = "Python CLI (Typer)"
+description = "Typer CLI with subcommands, argument validation, Rich output, src layout, pytest, and ruff + mypy config."
+
 [template.files]
 "pyproject.toml" = '''
 [build-system]

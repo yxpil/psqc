@@ -13,6 +13,10 @@ requires = ["python"]
 description = "Scrapy 2 爬虫工程：Item、Pipeline 落 JSONL、限速与重试、robots 遵守、示例站点可直接跑通。"
 notes = ["cd {{project_name}}", "pip install -r requirements.txt", "scrapy crawl quotes -o out/quotes.jsonl"]
 
+[template.i18n.en]
+name = "Python crawler (Scrapy)"
+description = "Scrapy 2 project with items, JSONL pipeline, rate limiting/retries, robots compliance, and a runnable sample site."
+
 [template.files]
 "scrapy.cfg" = '''
 [settings]
@@ -166,6 +170,10 @@ default_name = "ml-project"
 requires = ["python"]
 description = "PyTorch 训练工程：数据管道、模型定义、训练/验证循环、checkpoint、配置驱动的实验、pytest 形状测试。"
 notes = ["cd {{project_name}}", "pip install -e .[dev]", "python -m {{snake}}.train --config configs/base.yaml"]
+
+[template.i18n.en]
+name = "Python ML project (PyTorch)"
+description = "PyTorch training project with data pipeline, model definition, train/validation loop, checkpoints, config-driven experiments, and shape tests."
 
 [template.files]
 "pyproject.toml" = '''
@@ -457,6 +465,10 @@ requires = ["python"]
 description = "Streamlit 应用：多页面、缓存、表单与图表、主题配置，一条命令起交互式数据面板。"
 notes = ["cd {{project_name}}", "pip install -r requirements.txt", "streamlit run app.py"]
 
+[template.i18n.en]
+name = "Streamlit data app"
+description = "Streamlit app with multiple pages, caching, forms and charts, theme config, and a one-command interactive dashboard."
+
 [template.files]
 "requirements.txt" = '''
 streamlit>=1.38
@@ -597,6 +609,10 @@ default_name = "macro-lib"
 requires = ["cargo"]
 description = "过程宏 crate：派生宏 + 属性宏 + 函数宏三种形态、syn/quote 解析、trybuild 编译期测试。"
 notes = ["cd {{project_name}}", "cargo test", "cargo expand  # 需安装 cargo-expand"]
+
+[template.i18n.en]
+name = "Rust procedural macro (proc-macro)"
+description = "Proc-macro crate with derive, attribute, and function macros, syn/quote parsing, and trybuild compile-time tests."
 
 [template.files]
 "Cargo.toml" = '''

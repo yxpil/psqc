@@ -21,6 +21,10 @@ dirs = [
   "src",
 ]
 
+[template.i18n.en]
+name = "C++ Qt6 desktop app"
+description = "Qt6 Widgets app with CMake + AUTOMOC, QMainWindow and signals/slots, menus, and cross-platform packaging notes."
+
 [template.files]
 "CMakeLists.txt" = '''
 cmake_minimum_required(VERSION 3.21)

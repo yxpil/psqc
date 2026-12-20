@@ -1329,7 +1329,7 @@ fn draw_preview_pane(frame: &mut Frame, rect: Rect, st: &mut State, wide: bool) 
     ]));
     lines.push(Line::from(bold_styled(t.display_name().to_string(), TEXT)));
     lines.push(Line::from(""));
-    for l in wrap_plain(&t.description, w) {
+    for l in wrap_plain(t.localized_description(), w) {
         lines.push(Line::from(styled(l, Color::Rgb(176, 200, 205))));
     }
     lines.push(Line::from(""));
@@ -1526,9 +1526,9 @@ fn draw_options(frame: &mut Frame, area: Rect, st: &State, phase: f64) {
             },
             styled("  ", MUTED),
             if active {
-                styled(o.name.clone(), TEXT)
+                styled(o.display_name().to_string(), TEXT)
             } else {
-                styled(o.name.clone(), MUTED)
+                styled(o.display_name().to_string(), MUTED)
             },
         ];
         if o.default {
@@ -1547,10 +1547,13 @@ fn draw_options(frame: &mut Frame, area: Rect, st: &State, phase: f64) {
 
     if let Some(o) = tpl.options.get(st.option_index) {
         lines.push(Line::from(""));
-        if !o.description.is_empty() {
-            for l in wrap_plain(&o.description, area.width.saturating_sub(8) as usize)
-                .into_iter()
-                .take(3)
+        if !o.localized_description().is_empty() {
+            for l in wrap_plain(
+                o.localized_description(),
+                area.width.saturating_sub(8) as usize,
+            )
+            .into_iter()
+            .take(3)
             {
                 lines.push(Line::from(vec![
                     Span::raw("    "),
@@ -1565,7 +1568,7 @@ fn draw_options(frame: &mut Frame, area: Rect, st: &State, phase: f64) {
                 styled(o.requires.join(", "), YELLOW),
             ]));
         }
-        for note in o.notes.iter().take(2) {
+        for note in o.localized_notes().iter().take(2) {
             lines.push(Line::from(vec![
                 Span::raw("    "),
                 styled("· ", DIM_ACCENT_C),
@@ -1629,9 +1632,12 @@ fn draw_name(frame: &mut Frame, area: Rect, st: &State, phase: f64) {
                     bold_styled(t.display_name().to_string(), TEXT),
                 ]));
                 lines.push(Line::from(""));
-                for l in wrap_plain(&t.description, area.width.saturating_sub(4) as usize)
-                    .into_iter()
-                    .take(4)
+                for l in wrap_plain(
+                    t.localized_description(),
+                    area.width.saturating_sub(4) as usize,
+                )
+                .into_iter()
+                .take(4)
                 {
                     lines.push(Line::from(vec![
                         styled("  ", MUTED),

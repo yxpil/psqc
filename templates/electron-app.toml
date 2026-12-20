@@ -21,6 +21,10 @@ dirs = [
   "src/renderer/src/assets",
 ]
 
+[template.i18n.en]
+name = "Electron desktop app"
+description = "Electron main / preload / renderer layering, electron-vite hot reload, and electron-builder packaging."
+
 [template.files]
 "package.json" = '''
 {

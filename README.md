@@ -211,7 +211,47 @@ psqc --lang de list    # 单次覆盖（优先级最高）
 - **自动识别**：配置里默认 `language = "auto"`，会跟随系统语言（Windows 读 `GetUserDefaultUILanguage`，macOS / Linux 读 `LC_ALL` / `LANG`），识别不到时回退英文；`PSQC_LANG` 环境变量可覆盖。
 - **TUI 内切换**：任意界面按 `Ctrl+L` 在 10 种语言间循环，立即重绘并写回配置（底部按键栏有提示）。
 - **持久化**：`psqc lang` / `Ctrl+L` 会保留配置文件里的注释和自定义模板，只改 `[settings] language`；`--config` 指定的文件会被写回原位置。
-- **覆盖范围**：TUI 全部界面、`list` / `search` / `info` 的标签、创建摘要、下一步提示、`lang` 命令；模板名称与说明属于模板内容，保持模板作者写的语言。
+- **覆盖范围**：TUI 全部界面、`list` / `search` / `info` 的标签、创建摘要、下一步提示、`lang` 命令；模板名称与说明也支持多语言，见下节。
+
+### 模板内容多语言（`template.i18n`）
+
+模板可以在自己的 TOML 里声明任意语言的名称 / 描述 / 后续提示，不需要改程序：
+
+```toml
+[[template]]
+id = "java-web"
+name = "Java Web（Spring Boot 3 + Maven，分层架构）"
+description = "Spring Boot 3 + MyBatis + Maven 的标准分层结构……"
+notes = ["cd {{project_name}}", "mvn spring-boot:run"]
+
+[template.i18n.en]
+name = "Java Web (Spring Boot 3 + Maven, layered)"
+description = "Standard Spring Boot 3 + MyBatis + Maven layout……"
+notes = ["cd {{project_name}}", "mvn spring-boot:run"]
+```
+
+可选项同样支持：
+
+```toml
+[[template.options]]
+id = "redis"
+name = "Redis 缓存"
+description = "Spring Data Redis + StringRedisTemplate 配置"
+
+[template.options.i18n.en]
+name = "Redis cache"
+description = "Spring Data Redis + StringRedisTemplate configuration"
+notes = ["Redis enabled: connects to localhost:6379 by default"]
+```
+
+规则：
+
+- 语言代码建议用 `zh`、`en`、`ja`、`ko`、`es`、`pt`、`fr`、`de`、`ru`、`it`；也接受 `en-US` / `en_US`，会按前缀匹配到 `en`。
+- 查找顺序：精确语言 → 语言前缀 → `en` → 模板原文。没写翻译的模板保持原样，旧模板完全兼容。
+- `Ctrl+L` / `psqc lang` 切换语言后立即生效，TUI 列表、预览、`list` / `search` / `info`、JSON 输出和生成时的 `{{description}}` 都会使用当前语言。
+- 搜索会同时索引所有语言的名称与描述，所以中文界面也能用英文关键词搜到模板，反之亦然。
+- 文件夹模板可在 `.psqc.toml` 里写同样的 `[i18n.en]`，`psqc pack` 会原样写入生成的模板。
+- 内置 **154 个模板**均已补齐英文名称与描述；`notes` 未翻译时保留模板原文，不影响命令执行。
 
 ## 4. 终端体验
 
@@ -327,6 +367,11 @@ tags = ["frontend"]
 default_name = "my-app"
 description = "一句话说明"
 exclude = ["docs/**", "*.log"]   # 额外忽略
+
+[i18n.en]                        # 打包后写入 [template.i18n.en]
+name = "My template"
+description = "One-line summary"
+notes = ["npm install", "npm run dev"]
 ```
 
 4. **打包并注册成可复用模板**：

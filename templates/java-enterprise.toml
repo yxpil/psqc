@@ -21,6 +21,10 @@ dirs = [
   "app/src/main/resources/static",
 ]
 
+[template.i18n.en]
+name = "Java multi-module (Spring Boot parent)"
+description = "Maven multi-module project with parent POM version management, core domain module, executable app module, and clear inter-module dependencies."
+
 [template.files]
 "pom.xml" = '''
 <?xml version="1.0" encoding="UTF-8"?>
@@ -301,6 +305,10 @@ notes = [
 dirs = [
   "src/main/resources",
 ]
+
+[template.i18n.en]
+name = "Java library (Maven publishing)"
+description = "Publishable Java library with JUnit 5 + AssertJ, Surefire, source/javadoc plugins, and a release profile for deploy."
 
 [template.files]
 "pom.xml" = '''

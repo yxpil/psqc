@@ -13,6 +13,10 @@ requires = ["cargo", "node", "npm"]
 description = "Tauri 2 + React + TypeScript：前端 Vite、Rust 命令（greet）与权限配置，安装包体积远小于 Electron。"
 notes = ["cd {{project_name}}", "npm install", "npm run tauri dev", "打包：npm run tauri build（图标可用 npx tauri icon 生成）"]
 
+[template.i18n.en]
+name = "Tauri 2 desktop app (React + Rust)"
+description = "Tauri 2 + React + TypeScript with Vite frontend, Rust greet command, permissions config, and a much smaller installer than Electron."
+
 [template.files]
 "package.json" = '''
 {
@@ -311,6 +315,10 @@ requires = ["node", "npm"]
 description = "Manifest V3 扩展：popup 弹窗、Service Worker 后台、内容脚本、storage 计数，tsc 直接产出 dist 加载即可。"
 notes = ["cd {{project_name}}", "npm install", "npm run build", "打开 chrome://extensions → 开启开发者模式 → 加载已解压的扩展程序 → 选择本目录"]
 
+[template.i18n.en]
+name = "Chrome extension (Manifest V3 + TypeScript)"
+description = "Manifest V3 extension with popup, service worker, content script, storage counter, and tsc output ready to load."
+
 [template.files]
 "manifest.json" = '''
 {
@@ -511,6 +519,10 @@ requires = ["node", "npm"]
 description = "VS Code 扩展骨架：命令注册、选区处理、配置项、输出通道、调试配置与 vsce 打包脚本。"
 notes = ["cd {{project_name}}", "npm install", "在 VS Code 中按 F5 启动扩展开发宿主", "打包：npm run package"]
 
+[template.i18n.en]
+name = "VS Code extension (TypeScript)"
+description = "VS Code extension skeleton with command registration, selection handling, settings, output channel, debug config, and vsce packaging."
+
 [template.files]
 "package.json" = '''
 {
@@ -707,6 +719,10 @@ default_name = "obsidian-plugin"
 requires = ["node", "npm"]
 description = "Obsidian 社区插件模板：manifest、命令面板命令、设置页、常用选中文本操作、esbuild 单文件打包与热更新。"
 notes = ["cd {{project_name}}", "npm install", "npm run dev", "把整个文件夹放进 <你的仓库>/.obsidian/plugins/{{slug}} 后在 Obsidian 里启用"]
+
+[template.i18n.en]
+name = "Obsidian plugin (TypeScript + esbuild)"
+description = "Obsidian community plugin template with manifest, command palette command, settings tab, editor selections, and esbuild hot reload."
 
 [template.files]
 "manifest.json" = '''

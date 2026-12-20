@@ -14,6 +14,10 @@ requires = ["cargo", "wasm-pack", "node"]
 description = "可直接开发的 Rust/WASM 前端应用：wasm-bindgen 业务逻辑 + Vite 开发服务器 + 生产构建，附带 PWA 与 Docker 可选项。"
 notes = ["cd {{project_name}}", "npm install", "npm run dev", "npm run build"]
 
+[template.i18n.en]
+name = "Rust + WebAssembly app (wasm-bindgen + Vite)"
+description = "Ready-to-develop Rust/WASM frontend with wasm-bindgen business logic, Vite dev server, production build, and optional PWA/Docker."
+
 [template.files]
 "Cargo.toml" = '''
 [package]
@@ -357,6 +361,10 @@ requires = ["cargo", "node", "wrangler"]
 description = "Cloudflare Workers + Rust 边缘 API：健康检查、JSON 路由、CORS 可选项、KV 与 Cron 扩展示例。"
 notes = ["cd {{project_name}}", "npm install", "npm run dev", "npm run deploy"]
 
+[template.i18n.en]
+name = "Cloudflare Workers edge function (Rust)"
+description = "Cloudflare Workers + Rust edge API with health check, JSON routes, optional CORS, and KV/Cron extension examples."
+
 [template.files]
 "Cargo.toml" = '''
 [package]
@@ -559,6 +567,10 @@ default_name = "saas-api"
 requires = ["cargo", "psql", "sqlx-cli"]
 description = "生产向的多租户 SaaS 后端：Axum 路由、SQLx 迁移、租户隔离查询、统一错误、健康检查，附带 Redis / Stripe / Docker 可选项。"
 notes = ["cd {{project_name}}", "cp .env.example .env", "sqlx database create && sqlx migrate run", "cargo run"]
+
+[template.i18n.en]
+name = "SaaS multi-tenant API (Rust + Axum + PostgreSQL)"
+description = "Production-oriented multi-tenant SaaS backend with Axum routes, SQLx migrations, tenant-isolated queries, unified errors, health checks, and optional Redis/Stripe/Docker."
 
 [template.files]
 "Cargo.toml" = '''
@@ -1081,6 +1093,10 @@ default_name = "saas-dashboard"
 requires = ["node"]
 description = "SaaS 产品控制台：登录页、指标看板、租户/账单/设置页面、React Query 数据层，带 Stripe / i18n / Docker 可选项。"
 notes = ["cd {{project_name}}", "npm install", "npm run dev"]
+
+[template.i18n.en]
+name = "SaaS dashboard (React + Vite + TypeScript)"
+description = "SaaS product dashboard with login, metrics board, tenant/billing/settings pages, React Query data layer, and optional Stripe/i18n/Docker."
 
 [template.files]
 "package.json" = '''

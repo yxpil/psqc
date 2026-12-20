@@ -21,6 +21,10 @@ dirs = [
   "server/middleware",
 ]
 
+[template.i18n.en]
+name = "Nuxt 3 (Vue full-stack SSR)"
+description = "Nuxt 3 app with conventional routing, layouts, composables, Nitro server API, type checking, and ESLint."
+
 [template.files]
 "package.json" = '''
 {

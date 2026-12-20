@@ -20,6 +20,10 @@ dirs = [
   "src/lib",
 ]
 
+[template.i18n.en]
+name = "Fastify API (TypeScript)"
+description = "Fastify 4 with testable app factory, cors/sensible plugins, JSON Schema validation, and Vitest integration tests."
+
 [template.files]
 "package.json" = '''
 {

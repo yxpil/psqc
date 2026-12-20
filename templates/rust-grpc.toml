@@ -20,6 +20,10 @@ dirs = [
   "proto",
 ]
 
+[template.i18n.en]
+name = "Rust gRPC service (tonic)"
+description = "tonic 0.12 + prost with proto definitions, build.rs codegen, server implementation, and interactive client example."
+
 [template.files]
 "Cargo.toml" = '''
 [package]

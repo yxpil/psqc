@@ -18,6 +18,10 @@ requires = ["gfortran", "make"]
 description = "现代 Fortran（free-form）命令行程序：模块化源码、Makefile、断言式测试、gfortran 严格告警。"
 notes = ["cd {{project_name}}", "make", "make test", "make run"]
 
+[template.i18n.en]
+name = "Fortran scientific CLI"
+description = "Modern free-form Fortran CLI with modular sources, Makefile, assertion tests, and strict gfortran warnings."
+
 [template.files]
 "README.md" = '''
 # {{project_name}}
@@ -125,6 +129,10 @@ requires = ["cobc", "make"]
 description = "GnuCOBOL 固定格式源码、COPY 副本、顺序文件读写骨架，适合把老批处理迁到可编译的仓库里。"
 notes = ["cd {{project_name}}", "make", "./bin/{{slug}}"]
 
+[template.i18n.en]
+name = "COBOL batch program"
+description = "GnuCOBOL fixed-format sources, COPY books, and sequential file I/O skeleton for migrating legacy batch jobs into a buildable repo."
+
 [template.files]
 "README.md" = '''
 # {{project_name}}
@@ -206,6 +214,10 @@ requires = ["alr", "gnat"]
 description = "Ada 2012 命令行程序：Alire 依赖管理、GNAT 严格编译、AUnit 风格断言、可执行与库分离。"
 notes = ["cd {{project_name}}", "alr build", "alr run"]
 
+[template.i18n.en]
+name = "Ada CLI (Alire)"
+description = "Ada 2012 CLI with Alire dependency management, strict GNAT compilation, AUnit-style assertions, and separate executable/library."
+
 [template.files]
 "README.md" = '''
 # {{project_name}}
@@ -281,6 +293,10 @@ default_name = "phoenix-app"
 requires = ["elixir", "mix"]
 description = "Phoenix 风格目录：Application/Supervisor 树、Router、Controller、Ecto 配置位、ExUnit 测试。"
 notes = ["cd {{project_name}}", "mix deps.get", "mix test"]
+
+[template.i18n.en]
+name = "Elixir Phoenix Web"
+description = "Phoenix-style layout with Application/Supervisor tree, Router, Controller, Ecto config placeholders, and ExUnit tests."
 
 [template.files]
 "README.md" = '''
@@ -410,6 +426,10 @@ requires = ["erl", "rebar3"]
 description = "OTP 应用骨架：application/supervisor/gen_server、rebar3 构建、EUnit 测试。"
 notes = ["cd {{project_name}}", "rebar3 compile", "rebar3 eunit"]
 
+[template.i18n.en]
+name = "Erlang/OTP service"
+description = "OTP application skeleton with application/supervisor/gen_server, rebar3 build, and EUnit tests."
+
 [template.files]
 "README.md" = '''
 # {{project_name}}
@@ -526,6 +546,10 @@ requires = ["ghc", "cabal"]
 description = "Cabal 工程：library + executable + hspec 测试分层，-Wall 严格告警。"
 notes = ["cd {{project_name}}", "cabal update", "cabal build", "cabal test"]
 
+[template.i18n.en]
+name = "Haskell Cabal CLI"
+description = "Cabal project with library + executable + hspec test layering and -Wall strict warnings."
+
 [template.files]
 "README.md" = '''
 # {{project_name}}
@@ -631,6 +655,10 @@ requires = ["ocaml", "dune"]
 description = "Dune 工程：bin/lib/test 三分层、Alcotest 断言、opam 依赖声明。"
 notes = ["cd {{project_name}}", "opam install . --deps-only", "dune build", "dune test"]
 
+[template.i18n.en]
+name = "OCaml Dune CLI"
+description = "Dune project with bin/lib/test layering, Alcotest assertions, and opam dependency declarations."
+
 [template.files]
 "README.md" = '''
 # {{project_name}}
@@ -727,6 +755,10 @@ requires = ["dotnet"]
 description = "F# / .NET 8 控制台：Domain 模块、Either 风格结果类型、Expecto 测试位。"
 notes = ["cd {{project_name}}", "dotnet restore", "dotnet build"]
 
+[template.i18n.en]
+name = "F# console app"
+description = "F# / .NET 8 console with Domain module, Either-style result type, and Expecto test placeholders."
+
 [template.files]
 "README.md" = '''
 # {{project_name}}
@@ -801,6 +833,10 @@ default_name = "crystal-web"
 requires = ["crystal", "shards"]
 description = "Crystal + Kemal 风格 HTTP 服务：路由、健康检查、Spec 测试、shards 依赖。"
 notes = ["cd {{project_name}}", "shards install", "crystal spec"]
+
+[template.i18n.en]
+name = "Crystal Kemal Web"
+description = "Crystal + Kemal-style HTTP service with routes, health check, Spec tests, and shards dependencies."
 
 [template.files]
 "README.md" = '''
@@ -897,6 +933,10 @@ requires = ["odin"]
 description = "Odin 命令行程序：core 库分层、显式构建脚本、-vet 严格检查。"
 notes = ["cd {{project_name}}", "odin build . -out:bin/{{slug}}.exe"]
 
+[template.i18n.en]
+name = "Odin CLI"
+description = "Odin CLI program with core library layering, explicit build script, and -vet strict checks."
+
 [template.files]
 "README.md" = '''
 # {{project_name}}
@@ -971,6 +1011,10 @@ default_name = "vlang-cli"
 requires = ["v"]
 description = "V 语言命令行：v.mod 模块声明、core 包、断言测试、v -prod 构建。"
 notes = ["cd {{project_name}}", "v run src/main.v", "v test src"]
+
+[template.i18n.en]
+name = "V language CLI"
+description = "V CLI with v.mod module declaration, core package, assertion tests, and v -prod build."
 
 [template.files]
 "README.md" = '''
@@ -1047,6 +1091,10 @@ requires = ["julia"]
 description = "Julia 包式项目：Project.toml 依赖、src 模块、test/runtests.jl、脚本入口。"
 notes = ["cd {{project_name}}", "julia --project=. -e \"using Pkg; Pkg.instantiate()\"", "julia --project=. test/runtests.jl"]
 
+[template.i18n.en]
+name = "Julia computational project"
+description = "Julia package-style project with Project.toml dependencies, src module, test/runtests.jl, and script entry."
+
 [template.files]
 "README.md" = '''
 # {{project_name}}
@@ -1121,6 +1169,10 @@ default_name = "perl-app"
 requires = ["perl"]
 description = "现代 Perl：cpanfile 依赖、lib 模块、bin 入口、Test::More 测试。"
 notes = ["cd {{project_name}}", "cpanm --installdeps .", "prove -l t"]
+
+[template.i18n.en]
+name = "Perl application"
+description = "Modern Perl with cpanfile dependencies, lib modules, bin entry, and Test::More tests."
 
 [template.files]
 "README.md" = '''
@@ -1209,6 +1261,10 @@ requires = ["swipl"]
 description = "SWI-Prolog 工程：规则模块、入口脚本、plunit 测试、Makefile 检查。"
 notes = ["cd {{project_name}}", "swipl -q -t halt -s main.pl", "swipl -q -t run_tests -s tests/test_main.pl"]
 
+[template.i18n.en]
+name = "Prolog rule base"
+description = "SWI-Prolog project with rule modules, entry script, plunit tests, and Makefile checks."
+
 [template.files]
 "README.md" = '''
 # {{project_name}}
@@ -1281,6 +1337,10 @@ requires = ["racket"]
 description = "Racket 包结构：info.rkt 元数据、模块分层、rackunit 测试。"
 notes = ["cd {{project_name}}", "raco pkg install --auto --skip-installed", "raco test tests"]
 
+[template.i18n.en]
+name = "Racket program"
+description = "Racket package structure with info.rkt metadata, module layering, and rackunit tests."
+
 [template.files]
 "README.md" = '''
 # {{project_name}}
@@ -1349,6 +1409,10 @@ default_name = "tcl-app"
 requires = ["tclsh"]
 description = "Tcl 工具脚本：包化 lib、入口 main.tcl、tcltest 用例、纯标准库。"
 notes = ["cd {{project_name}}", "tclsh tests/run-tests.tcl", "tclsh main.tcl"]
+
+[template.i18n.en]
+name = "Tcl script tool"
+description = "Tcl tool script with package-style lib, main.tcl entry, tcltest cases, and standard library only."
 
 [template.files]
 "README.md" = '''
@@ -1420,6 +1484,10 @@ default_name = "d-lang"
 requires = ["dub"]
 description = "D 语言 + dub：source 分层、unittest 内建测试、-betterC 可选。"
 notes = ["cd {{project_name}}", "dub build", "dub test"]
+
+[template.i18n.en]
+name = "D language application"
+description = "D + dub project with source layering, built-in unittest, and optional -betterC."
 
 [template.files]
 "README.md" = '''
@@ -1497,6 +1565,10 @@ default_name = "scala-sbt"
 requires = ["sbt", "java"]
 description = "sbt 工程：Scala 3、main/test 分层、ScalaTest、跨版本设置。"
 notes = ["cd {{project_name}}", "sbt update", "sbt test"]
+
+[template.i18n.en]
+name = "Scala sbt application"
+description = "sbt project with Scala 3, main/test layering, ScalaTest, and cross-version settings."
 
 [template.files]
 "README.md" = '''
@@ -1578,6 +1650,10 @@ default_name = "groovy-app"
 requires = ["gradle", "java"]
 description = "Gradle + Groovy 应用：application 插件、Spock 风格测试位、Groovy 3 语法。"
 notes = ["cd {{project_name}}", "gradle build", "gradle test"]
+
+[template.i18n.en]
+name = "Groovy Gradle application"
+description = "Gradle + Groovy app with application plugin, Spock-style test placeholders, and Groovy 3 syntax."
 
 [template.files]
 "README.md" = '''
@@ -1678,6 +1754,10 @@ default_name = "solidity-contract"
 requires = ["forge"]
 description = "Foundry 工程：src/test/script 三分层、forge-std、部署脚本、fuzz 测试示例。"
 notes = ["cd {{project_name}}", "forge build", "forge test"]
+
+[template.i18n.en]
+name = "Solidity contract (Foundry)"
+description = "Foundry project with src/test/script layering, forge-std, deployment script, and fuzz test example."
 
 [template.files]
 "README.md" = '''
@@ -1808,6 +1888,10 @@ requires = ["nasm", "gcc"]
 description = "NASM x86-64 程序：Windows/Linux 双入口宏、库函数调用、Makefile 链接。"
 notes = ["cd {{project_name}}", "make", "make run"]
 
+[template.i18n.en]
+name = "x86-64 assembly (NASM)"
+description = "NASM x86-64 program with Windows/Linux dual entry macros, library calls, and Makefile linking."
+
 [template.files]
 "README.md" = '''
 # {{project_name}}
@@ -1906,6 +1990,10 @@ default_name = "vala-gtk"
 requires = ["vala", "meson", "ninja"]
 description = "Vala + GTK4 + Meson：Application/Window 分层、资源与翻译位、ninja 构建。"
 notes = ["cd {{project_name}}", "meson setup build", "ninja -C build"]
+
+[template.i18n.en]
+name = "Vala GTK application"
+description = "Vala + GTK4 + Meson with Application/Window layering, resources and translation placeholders, and ninja build."
 
 [template.files]
 "README.md" = '''

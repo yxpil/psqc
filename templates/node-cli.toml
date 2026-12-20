@@ -20,6 +20,10 @@ dirs = [
   "src/commands",
 ]
 
+[template.i18n.en]
+name = "Node CLI tool"
+description = "Node CLI with commander subcommands, tsup single-file bundle, bin field for npm link, and Vitest tests."
+
 [template.files]
 "package.json" = '''
 {

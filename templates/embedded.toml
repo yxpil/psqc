@@ -16,6 +16,10 @@ requires = ["python", "mpremote"]
 description = "MicroPython 固件工程：config.py 板型/引脚配置、boot.py 上电初始化、main.py 非阻塞主循环、mpremote 一键部署脚本。"
 notes = ["cd {{project_name}}", "python tools/deploy.py --port COM3", "mpremote connect COM3 repl"]
 
+[template.i18n.en]
+name = "MicroPython firmware (ESP32 / RP2040)"
+description = "MicroPython firmware with config.py board/pin setup, boot.py init, non-blocking main.py loop, and mpremote deploy script."
+
 [template.files]
 "README.md" = '''
 # {{project_name}}
@@ -245,6 +249,10 @@ requires = ["python"]
 description = "CircuitPython 工程：code.py 主程序、boot.py、settings.toml 配置、lib 依赖目录与串口说明。"
 notes = ["cd {{project_name}}", "python tools/check.py", "复制到 CIRCUITPY 盘符后自动运行"]
 
+[template.i18n.en]
+name = "CircuitPython firmware (Adafruit boards)"
+description = "CircuitPython project with code.py, boot.py, settings.toml, lib dependencies, and serial console notes."
+
 [template.files]
 "README.md" = '''
 # {{project_name}}
@@ -360,6 +368,10 @@ default_name = "esp-idf-app"
 requires = ["idf.py", "cmake"]
 description = "ESP-IDF 原生工程：顶层 CMake、main 组件、sdkconfig.defaults、LED 闪烁任务与芯片信息日志。"
 notes = ["cd {{project_name}}", "idf.py set-target esp32", "idf.py build", "idf.py -p COM3 flash monitor"]
+
+[template.i18n.en]
+name = "ESP-IDF firmware (C / CMake)"
+description = "Native ESP-IDF project with top-level CMake, main component, sdkconfig.defaults, LED blink task, and chip info logs."
 
 [template.files]
 "README.md" = '''
@@ -485,6 +497,10 @@ default_name = "stm32-firmware"
 requires = ["pio"]
 description = "STM32F103（Blue Pill）工程：PlatformIO + STM32Cube HAL、PC13 LED、串口重定向与 SysTick 心跳。"
 notes = ["cd {{project_name}}", "pio run", "pio run -t upload", "pio device monitor"]
+
+[template.i18n.en]
+name = "STM32 firmware (PlatformIO + HAL)"
+description = "STM32F103 Blue Pill project with PlatformIO + STM32Cube HAL, PC13 LED, UART retarget, and SysTick heartbeat."
 
 [template.files]
 "README.md" = '''
@@ -682,6 +698,10 @@ requires = ["cmake", "arm-none-eabi-gcc"]
 description = "RP2040 官方 Pico SDK 工程：CMake、板载 LED、USB 串口 stdio、按键轮询与 CMakePresets。"
 notes = ["cd {{project_name}}", "cmake -B build -DPICO_BOARD=pico", "cmake --build build -j", "把 build/{{slug}}.uf2 拖进 RPI-RP2 盘"]
 
+[template.i18n.en]
+name = "Raspberry Pi Pico firmware (Pico SDK)"
+description = "Official RP2040 Pico SDK project with CMake, onboard LED, USB serial stdio, button polling, and CMakePresets."
+
 [template.files]
 "README.md" = '''
 # {{project_name}}
@@ -818,6 +838,10 @@ requires = ["west", "cmake"]
 description = "Zephyr 应用工程：CMake + prj.conf + devicetree LED 别名，支持 native_sim 与真实开发板。"
 notes = ["cd {{project_name}}", "west build -b native_sim", "west build -t run", "west build -b nucleo_f103rb"]
 
+[template.i18n.en]
+name = "Zephyr RTOS application"
+description = "Zephyr app with CMake, prj.conf, devicetree LED aliases, and support for native_sim and real boards."
+
 [template.files]
 "README.md" = '''
 # {{project_name}}
@@ -929,6 +953,10 @@ default_name = "arduino-lib"
 requires = ["arduino-cli"]
 description = "标准 Arduino 库布局：library.properties、src 头/实现、examples/Blink、keywords.txt 与 arduino-cli 校验说明。"
 notes = ["cd {{project_name}}", "arduino-cli compile --fqbn arduino:avr:uno examples/Blink", "arduino-cli lib install --zip-path ."]
+
+[template.i18n.en]
+name = "Arduino library (library.properties)"
+description = "Standard Arduino library layout with library.properties, src headers/implementation, examples/Blink, keywords.txt, and arduino-cli checks."
 
 [template.files]
 "README.md" = '''
@@ -1084,6 +1112,10 @@ requires = ["avr-gcc", "avr-objcopy", "avrdude", "make"]
 description = "ATmega328P 裸机工程：寄存器级 GPIO、Timer0 毫秒计时、Makefile 编译/烧录/fuse，无 Arduino 依赖。"
 notes = ["cd {{project_name}}", "make", "make flash PORT=COM3", "make size"]
 
+[template.i18n.en]
+name = "AVR bare-metal firmware (ATmega328P)"
+description = "ATmega328P bare-metal project with register-level GPIO, Timer0 millis, and Makefile build/flash/fuse; no Arduino dependency."
+
 [template.files]
 "README.md" = '''
 # {{project_name}}
@@ -1211,6 +1243,10 @@ default_name = "fpga-blink"
 requires = ["yosys", "nextpnr-ice40", "iverilog", "make"]
 description = "iCE40 FPGA 工程：可综合计数器、testbench、iCEBreaker 引脚约束、yosys/nextpnr/icepack 全流程 Makefile。"
 notes = ["cd {{project_name}}", "make sim", "make", "make flash"]
+
+[template.i18n.en]
+name = "FPGA project (Verilog + iCE40)"
+description = "iCE40 FPGA project with synthesizable counter, testbench, iCEBreaker pin constraints, and a full yosys/nextpnr/icepack Makefile."
 
 [template.files]
 "README.md" = '''
@@ -1379,6 +1415,10 @@ requires = ["cargo", "probe-rs"]
 description = "Embassy 异步嵌入式工程：no_std、RP2040 GPIO、probe-rs 烧录、defmt 日志与 memory.x 链接脚本。"
 notes = ["cd {{project_name}}", "rustup target add thumbv6m-none-eabi", "cargo build --release", "cargo run --release"]
 
+[template.i18n.en]
+name = "Rust async firmware (Embassy / RP2040)"
+description = "Embassy async embedded project with no_std, RP2040 GPIO, probe-rs flashing, defmt logging, and memory.x linker script."
+
 [template.files]
 "README.md" = '''
 # {{project_name}}
@@ -1520,6 +1560,10 @@ default_name = "mcu8051"
 requires = ["sdcc", "stcgal", "make"]
 description = "51 单片机工程：SDCC 编译、STC89C52 端口闪烁、延时函数、stcgal 串口烧录与 Keil 迁移说明。"
 notes = ["cd {{project_name}}", "make", "make flash PORT=COM3", "make clean"]
+
+[template.i18n.en]
+name = "8051 microcontroller (SDCC / STC89C52)"
+description = "8051 project with SDCC build, STC89C52 port blink, delay functions, stcgal serial flashing, and Keil migration notes."
 
 [template.files]
 "README.md" = '''

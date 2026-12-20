@@ -14,6 +14,10 @@ description = "标准 Rust 二进制工程：clap 子命令、anyhow 错误、�
 notes = ["cd {{project_name}}", "cargo run -- hello --name psqc", "cargo test", "cargo build --release"]
 dirs = ["src/commands", "tests", "docs"]
 
+[template.i18n.en]
+name = "Rust CLI tool (clap + anyhow)"
+description = "Standard Rust binary project with clap subcommands, anyhow errors, modular commands directory, unit tests, rustfmt/clippy, and release profile."
+
 [template.files]
 "Cargo.toml" = '''
 [package]
@@ -204,6 +208,10 @@ requires = ["cargo"]
 description = "可发布的 Rust 库骨架：thiserror 错误类型、模块化核心逻辑、examples、criterion 基准与集成测试。"
 notes = ["cd {{project_name}}", "cargo test", "cargo run --example basic", "cargo doc --open"]
 dirs = ["src/core", "tests", "examples", "benches"]
+
+[template.i18n.en]
+name = "Rust library (lib + examples + bench)"
+description = "Publishable Rust library skeleton with thiserror types, modular core logic, examples, criterion benchmarks, and integration tests."
 
 [template.files]
 "Cargo.toml" = '''
@@ -399,6 +407,10 @@ description = "Cargo workspace 结构：crates/core 库 + crates/cli 可执行�
 notes = ["cd {{project_name}}", "cargo run -p {{slug}}-cli", "cargo test --workspace"]
 dirs = ["crates/core/src", "crates/cli/src", "docs"]
 
+[template.i18n.en]
+name = "Rust workspace (multi-crate repo)"
+description = "Cargo workspace with crates/core library + crates/cli executable, shared dependency versions and lint config; suits medium/large projects."
+
 [template.files]
 "Cargo.toml" = '''
 [workspace]
@@ -531,6 +543,10 @@ requires = ["cargo"]
 description = "Axum 0.7 + Tokio 的异步服务骨架：路由分层、共享状态、统一错误类型、tracing 日志、CORS、健康检查、Docker 构建。"
 notes = ["cd {{project_name}}", "cargo run", "curl http://127.0.0.1:3000/health"]
 dirs = ["src/routes", "tests", "migrations"]
+
+[template.i18n.en]
+name = "Rust web service (Axum + Tokio)"
+description = "Axum 0.7 + Tokio async service skeleton with layered routes, shared state, unified error type, tracing, CORS, health checks, and Docker build."
 
 [template.files]
 "Cargo.toml" = '''

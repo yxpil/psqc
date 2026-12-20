@@ -19,6 +19,10 @@ dirs = [
   "assets",
 ]
 
+[template.i18n.en]
+name = "Rust desktop app (egui)"
+description = "eframe/egui desktop app with state struct + update loop, menu, counter example, and native window config."
+
 [template.files]
 "Cargo.toml" = '''
 [package]

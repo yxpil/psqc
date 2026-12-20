@@ -90,8 +90,8 @@ impl Vars {
         put("timestamp", timestamp);
         put("template", tpl.id.clone());
         // 工程描述：--desc 或 --var description=... 可覆盖，默认用模板自带的描述
-        put("description", tpl.description.clone());
-        put("desc", tpl.description.clone());
+        put("description", tpl.localized_description().to_string());
+        put("desc", tpl.localized_description().to_string());
 
         for (k, v) in extra {
             if k.trim().is_empty() {

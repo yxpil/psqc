@@ -14,6 +14,10 @@ requires = ["nvcc", "cmake"]
 description = "CUDA C++ 工程：CMake 原生 CUDA 语言支持、向量加法核函数、错误检查宏、可选 CPU 参考实现。"
 notes = ["cd {{project_name}}", "cmake -B build -DCMAKE_BUILD_TYPE=Release", "cmake --build build -j", "./build/{{slug}}"]
 
+[template.i18n.en]
+name = "CUDA compute project (CMake)"
+description = "CUDA C++ project with native CMake CUDA support, vector-add kernel, error-check macros, and optional CPU reference."
+
 [template.files]
 "README.md" = '''
 # {{project_name}}
@@ -170,6 +174,10 @@ requires = ["Rscript", "R"]
 description = "标准 R 包骨架：DESCRIPTION、NAMESPACE、R/ 源码、testthat 测试、roxygen 注释与 R CMD check 工作流。"
 notes = ["cd {{project_name}}", "Rscript -e 'devtools::load_all()'", "R CMD build .", "R CMD check --no-manual {{snake}}_{{version}}.tar.gz"]
 
+[template.i18n.en]
+name = "R package (testthat)"
+description = "Standard R package with DESCRIPTION, NAMESPACE, R/ sources, testthat tests, roxygen docs, and R CMD check workflow."
+
 [template.files]
 "README.md" = '''
 # {{project_name}}
@@ -299,6 +307,10 @@ requires = ["clojure", "java"]
 description = "Clojure CLI 工程：deps.edn 依赖与 alias、-main 入口、cognitect test-runner 测试、uberjar 构建说明。"
 notes = ["cd {{project_name}}", "clojure -M -m {{snake}}.core", "clojure -X:test"]
 
+[template.i18n.en]
+name = "Clojure app (deps.edn)"
+description = "Clojure CLI project with deps.edn aliases, -main entry, cognitect test-runner, and uberjar build notes."
+
 [template.files]
 "README.md" = '''
 # {{project_name}}
@@ -405,6 +417,10 @@ default_name = "bash-cli"
 requires = ["bash", "bats"]
 description = "可发布的 Bash 命令行工具：严格模式、参数解析、日志分级、子命令、bats 测试与 make install。"
 notes = ["cd {{project_name}}", "make test", "./bin/{{slug}} --help", "make install PREFIX=$HOME/.local"]
+
+[template.i18n.en]
+name = "Bash CLI tool (bats tests)"
+description = "Publishable Bash CLI with strict mode, argument parsing, log levels, subcommands, bats tests, and make install."
 
 [template.files]
 "README.md" = '''
@@ -659,6 +675,10 @@ requires = ["pwsh"]
 description = "标准 PowerShell 模块：psd1 清单、psm1 加载器、Public/Private 分层、Pester 5 测试与打包脚本。"
 notes = ["cd {{project_name}}", "pwsh -NoProfile -Command \"Invoke-Pester\"", "pwsh -File build.ps1"]
 
+[template.i18n.en]
+name = "PowerShell module (Pester tests)"
+description = "Standard PowerShell module with psd1 manifest, psm1 loader, Public/Private layering, Pester 5 tests, and packaging script."
+
 [template.files]
 "README.md" = '''
 # {{project_name}}
@@ -835,6 +855,10 @@ default_name = "wp-plugin"
 requires = ["php", "wp"]
 description = "WordPress 插件骨架：插件头、激活/停用钩子、设置页、短代码、后台资源加载、uninstall 与 readme.txt。"
 notes = ["cd {{project_name}}", "wp plugin activate {{slug}}", "wp server"]
+
+[template.i18n.en]
+name = "WordPress plugin"
+description = "WordPress plugin skeleton with plugin header, activation/deactivation hooks, settings page, shortcode, admin assets, uninstall, and readme.txt."
 
 [template.files]
 "README.md" = '''
@@ -1096,6 +1120,10 @@ requires = ["blender"]
 description = "Blender 4.x 插件：bl_info 元数据、Operator、Panel、属性组与打包 zip 脚本，可在偏好设置里直接安装。"
 notes = ["cd {{project_name}}", "python tools/package.py", "Blender → 编辑 → 偏好设置 → 插件 → 安装 {{slug}}.zip"]
 
+[template.i18n.en]
+name = "Blender add-on (Python)"
+description = "Blender 4.x add-on with bl_info metadata, operator, panel, property group, and zip packaging; installable from preferences."
+
 [template.files]
 "README.md" = '''
 # {{project_name}}
@@ -1319,6 +1347,10 @@ requires = ["python"]
 description = "Gradio 机器学习演示：Blocks 布局、输入校验、队列、主题定制与 Hugging Face Space 部署说明。"
 notes = ["cd {{project_name}}", "python -m venv .venv", "pip install -r requirements.txt", "python app.py"]
 
+[template.i18n.en]
+name = "Gradio app (Python)"
+description = "Gradio ML demo with Blocks layout, input validation, queue, theme customization, and Hugging Face Space deployment notes."
+
 [template.files]
 "README.md" = '''
 # {{project_name}}
@@ -1431,6 +1463,10 @@ default_name = "helm-chart"
 requires = ["helm"]
 description = "Helm v3 Chart：values 可配置、Deployment/Service/Ingress、helpers、NOTES 与 helm lint 说明。"
 notes = ["cd {{project_name}}", "helm lint .", "helm template demo .", "helm install demo . --namespace default"]
+
+[template.i18n.en]
+name = "Helm chart (Kubernetes)"
+description = "Helm v3 chart with configurable values, Deployment/Service/Ingress, helpers, NOTES, and helm lint instructions."
 
 [template.files]
 "README.md" = '''
@@ -1678,6 +1714,10 @@ requires = ["ansible-playbook"]
 description = "标准 Ansible Role 布局：tasks/handlers/defaults/vars/meta/templates，附测试 playbook 与 ansible-lint 配置。"
 notes = ["cd {{project_name}}", "ansible-playbook tests/test.yml --check", "ansible-lint"]
 
+[template.i18n.en]
+name = "Ansible role"
+description = "Standard Ansible role layout with tasks/handlers/defaults/vars/meta/templates, test playbook, and ansible-lint config."
+
 [template.files]
 "README.md" = '''
 # {{project_name}}
@@ -1861,6 +1901,10 @@ requires = ["latexmk", "xelatex"]
 description = "中文论文骨架：ctexart、封面信息、分章文件、bib 参考文献、latexmk 一键编译与清理规则。"
 notes = ["cd {{project_name}}", "make", "make clean"]
 
+[template.i18n.en]
+name = "LaTeX paper (XeLaTeX)"
+description = "Chinese paper skeleton with ctexart, cover info, chapter files, BibTeX references, latexmk build, and cleanup rules."
+
 [template.files]
 "README.md" = '''
 # {{project_name}}
@@ -2042,6 +2086,10 @@ default_name = "typst-doc"
 requires = ["typst"]
 description = "Typst 文档工程：模板函数、封面、章节、代码块、参考文献与 typst watch 预览流程。"
 notes = ["cd {{project_name}}", "typst compile main.typ", "typst watch main.typ"]
+
+[template.i18n.en]
+name = "Typst document"
+description = "Typst document project with template functions, cover, chapters, code blocks, bibliography, and typst watch preview."
 
 [template.files]
 "README.md" = '''

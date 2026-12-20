@@ -20,6 +20,10 @@ dirs = [
   "src/common",
 ]
 
+[template.i18n.en]
+name = "NestJS 10 (modular API)"
+description = "NestJS 10 with module/controller/service layering, DTO validation, global prefix, health checks, and Jest tests."
+
 [template.files]
 "package.json" = '''
 {

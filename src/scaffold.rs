@@ -215,14 +215,14 @@ impl Plan {
         }
 
         let notes = tpl
-            .notes
+            .localized_notes()
             .iter()
             .map(|n| vars.render(n, &mut BTreeSet::new()))
-            .chain(
-                chosen
+            .chain(chosen.iter().flat_map(|o| {
+                o.localized_notes()
                     .iter()
-                    .flat_map(|o| o.notes.iter().map(|n| vars.render(n, &mut BTreeSet::new()))),
-            )
+                    .map(|n| vars.render(n, &mut BTreeSet::new()))
+            }))
             .collect();
 
         Ok(Self {

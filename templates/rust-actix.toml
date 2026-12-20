@@ -20,6 +20,10 @@ dirs = [
   "tests",
 ]
 
+[template.i18n.en]
+name = "Rust Actix Web service"
+description = "Actix Web 4 with lib + bin layering for integration tests, shared state, structured logging, graceful shutdown, and CORS."
+
 [template.files]
 "Cargo.toml" = '''
 [package]

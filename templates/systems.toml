@@ -13,6 +13,10 @@ requires = ["cargo", "node"]
 description = "wasm-bindgen 库模板：导出函数与结构体（Counter）、原生单元测试、wasm-pack 构建脚本与一个可直接打开的演示页。"
 notes = ["cd {{project_name}}", "cargo test（原生逻辑测试）", "npm run build（需要 wasm-pack：cargo install wasm-pack）", "npx serve . 后打开 index.html"]
 
+[template.i18n.en]
+name = "Rust → WebAssembly (wasm-bindgen + Vite demo)"
+description = "wasm-bindgen library template with exported functions and Counter struct, native unit tests, wasm-pack build script, and a ready demo page."
+
 [template.files]
 "Cargo.toml" = '''
 [package]
@@ -241,6 +245,10 @@ requires = ["pio"]
 description = "ESP32 固件工程：platformio.ini、板载 LED 闪烁 + 串口遥测、配置头文件、lib/test 目录与上传/监视说明。"
 notes = ["cd {{project_name}}", "pio run", "pio run -t upload", "pio device monitor"]
 
+[template.i18n.en]
+name = "PlatformIO ESP32 firmware (Arduino framework)"
+description = "ESP32 firmware with platformio.ini, onboard LED blink + serial telemetry, config header, lib/test directories, and upload/monitor notes."
+
 [template.files]
 "platformio.ini" = '''
 ; PlatformIO 工程配置
@@ -373,6 +381,10 @@ requires = ["arduino-cli"]
 description = "Arduino IDE 草图：主 .ino 文件名与工程同名、config.h 参数集中、非阻塞 millis 闪烁与串口心跳，复制到 Arduino IDE 即可编译。"
 notes = ["用 Arduino IDE 打开本目录（草图文件名 {{slug}}.ino 与文件夹同名）", "选择开发板与端口后点击「上传」", "串口监视器波特率 115200"]
 
+[template.i18n.en]
+name = "Arduino sketch (C++)"
+description = "Arduino IDE sketch with .ino name matching the project, centralized config.h, non-blocking millis blink, and serial heartbeat; copy into Arduino IDE."
+
 [template.files]
 "{{slug}}.ino" = '''
 /*
@@ -457,6 +469,10 @@ default_name = "zig-cli"
 requires = ["zig"]
 description = "Zig 0.13+ 命令行工程：build.zig 含 run / test 步骤、参数解析模块、彩色帮助输出与单元测试。"
 notes = ["cd {{project_name}}", "zig build run -- --name Zig", "zig build test"]
+
+[template.i18n.en]
+name = "Zig CLI tool"
+description = "Zig 0.13+ CLI project with build.zig run/test steps, argument parsing module, colored help output, and unit tests."
 
 [template.files]
 "build.zig" = '''
@@ -647,6 +663,10 @@ default_name = "nim-cli"
 requires = ["nim"]
 description = "Nim 2 命令行工程：.nimble 包描述、std/parseopt 参数解析、可测试的 cli 模块与 unittest 用例。"
 notes = ["cd {{project_name}}", "nimble run", "nimble test"]
+
+[template.i18n.en]
+name = "Nim CLI tool"
+description = "Nim 2 CLI project with .nimble package description, std/parseopt argument parsing, testable cli module, and unittest cases."
 
 [template.files]
 "{{slug}}.nimble" = '''

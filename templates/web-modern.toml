@@ -13,6 +13,10 @@ requires = ["node", "npm"]
 description = "SolidJS 细粒度响应式 SPA：Vite、TypeScript 严格模式、路由占位、Signal 状态示例与组件目录。"
 notes = ["cd {{project_name}}", "npm install", "npm run dev"]
 
+[template.i18n.en]
+name = "SolidJS + Vite + TypeScript"
+description = "SolidJS fine-grained reactive SPA with Vite, strict TypeScript, routing placeholder, Signal state example, and component directories."
+
 [template.files]
 "package.json" = '''
 {
@@ -239,6 +243,10 @@ default_name = "remix-app"
 requires = ["node", "npm"]
 description = "Remix 2 + Vite 全栈：根布局、Index 路由、loader / action、资源路由（/api/health），SSR 开箱即用。"
 notes = ["cd {{project_name}}", "npm install", "npm run dev"]
+
+[template.i18n.en]
+name = "Remix (React Router-style full stack)"
+description = "Remix 2 + Vite full stack with root layout, index route, loaders/actions, resource route (/api/health), and SSR out of the box."
 
 [template.files]
 "package.json" = '''
@@ -522,6 +530,10 @@ requires = ["node", "npm"]
 description = "Qwik 客户端应用：$ 延迟加载、component$、Signal 状态，Vite 驱动，npm run dev 即用。"
 notes = ["cd {{project_name}}", "npm install", "npm run dev"]
 
+[template.i18n.en]
+name = "Qwik + Vite (resumable SSR framework)"
+description = "Qwik client app with $ lazy loading, component$, Signal state, Vite-driven dev, and npm run dev."
+
 [template.files]
 "package.json" = '''
 {
@@ -664,6 +676,10 @@ default_name = "three-scene"
 requires = ["node", "npm"]
 description = "Three.js 启动场景：渲染器、透视相机、光照、旋转几何体、响应式尺寸与 resize 清理，含地面网格。"
 notes = ["cd {{project_name}}", "npm install", "npm run dev"]
+
+[template.i18n.en]
+name = "Three.js 3D scene (Vite + TS)"
+description = "Three.js starter scene with renderer, perspective camera, lighting, rotating geometry, responsive sizing/resize cleanup, and ground grid."
 
 [template.files]
 "package.json" = '''
@@ -851,6 +867,10 @@ default_name = "ui-lib"
 requires = ["node", "npm"]
 description = "React 组件库工程：Vite library 模式产出 ESM/CJS、Storybook 8 文档、Vitest + Testing Library 测试、类型声明。"
 notes = ["cd {{project_name}}", "npm install", "npm run storybook", "npm test"]
+
+[template.i18n.en]
+name = "React component library (Vite library mode + Storybook + Vitest)"
+description = "React component library project with Vite library mode ESM/CJS output, Storybook 8 docs, Vitest + Testing Library, and type declarations."
 
 [template.files]
 "package.json" = '''
@@ -1091,6 +1111,10 @@ default_name = "graphql-api"
 requires = ["node", "npm"]
 description = "Apollo Server 4 独立服务：SDL 类型定义、resolver 分层、内存数据仓库、分页与输入校验、健康查询。"
 notes = ["cd {{project_name}}", "npm install", "npm run dev", "打开 http://localhost:4000 使用 Apollo Sandbox"]
+
+[template.i18n.en]
+name = "GraphQL API (Apollo Server 4 + TypeScript)"
+description = "Apollo Server 4 standalone service with SDL type definitions, layered resolvers, in-memory repository, pagination/input validation, and health query."
 
 [template.files]
 "package.json" = '''

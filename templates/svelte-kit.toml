@@ -21,6 +21,10 @@ dirs = [
   "src/lib",
 ]
 
+[template.i18n.en]
+name = "SvelteKit (Svelte + Vite)"
+description = "SvelteKit app with file routing, layouts, form actions, +server.ts endpoints, and svelte-check."
+
 [template.files]
 "package.json" = '''
 {

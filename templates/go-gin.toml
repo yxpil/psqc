@@ -23,6 +23,10 @@ dirs = [
   "internal/config",
 ]
 
+[template.i18n.en]
+name = "Go Gin backend API"
+description = "Gin service with route groups, handler/service layering, request-ID middleware, config, graceful shutdown, Dockerfile, and tests."
+
 [template.files]
 "go.mod" = '''
 module github.com/{{author_slug}}/{{slug}}

@@ -22,6 +22,10 @@ dirs = [
   "docs/reference",
 ]
 
+[template.i18n.en]
+name = "VitePress docs site"
+description = "VitePress site with nav/sidebar, dark mode, local search, GitHub link, and static hosting deployment."
+
 [template.files]
 "package.json" = '''
 {

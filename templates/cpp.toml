@@ -19,6 +19,10 @@ notes = [
 ]
 dirs = ["include/{{snake}}", "src", "tests", "cmake", "docs"]
 
+[template.i18n.en]
+name = "C++ (CMake + CTest + strict warnings)"
+description = "CMake 3.20+ project with include/src separation, library and executable targets, CTest, warning/sanitizer switches, and clang-format."
+
 [template.files]
 "CMakeLists.txt" = '''
 cmake_minimum_required(VERSION 3.20)

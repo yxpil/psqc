@@ -13,6 +13,10 @@ requires = ["node", "npm"]
 description = "Express + Socket.IO：类型化事件、房间广播、在线人数、内置网页客户端、断线重连提示。"
 notes = ["cd {{project_name}}", "npm install", "npm run dev"]
 
+[template.i18n.en]
+name = "Node realtime service (Socket.IO)"
+description = "Express + Socket.IO with typed events, room broadcasts, online count, built-in web client, and reconnect notices."
+
 [template.files]
 "package.json" = '''
 {
@@ -271,6 +275,10 @@ default_name = "queue-worker"
 requires = ["node", "npm", "docker"]
 description = "BullMQ + Redis：生产者、Worker、失败重试、延迟任务、并发控制、本地 docker-compose 起 Redis。"
 notes = ["cd {{project_name}}", "npm install", "docker compose up -d redis", "npm run dev"]
+
+[template.i18n.en]
+name = "Node queue worker (BullMQ)"
+description = "BullMQ + Redis with producer, worker, retries, delayed jobs, concurrency control, and local docker-compose Redis."
 
 [template.files]
 "package.json" = '''

@@ -13,6 +13,10 @@ requires = ["godot"]
 description = "Godot 4 2D 小游戏骨架：玩家移动、可收集金币、全局计分 Autoload、像素风配置，用 Godot 打开即可运行。"
 notes = ["用 Godot 4.3+ 导入本目录的 project.godot", "按 F5 运行，方向键 / WASD 移动方块吃金币"]
 
+[template.i18n.en]
+name = "Godot 4 game (GDScript)"
+description = "Godot 4 2D mini-game with player movement, collectible coins, global score autoload, and pixel-art config; open in Godot and run."
+
 [template.files]
 "project.godot" = '''
 ; Engine configuration file.
@@ -198,6 +202,10 @@ requires = ["love"]
 description = "LÖVE 11 游戏骨架：玩家移动、金币收集、渐变背景、计分与模块拆分，安装 LÖVE 后拖入即可运行。"
 notes = ["安装 LÖVE 11.x 后：love .（或把本目录拖到 love.exe 上）"]
 
+[template.i18n.en]
+name = "LÖVE (Love2D) game (Lua)"
+description = "LÖVE 11 game skeleton with player movement, coin collection, gradient background, score, and module split; drag into LÖVE to run."
+
 [template.files]
 "conf.lua" = '''
 function love.conf(t)
@@ -378,6 +386,10 @@ default_name = "pygame-game"
 requires = ["python"]
 description = "Pygame 2D 模板：Game 类主循环、Player 可测试的移动逻辑、金币与 HUD、pytest 单元测试，uv/pip 均可安装。"
 notes = ["cd {{project_name}}", "python -m venv .venv 并激活（Windows 用 .venv/Scripts/activate）", "pip install -e .[dev]", "python main.py"]
+
+[template.i18n.en]
+name = "Pygame 2D game (Python)"
+description = "Pygame 2D template with Game main loop, testable Player movement, coins and HUD, pytest unit tests, and uv/pip install."
 
 [template.files]
 "pyproject.toml" = '''
@@ -623,6 +635,10 @@ requires = ["cmake"]
 description = "C++17 + raylib 5：CMake FetchContent 自动拉取依赖，Game 类封装更新/绘制，玩家移动、金币与计分。"
 notes = ["cd {{project_name}}", "cmake -B build", "cmake --build build --config Release", "运行 build/Release/{{slug}}.exe（或 build/{{slug}}）"]
 
+[template.i18n.en]
+name = "raylib C++ game (CMake)"
+description = "C++17 + raylib 5 with CMake FetchContent, Game class update/draw, player movement, coins, and score."
+
 [template.files]
 "CMakeLists.txt" = '''
 cmake_minimum_required(VERSION 3.20)
@@ -813,6 +829,10 @@ default_name = "bevy-game"
 requires = ["cargo"]
 description = "Bevy 0.15 2D 最小可玩模板：ECS 组件、系统调度（移动 / 碰撞 / 重生金币）、窗口配置与计分打印。"
 notes = ["cd {{project_name}}", "cargo run", "首次编译 Bevy 需要几分钟，之后增量编译很快"]
+
+[template.i18n.en]
+name = "Bevy game (Rust ECS)"
+description = "Bevy 0.15 minimal playable 2D template with ECS components, movement/collision/coin-respawn systems, window config, and score printing."
 
 [template.files]
 "Cargo.toml" = '''

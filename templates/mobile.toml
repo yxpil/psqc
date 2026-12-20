@@ -13,6 +13,10 @@ requires = ["wechat-devtools"]
 description = "原生微信小程序骨架：app 配置、首页与关于页、request 封装、全局样式与 Sitemap，导入微信开发者工具即可预览。"
 notes = ["用微信开发者工具导入本目录（AppID 可先选测试号）", "修改 project.config.json 里的 appid 为你的小程序 AppID"]
 
+[template.i18n.en]
+name = "WeChat Mini Program (native JS)"
+description = "Native WeChat Mini Program skeleton with app config, home/about pages, request wrapper, global styles, and sitemap; open in DevTools."
+
 [template.files]
 "project.config.json" = '''
 {
@@ -279,6 +283,10 @@ default_name = "uni-app"
 requires = ["node", "npm"]
 description = "uni-app Vue3 + TS + Vite：一份代码发布 H5 / 微信小程序 / App，含 pages.json 路由、条件编译示例与 Counter 组件。"
 notes = ["cd {{project_name}}", "npm install", "npm run dev:h5", "微信小程序：npm run dev:mp-weixin 后用开发者工具导入 dist/dev/mp-weixin"]
+
+[template.i18n.en]
+name = "uni-app (Vue 3 + Vite, multi-platform)"
+description = "uni-app Vue 3 + TS + Vite: one codebase for H5 / WeChat Mini Program / App, with pages.json routing, conditional compilation, and a Counter component."
 
 [template.files]
 "package.json" = '''
@@ -589,6 +597,10 @@ requires = ["node", "npm"]
 description = "Expo 托管的 React Native 应用：TypeScript、主题 token、组件拆分、计数器与状态演示，扫码即可在手机上预览。"
 notes = ["cd {{project_name}}", "npm install", "npx expo start"]
 
+[template.i18n.en]
+name = "React Native (Expo + TypeScript)"
+description = "Expo-managed React Native app with TypeScript, theme tokens, component split, counter/state demo, and QR-code preview."
+
 [template.files]
 "package.json" = '''
 {
@@ -807,6 +819,10 @@ requires = ["flutter"]
 description = "Flutter 3 应用：Material 3 深色/浅色主题、首页与计数器组件、单元/组件测试、flutter_lints 严格分析。"
 notes = ["cd {{project_name}}", "flutter pub get", "flutter run", "flutter test"]
 
+[template.i18n.en]
+name = "Flutter app (Material 3)"
+description = "Flutter 3 app with Material 3 light/dark themes, home and counter widgets, unit/widget tests, and strict flutter_lints."
+
 [template.files]
 "pubspec.yaml" = '''
 name: {{snake}}
@@ -1016,6 +1032,10 @@ default_name = "android-app"
 requires = ["java", "gradle"]
 description = "Android 原生工程（Gradle Kotlin DSL + Compose BOM）：Material 3 主题、状态计数示例、版本目录之外的最小可读配置。"
 notes = ["用 Android Studio 打开本目录（首次同步会下载 Gradle 与依赖）", "命令行：gradle assembleDebug（需设置 ANDROID_HOME）"]
+
+[template.i18n.en]
+name = "Android Kotlin + Jetpack Compose"
+description = "Native Android project (Gradle Kotlin DSL + Compose BOM) with Material 3 theme, counter state demo, and minimal readable config."
 
 [template.files]
 "settings.gradle.kts" = '''
@@ -1290,6 +1310,10 @@ default_name = "SwiftUIApp"
 requires = ["swift"]
 description = "SwiftUI 应用源码骨架：@main App、ContentView、Observable 模型与 XCTest，可用 SwiftPM 在 macOS 直接 swift run。"
 notes = ["cd {{project_name}}", "swift run", "swift test"]
+
+[template.i18n.en]
+name = "SwiftUI app (Swift Package)"
+description = "SwiftUI app source skeleton with @main App, ContentView, Observable model, and XCTest; runs with swift run via SwiftPM on macOS."
 
 [template.files]
 "Package.swift" = '''

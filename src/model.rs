@@ -95,11 +95,95 @@ pub struct Template {
     /// 二进制文件：相对路径 -> base64（由 `psqc pack --binary` 生成）
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub binary_files: BTreeMap<String, String>,
+    /// 模板文案的多语言覆盖：语言代码 -> 名称 / 描述 / 提示
+    ///
+    /// ```toml
+    /// [template.i18n.en]
+    /// name = "Spring Boot Web"
+    /// description = "..."
+    /// notes = ["mvn spring-boot:run"]
+    /// ```
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub i18n: BTreeMap<String, LocalizedText>,
+}
+
+/// 模板 / 可选项的本地化文案；缺省字段回退到模板自身的默认文案
+#[derive(Debug, Clone, Default, Deserialize, Serialize)]
+#[serde(default)]
+pub struct LocalizedText {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub description: String,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub notes: Vec<String>,
+}
+
+impl LocalizedText {
+    pub fn is_empty(&self) -> bool {
+        self.name
+            .as_deref()
+            .map(|s| s.trim().is_empty())
+            .unwrap_or(true)
+            && self.description.trim().is_empty()
+            && self.notes.is_empty()
+    }
+}
+
+/// 按当前界面语言在 `i18n` 表里找文案；支持 `en` / `en-US` / `en_US` 互相匹配
+pub(crate) fn localized_entry<'a>(
+    map: &'a BTreeMap<String, LocalizedText>,
+    lang: &str,
+) -> Option<&'a LocalizedText> {
+    let key = lang.trim().to_ascii_lowercase().replace('_', "-");
+    if key.is_empty() {
+        return None;
+    }
+    if let Some(v) = map.get(&key) {
+        return Some(v);
+    }
+    let base = key.split('-').next().unwrap_or("");
+    if let Some(v) = map.get(base) {
+        return Some(v);
+    }
+    if let Some((_, v)) = map.iter().find(|(k, _)| {
+        let k = k.trim().to_ascii_lowercase().replace('_', "-");
+        k.split('-').next() == Some(base)
+    }) {
+        return Some(v);
+    }
+    // 模板原文通常是中文：中文界面优先显示原文，其他语言才回退英文
+    if base != "en" && base != "zh" {
+        if let Some(v) = map.get("en") {
+            return Some(v);
+        }
+    }
+    None
 }
 
 impl Template {
     pub fn display_name(&self) -> &str {
-        self.name.as_deref().unwrap_or(&self.id)
+        localized_entry(&self.i18n, crate::i18n::current().code())
+            .and_then(|l| l.name.as_deref())
+            .filter(|s| !s.trim().is_empty())
+            .or(self.name.as_deref())
+            .unwrap_or(&self.id)
+    }
+
+    /// 当前界面语言下的描述；没有对应翻译时回退模板默认描述
+    pub fn localized_description(&self) -> &str {
+        localized_entry(&self.i18n, crate::i18n::current().code())
+            .map(|l| l.description.as_str())
+            .filter(|s| !s.trim().is_empty())
+            .unwrap_or(&self.description)
+    }
+
+    /// 当前界面语言下的后续提示；没有对应翻译时回退模板默认提示
+    pub fn localized_notes(&self) -> &[String] {
+        localized_entry(&self.i18n, crate::i18n::current().code())
+            .map(|l| l.notes.as_slice())
+            .filter(|n| !n.is_empty())
+            .unwrap_or(&self.notes)
     }
 
     pub fn option(&self, id: &str) -> Option<&TemplateOption> {
@@ -132,15 +216,36 @@ pub struct TemplateOption {
     /// 往已有文件里插入片段：路径 -> { marker, content }
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub append: BTreeMap<String, AppendPatch>,
+    /// 可选项文案的多语言覆盖
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub i18n: BTreeMap<String, LocalizedText>,
 }
 
 impl TemplateOption {
     pub fn display_name(&self) -> &str {
-        if self.name.is_empty() {
-            &self.id
-        } else {
-            &self.name
-        }
+        localized_entry(&self.i18n, crate::i18n::current().code())
+            .and_then(|l| l.name.as_deref())
+            .filter(|s| !s.trim().is_empty())
+            .or(if self.name.is_empty() {
+                None
+            } else {
+                Some(self.name.as_str())
+            })
+            .unwrap_or(&self.id)
+    }
+
+    pub fn localized_description(&self) -> &str {
+        localized_entry(&self.i18n, crate::i18n::current().code())
+            .map(|l| l.description.as_str())
+            .filter(|s| !s.trim().is_empty())
+            .unwrap_or(&self.description)
+    }
+
+    pub fn localized_notes(&self) -> &[String] {
+        localized_entry(&self.i18n, crate::i18n::current().code())
+            .map(|l| l.notes.as_slice())
+            .filter(|n| !n.is_empty())
+            .unwrap_or(&self.notes)
     }
 }
 
@@ -198,5 +303,71 @@ impl Defaults {
             gitkeep: s.gitkeep.unwrap_or(true),
             output_dir: PathBuf::from(s.output_dir.clone().unwrap_or_else(|| ".".into())),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn localized_language_fallback() {
+        let mut map = BTreeMap::new();
+        map.insert(
+            "en".to_string(),
+            LocalizedText {
+                name: Some("English name".into()),
+                description: "English desc".into(),
+                notes: vec!["npm run dev".into()],
+            },
+        );
+        assert_eq!(
+            localized_entry(&map, "en-US").unwrap().name.as_deref(),
+            Some("English name")
+        );
+        assert_eq!(
+            localized_entry(&map, "EN_us").unwrap().description,
+            "English desc"
+        );
+        // 没翻译的语言回退英文，再回退模板原字段
+        assert_eq!(
+            localized_entry(&map, "ja").unwrap().name.as_deref(),
+            Some("English name")
+        );
+        assert!(localized_entry(&BTreeMap::new(), "en").is_none());
+    }
+
+    #[test]
+    fn parses_template_and_option_i18n() {
+        let cfg: Config = toml::from_str(
+            r#"
+[[template]]
+id = "java-web"
+name = "Java Web"
+description = "中文描述"
+
+[template.i18n.en]
+name = "Java Web"
+description = "English description"
+notes = ["mvn spring-boot:run"]
+
+[template.i18n.ja]
+name = "Java Web（日本語）"
+
+[[template.options]]
+id = "redis"
+name = "Redis 缓存"
+
+[template.options.i18n.en]
+name = "Redis cache"
+description = "Enable Redis"
+"#,
+        )
+        .unwrap();
+        let t = &cfg.templates[0];
+        assert_eq!(t.i18n["en"].name.as_deref(), Some("Java Web"));
+        assert_eq!(t.i18n["en"].notes, vec!["mvn spring-boot:run"]);
+        assert_eq!(t.options[0].i18n["en"].name.as_deref(), Some("Redis cache"));
+        assert_eq!(t.options[0].i18n["en"].description, "Enable Redis");
     }
 }

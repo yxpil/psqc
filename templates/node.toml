@@ -14,6 +14,11 @@ description = "Express 4 + TS 生产级骨架：路由/控制器/服务/仓储�
 notes = ["cd {{project_name}}", "npm install", "npm run dev", "curl http://localhost:3000/api/health"]
 dirs = ["src/models", "src/repositories", "logs", "tests"]
 
+[template.i18n.en]
+name = "Node.js + Express + TypeScript (layered API)"
+description = "Production-grade Express 4 + TypeScript skeleton with layered routes/controllers/services/repositories, unified error handling, validation, logging, health checks, Vitest, and Dockerfile."
+notes = ["cd {{project_name}}", "npm install", "npm run dev", "curl http://localhost:3000/api/health"]
+
 [template.files]
 "package.json" = '''
 {
@@ -393,6 +398,11 @@ description = "不引入 TypeScript 的极简 Express 结构，用 ESM + nodemon
 notes = ["cd {{project_name}}", "npm install", "npm run dev"]
 dirs = ["src/routes", "src/controllers", "src/middlewares", "public"]
 
+[template.i18n.en]
+name = "Node.js + Express (lightweight JavaScript)"
+description = "Minimal Express layout without TypeScript, using ESM + nodemon; suited to script-style services and small tool backends."
+notes = ["cd {{project_name}}", "npm install", "npm run dev"]
+
 [template.files]
 "package.json" = '''
 {
@@ -507,6 +517,11 @@ requires = ["node", "npm"]
 description = "可发布的 TypeScript 库骨架：ESM/CJS 双产物、类型声明、vitest 单测、导出约定。"
 notes = ["npm install", "npm run build", "npm test"]
 dirs = ["src/core", "tests"]
+
+[template.i18n.en]
+name = "TypeScript library (tsup + Vitest)"
+description = "Publishable TypeScript library skeleton with dual ESM/CJS output, type declarations, Vitest tests, and export conventions."
+notes = ["npm install", "npm run build", "npm test"]
 
 [template.files]
 "package.json" = '''

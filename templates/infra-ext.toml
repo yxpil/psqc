@@ -13,6 +13,10 @@ requires = ["docker"]
 description = "Compose 全栈：Node 应用 + PostgreSQL + Redis + Nginx 反代，健康检查、数据卷、开发/生产两套配置。"
 notes = ["cd {{project_name}}", "docker compose up -d", "docker compose logs -f app"]
 
+[template.i18n.en]
+name = "Docker Compose full stack"
+description = "Compose stack with Node app + PostgreSQL + Redis + Nginx reverse proxy, health checks, volumes, and dev/prod configs."
+
 [template.files]
 "docker-compose.yml" = '''
 # 开发用：源码挂载 + 热更新
@@ -310,6 +314,10 @@ requires = ["terraform"]
 description = "Terraform 1.6+：provider 版本锁定、变量与校验、S3 私有桶示例、输出、fmt/validate 的 Makefile。"
 notes = ["cd {{project_name}}", "terraform init", "terraform plan", "terraform apply"]
 
+[template.i18n.en]
+name = "Terraform infrastructure"
+description = "Terraform 1.6+ with locked provider versions, variables and validation, private S3 bucket example, outputs, and fmt/validate Makefile."
+
 [template.files]
 "versions.tf" = '''
 terraform {
@@ -525,6 +533,10 @@ default_name = "k8s-app"
 requires = ["kubectl"]
 description = "Kustomize 多环境：base 部署/服务，overlays 分 dev/prod 打补丁，探针、资源限制、滚动更新齐备。"
 notes = ["cd {{project_name}}", "kubectl apply -k overlays/dev", "kubectl -n {{slug}} get pods -w"]
+
+[template.i18n.en]
+name = "Kubernetes Kustomize"
+description = "Kustomize multi-environment setup with base deployment/service, dev/prod overlays, probes, resource limits, and rolling updates."
 
 [template.files]
 "base/kustomization.yaml" = '''

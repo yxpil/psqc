@@ -13,6 +13,10 @@ requires = ["java", "mvn"]
 description = "Quarkus 3：RESTEasy Reactive + Jackson、开发模式热重载、GraalVM 原生可执行、JUnit5 测试。"
 notes = ["cd {{project_name}}", "mvn quarkus:dev", "curl http://localhost:8080/hello"]
 
+[template.i18n.en]
+name = "Java Quarkus service"
+description = "Quarkus 3 with RESTEasy Reactive + Jackson, dev-mode hot reload, GraalVM native executable, and JUnit 5 tests."
+
 [template.files]
 "pom.xml" = '''
 <?xml version="1.0" encoding="UTF-8"?>
@@ -197,6 +201,10 @@ requires = ["java", "mvn"]
 description = "JavaFX 21 桌面程序：代码构建界面、FXML 可选、javafx-maven-plugin 一键运行、跨平台打包提示。"
 notes = ["cd {{project_name}}", "mvn javafx:run"]
 
+[template.i18n.en]
+name = "JavaFX desktop app"
+description = "JavaFX 21 desktop app with code-built UI, optional FXML, one-command javafx-maven-plugin run, and cross-platform packaging notes."
+
 [template.files]
 "pom.xml" = '''
 <?xml version="1.0" encoding="UTF-8"?>
@@ -340,6 +348,10 @@ default_name = "greeter"
 requires = ["go"]
 description = "Go gRPC：proto 定义 + protoc 生成脚本、服务端与客户端、健康检查、Makefile 一键生成。"
 notes = ["cd {{project_name}}", "make proto", "go run ./cmd/server"]
+
+[template.i18n.en]
+name = "Go gRPC service"
+description = "Go gRPC with proto definitions, protoc generation script, server and client, health checks, and Makefile automation."
 
 [template.files]
 "go.mod" = '''
@@ -528,6 +540,10 @@ default_name = "echo-api"
 requires = ["go"]
 description = "Echo 4 服务：路由分组、中间件、参数绑定与校验、统一错误处理、优雅退出、Dockerfile。"
 notes = ["cd {{project_name}}", "go mod tidy", "go run ."]
+
+[template.i18n.en]
+name = "Go Echo backend"
+description = "Echo 4 service with route groups, middleware, binding and validation, unified errors, graceful shutdown, and Dockerfile."
 
 [template.files]
 "go.mod" = '''

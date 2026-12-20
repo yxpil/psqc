@@ -13,6 +13,10 @@ requires = ["bun"]
 description = "Bun 原生服务器 + Elysia：路由插件、服务层、Elysia t 校验、bun test 测试用例，启动只需 bun run dev。"
 notes = ["cd {{project_name}}", "bun install", "bun run dev", "curl http://localhost:3000/api/health"]
 
+[template.i18n.en]
+name = "Bun + Elysia API"
+description = "Bun native server + Elysia with route plugins, service layer, Elysia t validation, bun tests, and bun run dev."
+
 [template.files]
 "package.json" = '''
 {
@@ -258,6 +262,10 @@ requires = ["node", "npm"]
 description = "边缘函数模板：Hono 路由、KV 风格环境变量绑定、Wrangler 配置、Vitest 单元测试，wrangler deploy 一键上线。"
 notes = ["cd {{project_name}}", "npm install", "npm run dev", "部署：npm run deploy（需先 npx wrangler login）"]
 
+[template.i18n.en]
+name = "Cloudflare Workers (Hono + Wrangler)"
+description = "Edge function template with Hono routes, KV-style bindings, Wrangler config, Vitest tests, and one-command deploy."
+
 [template.files]
 "package.json" = '''
 {
@@ -467,6 +475,10 @@ default_name = "turbo-repo"
 requires = ["node", "pnpm"]
 description = "pnpm + Turborepo 单仓：apps/web（Vite React）、apps/api（Node HTTP）、packages/ui 共享组件库，任务依赖与缓存开箱配置。"
 notes = ["cd {{project_name}}", "pnpm install", "pnpm dev", "pnpm build"]
+
+[template.i18n.en]
+name = "Turborepo monorepo (pnpm workspace)"
+description = "pnpm + Turborepo repo with apps/web (Vite React), apps/api (Node HTTP), shared packages/ui, task dependencies, and caching."
 
 [template.files]
 "package.json" = '''
@@ -832,6 +844,10 @@ notes = [
   "已有仓库可直接补齐：psqc sync github-actions --dir <仓库路径>",
   "如项目不是 Node，可删掉 ci.yml 里的 npm 步骤，换成 python/ruby 片段（README 内有示例）",
 ]
+
+[template.i18n.en]
+name = "GitHub Actions workflows (CI / release / bots)"
+description = "Ready-to-use .github setup: Node CI (lint/test/build), tag releases, Dependabot, PR template, and issue forms; also syncable via psqc sync."
 
 [template.files]
 ".github/workflows/ci.yml" = '''

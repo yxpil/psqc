@@ -20,6 +20,10 @@ dirs = [
   "src/lib",
 ]
 
+[template.i18n.en]
+name = "Hono API (edge runtime)"
+description = "Hono 4 with route groups, middleware (logger/cors), typed bindings, Wrangler dev/deploy, and Vitest tests."
+
 [template.files]
 "package.json" = '''
 {

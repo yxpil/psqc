@@ -22,6 +22,10 @@ dirs = [
   "app/widgets",
 ]
 
+[template.i18n.en]
+name = "PySide6 desktop app"
+description = "PySide6 desktop app with QMainWindow + layouts + signals/slots, menu bar, offscreen smoke test, and pyproject entry point."
+
 [template.files]
 "pyproject.toml" = '''
 [build-system]

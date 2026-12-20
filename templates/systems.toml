@@ -369,7 +369,7 @@ language = "Arduino"
 aliases = ["arduino", "ino", "avr"]
 tags = ["embedded", "arduino", "cpp", "hardware", "iot"]
 default_name = "arduino-sketch"
-requires = []
+requires = ["arduino-cli"]
 description = "Arduino IDE 草图：主 .ino 文件名与工程同名、config.h 参数集中、非阻塞 millis 闪烁与串口心跳，复制到 Arduino IDE 即可编译。"
 notes = ["用 Arduino IDE 打开本目录（草图文件名 {{slug}}.ino 与文件夹同名）", "选择开发板与端口后点击「上传」", "串口监视器波特率 115200"]
 

@@ -23,6 +23,10 @@ output_dir = "."
 # 界面语言：auto（跟随系统）/ zh / en / ja / ko / es / pt / fr / de / ru / it
 language = "auto"
 
+# 依赖目录：仓库根目录的 dependencies.toml（编译进 exe）
+# 每个工具记录 name / version / purpose / url 以及 winget、brew、apt、pip、cargo、npm 等安装方式。
+# 模板里只写 requires = ["node", "npm"]；`psqc deps <模板>` 会显示完整获取方式。
+
 # ---------------------------------------------------------------------
 # 自定义模板示例：取消注释后 `psqc notes` 即可创建
 # 字段说明：

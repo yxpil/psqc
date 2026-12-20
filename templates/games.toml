@@ -9,7 +9,7 @@ language = "GDScript"
 aliases = ["godot", "gdscript", "godot4"]
 tags = ["game", "godot", "gdscript", "2d", "gamedev"]
 default_name = "godot-game"
-requires = []
+requires = ["godot"]
 description = "Godot 4 2D 小游戏骨架：玩家移动、可收集金币、全局计分 Autoload、像素风配置，用 Godot 打开即可运行。"
 notes = ["用 Godot 4.3+ 导入本目录的 project.godot", "按 F5 运行，方向键 / WASD 移动方块吃金币"]
 
@@ -194,7 +194,7 @@ language = "Lua"
 aliases = ["love2d", "love", "lua-game"]
 tags = ["game", "lua", "love2d", "2d", "gamedev"]
 default_name = "love2d-game"
-requires = []
+requires = ["love"]
 description = "LÖVE 11 游戏骨架：玩家移动、金币收集、渐变背景、计分与模块拆分，安装 LÖVE 后拖入即可运行。"
 notes = ["安装 LÖVE 11.x 后：love .（或把本目录拖到 love.exe 上）"]
 

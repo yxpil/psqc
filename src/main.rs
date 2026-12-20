@@ -4,6 +4,7 @@ mod i18n;
 mod anim;
 mod cli;
 mod config;
+mod deps;
 mod folder;
 mod history;
 mod model;
@@ -44,6 +45,9 @@ const SUBCOMMANDS: &[&str] = &[
     "search",
     "find",
     "info",
+    "deps",
+    "dep",
+    "dependencies",
     "ui",
     "pick",
     "tui",
@@ -224,6 +228,7 @@ fn run(cli: Cli, loaded: &config::Loaded, ui: &Ui, animate: bool) -> Result<i32>
         Some(Cmd::List(args)) => cmd_list(cfg, args, ui),
         Some(Cmd::Search(args)) => cmd_search(cfg, args, ui),
         Some(Cmd::Info { template, json }) => cmd_info(cfg, &defaults, &template, json, ui),
+        Some(Cmd::Deps(args)) => cmd_deps(cfg, args, ui),
         Some(Cmd::Ui(args)) => cmd_ui(cfg, &defaults, args, ui, animate, loaded.source.clone()),
         Some(Cmd::Pack(args)) => cmd_pack(cfg, loaded, args, ui),
         Some(Cmd::Sync(args)) => cmd_sync(cfg, &defaults, args, ui, animate),
@@ -1216,6 +1221,126 @@ fn cmd_search(cfg: &Config, args: SearchArgs, ui: &Ui) -> Result<i32> {
 
 // ---------------------------------------------------------------- info
 
+fn cmd_deps(cfg: &Config, args: cli::DepsArgs, ui: &Ui) -> Result<i32> {
+    let mut tools: BTreeSet<String> = BTreeSet::new();
+    let mut title = "全部模板依赖".to_string();
+    if let Some(key) = &args.template {
+        let tpl = smart::resolve(cfg, key)?.tpl.clone();
+        title = format!("{} · {}", tpl.display_name(), tpl.id);
+        tools.extend(tpl.requires.iter().cloned());
+    } else if args.all {
+        tools.extend(deps::catalog().all().map(|d| d.tool.clone()));
+    } else {
+        for t in &cfg.templates {
+            tools.extend(t.requires.iter().cloned());
+        }
+    }
+
+    let mut rows: Vec<serde_json::Value> = Vec::new();
+    let mut rendered = Vec::new();
+    for tool in &tools {
+        let dep = deps::get(tool);
+        let installed = probe(tool, probe_args(tool));
+        if args.missing && installed.is_some() {
+            continue;
+        }
+        let current = pkg::plan(tool).map(|(m, p)| format!("{} · {}", m.name(), m.command(&p)));
+        let summary = dep.map(deps::install_summary).unwrap_or_else(|| "未登记".to_string());
+        rendered.push((tool.clone(), dep, installed.clone(), current.clone(), summary.clone()));
+        rows.push(serde_json::json!({
+            "tool": tool,
+            "name": dep.map(|d| d.name.clone()).unwrap_or_else(|| tool.clone()),
+            "version": dep.map(|d| d.version.clone()).unwrap_or_default(),
+            "purpose": dep.map(|d| d.purpose.clone()).unwrap_or_default(),
+            "url": dep.map(|d| d.url.clone()).unwrap_or_default(),
+            "installed": installed,
+            "command": current,
+            "install": summary,
+        }));
+    }
+
+    if args.json {
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&serde_json::json!({
+                "title": title,
+                "count": rows.len(),
+                "dependencies": rows,
+            }))?
+        );
+        return Ok(0);
+    }
+
+    if args.write {
+        let path = std::env::current_dir()?.join("DEPENDENCIES.md");
+        let mut md = format!("# 依赖清单 · {title}\n\n");
+        md.push_str("> 由 `psqc deps --write` 生成；安装命令按平台列出，任选其一。\n\n");
+        md.push_str("| 工具 | 版本 | 用途 | 获取方式 | 官网 |\n| --- | --- | --- | --- | --- |\n");
+        for (tool, dep, _, _, summary) in &rendered {
+            let (name, ver, purpose, url) = match dep {
+                Some(d) => (d.name.clone(), d.version.clone(), d.purpose.clone(), d.url.clone()),
+                None => (tool.clone(), String::new(), String::new(), String::new()),
+            };
+            md.push_str(&format!(
+                "| `{tool}` | {} | {} | {} | {} |\n",
+                if ver.is_empty() { "—".into() } else { ver },
+                if purpose.is_empty() { "—".into() } else { purpose.replace('|', "\\|") },
+                summary.replace('|', "\\|"),
+                if url.is_empty() { "—".into() } else { url.clone() },
+            ));
+            let _ = name;
+        }
+        std::fs::write(&path, md)?;
+        println!("  {} {}", ui.ok("已写入"), path.display());
+        return Ok(0);
+    }
+
+    println!();
+    println!("  {}  {}", ui.accent_bold(&title), ui.dim(&format!("· {} 项", rendered.len())));
+    println!("  {}", ui.rule(82));
+    if rendered.is_empty() {
+        println!("  {}", ui.dim("没有需要额外安装的依赖"));
+    }
+    for (tool, dep, installed, current, summary) in &rendered {
+        let name = dep.map(|d| d.name.as_str()).unwrap_or(tool.as_str());
+        let ver = dep.map(|d| d.version.as_str()).unwrap_or("");
+        let mark = if installed.is_some() { ui.ok("●") } else { ui.warn("○") };
+        println!(
+            "  {mark} {}  {}",
+            ui::pad(tool, 18),
+            ui.bold(name)
+        );
+        let mut meta = Vec::new();
+        if !ver.is_empty() {
+            meta.push(format!("版本 {ver}"));
+        }
+        if !dep.map(|d| d.purpose.is_empty()).unwrap_or(true) {
+            meta.push(dep.unwrap().purpose.clone());
+        }
+        if let Some(v) = installed {
+            meta.push(format!("本机 {v}"));
+        } else {
+            meta.push("未安装".to_string());
+        }
+        println!("      {}", ui.dim(&meta.join(" · ")));
+        if let Some(cmd) = current {
+            println!("      {} {}", ui.dim("安装："), ui.accent(cmd));
+        } else {
+            println!("      {} {}", ui.dim("安装："), ui.dim(summary));
+        }
+        if let Some(d) = dep {
+            if !d.url.is_empty() {
+                println!("      {} {}", ui.dim("官网："), ui.dim(&d.url));
+            }
+            if !d.manual.is_empty() {
+                println!("      {} {}", ui.dim("说明："), ui.dim(&d.manual));
+            }
+        }
+        println!();
+    }
+    Ok(0)
+}
+
 fn cmd_info(cfg: &Config, defaults: &Defaults, key: &str, json: bool, ui: &Ui) -> Result<i32> {
     let cwd = std::env::current_dir()?;
     let mut source_label: Option<String> = None;
@@ -1244,6 +1369,21 @@ fn cmd_info(cfg: &Config, defaults: &Defaults, key: &str, json: bool, ui: &Ui) -
                 })
             })
             .collect();
+        let dep_rows: Vec<serde_json::Value> = tpl
+            .requires
+            .iter()
+            .map(|tool| match deps::get(tool) {
+                Some(d) => serde_json::json!({
+                    "tool": tool,
+                    "name": d.name,
+                    "version": d.version,
+                    "purpose": d.purpose,
+                    "url": d.url,
+                    "install": deps::install_commands(d),
+                }),
+                None => serde_json::json!({"tool": tool, "name": tool, "url": "", "install": []}),
+            })
+            .collect();
         let out = serde_json::json!({
             "id": tpl.id,
             "name": tpl.display_name(),
@@ -1253,6 +1393,7 @@ fn cmd_info(cfg: &Config, defaults: &Defaults, key: &str, json: bool, ui: &Ui) -
             "description": tpl.description,
             "default_name": tpl.default_name,
             "requires": tpl.requires,
+            "dependencies": dep_rows,
             "file_count": tpl.files.len() + tpl.binary_files.len(),
             "dir_count": tpl.dirs.len(),
             "notes": tpl.notes,
@@ -1286,6 +1427,32 @@ fn cmd_info(cfg: &Config, defaults: &Defaults, key: &str, json: bool, ui: &Ui) -
     row(i18n::t("tui.tags"), tpl.tags.join(", "), ui);
     row(i18n::t("tui.default_name"), tpl.default_name.clone().unwrap_or_default(), ui);
     row(i18n::t("tui.requires"), tpl.requires.join(", "), ui);
+    if !tpl.requires.is_empty() {
+        println!();
+        println!("  {}", ui.accent_bold(i18n::t("info.deps")));
+        for tool in &tpl.requires {
+            match deps::get(tool) {
+                Some(d) => {
+                    let mut head = d.name.clone();
+                    if !d.version.is_empty() {
+                        head.push_str(&format!("  {}", d.version));
+                    }
+                    println!("   {}  {}", ui.ok("●"), ui.bold(&head));
+                    if !d.purpose.is_empty() {
+                        println!("      {}", ui.dim(&d.purpose));
+                    }
+                    println!("      {} {}", ui.dim("安装："), ui.dim(&deps::install_summary(d)));
+                    if !d.url.is_empty() {
+                        println!("      {} {}", ui.dim("官网："), ui.dim(&d.url));
+                    }
+                    if !d.manual.is_empty() {
+                        println!("      {} {}", ui.dim("说明："), ui.dim(&d.manual));
+                    }
+                }
+                None => println!("   {}  {}  {}", ui.warn("○"), ui.bold(tool), ui.dim("未登记获取方式")),
+            }
+        }
+    }
     row(
         i18n::t("info.scale_label"),
         i18n::tf(
@@ -2022,6 +2189,16 @@ fn cmd_doctor(cfg: &Config, json: bool, fix: bool, ui: &Ui) -> Result<i32> {
                 "  {}",
                 ui.warn(&format!("缺 {tool}：{}{}", show.join(", "), more))
             );
+            if let Some(d) = deps::get(tool) {
+                println!(
+                    "      {} {}",
+                    ui.dim("获取："),
+                    ui.dim(&deps::install_summary(d))
+                );
+                if !d.url.is_empty() {
+                    println!("      {} {}", ui.dim("官网："), ui.dim(&d.url));
+                }
+            }
         }
     }
     println!();

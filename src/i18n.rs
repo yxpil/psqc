@@ -1196,6 +1196,19 @@ static TABLE: &[Entry] = &[
         "File: {f} / cartelle vuote: {d}"
     ),
     e!(
+        "info.deps",
+        "依赖与获取方式",
+        "Dependencies",
+        "依存関係と入手方法",
+        "의존성 및 설치",
+        "Dependencias",
+        "Dependências",
+        "Dépendances",
+        "Abhängigkeiten",
+        "Зависимости",
+        "Dipendenze"
+    ),
+    e!(
         "info.structure",
         "结构预览",
         "Structure",

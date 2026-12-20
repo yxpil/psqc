@@ -84,6 +84,7 @@ psqc completions bash > /etc/bash_completion.d/psqc
 | `psqc list [--tag x] [--language Java] [--search kw] [--json]` | 列出模板 |
 | `psqc search <关键词…> [-n N] [--json]`（别名 `find`） | 智能搜索：中文同义词、子序列模糊、拼写容错、按相关度排序 |
 | `psqc info <模板\|文件夹> [--json]` | 模板详情：目录树、变量、依赖、后续命令 |
+| `psqc deps [模板] [--all] [--missing] [--write] [--json]`（别名 `dep`） | 依赖目录：版本、用途、官网、各平台安装命令；`--write` 生成 `DEPENDENCIES.md` |
 | `psqc pack <文件夹> [-o out.toml] [--id x] [-r] [--binary]` | 把文件夹打包成模板 TOML，`-r` 注册到用户模板库 |
 | `psqc run <模板> [-d 目录] [--dev] [--all]` | 在已有工程里执行该模板的「下一步」：装依赖、起服务，受阻时说明原因 |
 | `pack` 的同义写法：`psqc case <文件夹> -r` / `psqc save <文件夹> -r` | 把文件夹作为「结构案例」注册进模板库，之后 `psqc <id> 名字` 直接克隆 |
@@ -324,6 +325,35 @@ psqc my-template shop                # 注册后即可像内置模板一样使�
 ## 7. 内置模板（150 个）
 
 > 生成永远不需要工具链（纯文本落盘）；只有 `composer` / `bundle` / `swift build` / `terraform` / `kubectl` / `docker compose` 这些运行步骤需要对应环境，`psqc doctor` 会列出本机缺什么。
+
+### 依赖目录（`dependencies.toml`）
+
+所有模板只写 `requires = ["node", "npm"]`，具体「是什么、要什么版本、去哪儿下载、各平台怎么装」统一放在仓库根目录的 `dependencies.toml`（编译进 exe）。目前收录 **126 个工具**，包括运行时、编译器、交叉工具链、模拟器和冷门语言。
+
+```toml
+[[dependency]]
+tool = "node"
+name = "Node.js"
+version = ">=20"
+purpose = "用于 React / Vue / Node API 等模板"
+url = "https://nodejs.org/"
+winget = "OpenJS.NodeJS.LTS"
+brew = "node"
+apt = "nodejs"
+# pip / cargo / npm 生态也可以写；没有包名的写 manual
+```
+
+常用命令：
+
+```bash
+psqc deps java-web          # 这个模板需要什么、本机有没有、怎么装
+psqc deps --missing         # 只看当前机器缺的
+psqc deps --all             # 连未被模板引用的条目一起看
+psqc deps java-web --write  # 在当前目录生成 DEPENDENCIES.md
+psqc doctor                 # 按模板汇总缺什么，并给出获取方式
+```
+
+`psqc pkg <工具>` 和 `doctor --fix` 会优先按 `dependencies.toml` 里的包名调用本机包管理器；没有对应包的冷门工具会显示官网和手动安装说明。
 
 ### 后端 / API 服务
 

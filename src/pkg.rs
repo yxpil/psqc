@@ -195,149 +195,9 @@ pub fn describe_managers() -> String {
     list.iter().map(|m| m.name()).collect::<Vec<_>>().join(" / ")
 }
 
-/// 工具 → 包名映射表
-struct Row {
-    tool: &'static str,
-    winget: &'static str,
-    choco: &'static str,
-    scoop: &'static str,
-    brew: &'static str,
-    apt: &'static str,
-    dnf: &'static str,
-    pacman: &'static str,
-    apk: &'static str,
-}
-
-const ROWS: &[Row] = &[
-    // ---- 基础运行时 ----
-    Row { tool: "node", winget: "OpenJS.NodeJS.LTS", choco: "nodejs-lts", scoop: "nodejs-lts", brew: "node", apt: "nodejs", dnf: "nodejs", pacman: "nodejs", apk: "nodejs" },
-    Row { tool: "npm", winget: "OpenJS.NodeJS.LTS", choco: "nodejs-lts", scoop: "nodejs-lts", brew: "node", apt: "npm", dnf: "npm", pacman: "npm", apk: "npm" },
-    Row { tool: "npx", winget: "OpenJS.NodeJS.LTS", choco: "nodejs-lts", scoop: "nodejs-lts", brew: "node", apt: "npm", dnf: "npm", pacman: "npm", apk: "npm" },
-    Row { tool: "pnpm", winget: "pnpm.pnpm", choco: "pnpm", scoop: "pnpm", brew: "pnpm", apt: "", dnf: "", pacman: "pnpm", apk: "" },
-    Row { tool: "yarn", winget: "Yarn.Yarn", choco: "yarn", scoop: "yarn", brew: "yarn", apt: "yarnpkg", dnf: "", pacman: "yarn", apk: "" },
-    Row { tool: "bun", winget: "Oven-sh.Bun", choco: "", scoop: "bun", brew: "oven-sh/bun/bun", apt: "", dnf: "", pacman: "bun-bin", apk: "" },
-    Row { tool: "deno", winget: "DenoLand.Deno", choco: "deno", scoop: "deno", brew: "deno", apt: "", dnf: "", pacman: "deno", apk: "" },
-    Row { tool: "python", winget: "Python.Python.3.12", choco: "python", scoop: "python", brew: "python@3.12", apt: "python3", dnf: "python3", pacman: "python", apk: "python3" },
-    Row { tool: "python3", winget: "Python.Python.3.12", choco: "python", scoop: "python", brew: "python@3.12", apt: "python3", dnf: "python3", pacman: "python", apk: "python3" },
-    Row { tool: "py", winget: "Python.Python.3.12", choco: "python", scoop: "python", brew: "python@3.12", apt: "python3", dnf: "python3", pacman: "python", apk: "python3" },
-    Row { tool: "pip", winget: "Python.Python.3.12", choco: "python", scoop: "python", brew: "python@3.12", apt: "python3-pip", dnf: "python3-pip", pacman: "python-pip", apk: "py3-pip" },
-    Row { tool: "pip3", winget: "Python.Python.3.12", choco: "python", scoop: "python", brew: "python@3.12", apt: "python3-pip", dnf: "python3-pip", pacman: "python-pip", apk: "py3-pip" },
-    Row { tool: "cargo", winget: "Rustlang.Rustup", choco: "rustup.install", scoop: "rustup", brew: "rustup", apt: "cargo", dnf: "cargo", pacman: "rustup", apk: "cargo" },
-    Row { tool: "rustc", winget: "Rustlang.Rustup", choco: "rustup.install", scoop: "rustup", brew: "rustup", apt: "rustc", dnf: "rust", pacman: "rustup", apk: "rust" },
-    Row { tool: "rustup", winget: "Rustlang.Rustup", choco: "rustup.install", scoop: "rustup", brew: "rustup", apt: "rustup", dnf: "rustup", pacman: "rustup", apk: "rustup" },
-    Row { tool: "go", winget: "GoLang.Go", choco: "golang", scoop: "go", brew: "go", apt: "golang-go", dnf: "golang", pacman: "go", apk: "go" },
-    Row { tool: "java", winget: "EclipseAdoptium.Temurin.21.JDK", choco: "temurin21", scoop: "temurin21-jdk", brew: "temurin", apt: "openjdk-21-jdk", dnf: "java-21-openjdk-devel", pacman: "jdk-openjdk", apk: "openjdk21" },
-    Row { tool: "mvn", winget: "Apache.Maven", choco: "maven", scoop: "maven", brew: "maven", apt: "maven", dnf: "maven", pacman: "maven", apk: "maven" },
-    Row { tool: "gradle", winget: "Gradle.Gradle", choco: "gradle", scoop: "gradle", brew: "gradle", apt: "gradle", dnf: "gradle", pacman: "gradle", apk: "" },
-    Row { tool: "dotnet", winget: "Microsoft.DotNet.SDK.8", choco: "dotnet-sdk", scoop: "dotnet-sdk", brew: "dotnet", apt: "dotnet-sdk-8.0", dnf: "dotnet-sdk-8.0", pacman: "dotnet-sdk", apk: "dotnet8-sdk" },
-    Row { tool: "php", winget: "PHP.PHP", choco: "php", scoop: "php", brew: "php", apt: "php", dnf: "php", pacman: "php", apk: "php83" },
-    Row { tool: "composer", winget: "Composer.Composer", choco: "composer", scoop: "composer", brew: "composer", apt: "composer", dnf: "composer", pacman: "composer", apk: "" },
-    Row { tool: "ruby", winget: "RubyInstallerTeam.Ruby.3.3", choco: "ruby", scoop: "ruby", brew: "ruby", apt: "ruby-full", dnf: "ruby", pacman: "ruby", apk: "ruby" },
-    Row { tool: "git", winget: "Git.Git", choco: "git", scoop: "git", brew: "git", apt: "git", dnf: "git", pacman: "git", apk: "git" },
-    Row { tool: "gh", winget: "GitHub.cli", choco: "gh", scoop: "gh", brew: "gh", apt: "gh", dnf: "gh", pacman: "github-cli", apk: "github-cli" },
-    // ---- 构建 / 运维 ----
-    Row { tool: "cmake", winget: "Kitware.CMake", choco: "cmake", scoop: "cmake", brew: "cmake", apt: "cmake", dnf: "cmake", pacman: "cmake", apk: "cmake" },
-    Row { tool: "ninja", winget: "Ninja-build.Ninja", choco: "ninja", scoop: "ninja", brew: "ninja", apt: "ninja-build", dnf: "ninja-build", pacman: "ninja", apk: "ninja" },
-    Row { tool: "make", winget: "GnuWin32.Make", choco: "make", scoop: "make", brew: "make", apt: "build-essential", dnf: "make", pacman: "make", apk: "make" },
-    Row { tool: "docker", winget: "Docker.DockerDesktop", choco: "docker-desktop", scoop: "", brew: "cask:docker", apt: "docker.io", dnf: "docker", pacman: "docker", apk: "docker" },
-    Row { tool: "kubectl", winget: "Kubernetes.kubectl", choco: "kubernetes-cli", scoop: "kubectl", brew: "kubernetes-cli", apt: "", dnf: "", pacman: "kubectl", apk: "kubectl" },
-    Row { tool: "helm", winget: "Helm.Helm", choco: "kubernetes-helm", scoop: "helm", brew: "helm", apt: "", dnf: "", pacman: "helm", apk: "helm" },
-    Row { tool: "terraform", winget: "Hashicorp.Terraform", choco: "terraform", scoop: "terraform", brew: "terraform", apt: "", dnf: "terraform", pacman: "terraform", apk: "terraform" },
-    Row { tool: "zig", winget: "zig.zig", choco: "zig", scoop: "zig", brew: "zig", apt: "", dnf: "", pacman: "zig", apk: "zig" },
-    Row { tool: "godot", winget: "GodotEngine.GodotEngine", choco: "godot", scoop: "godot", brew: "cask:godot", apt: "", dnf: "", pacman: "godot", apk: "" },
-    Row { tool: "flutter", winget: "Google.Flutter", choco: "", scoop: "flutter", brew: "cask:flutter", apt: "", dnf: "", pacman: "flutter", apk: "" },
-    Row { tool: "dart", winget: "Google.DartSDK", choco: "dart-sdk", scoop: "dart", brew: "dart", apt: "", dnf: "", pacman: "dart", apk: "" },
-    // ---- 偏门语言 ----
-    Row { tool: "lua", winget: "DEVCOM.Lua", choco: "lua", scoop: "lua", brew: "lua", apt: "lua5.4", dnf: "lua", pacman: "lua", apk: "lua5.4" },
-    Row { tool: "perl", winget: "StrawberryPerl.StrawberryPerl", choco: "strawberryperl", scoop: "perl", brew: "perl", apt: "perl", dnf: "perl", pacman: "perl", apk: "perl" },
-    Row { tool: "r", winget: "RProject.R", choco: "r.project", scoop: "r", brew: "r", apt: "r-base", dnf: "R", pacman: "r", apk: "R" },
-    Row { tool: "julia", winget: "JulienNeuhart.Julia", choco: "julia", scoop: "julia", brew: "julia", apt: "julia", dnf: "julia", pacman: "julia", apk: "julia" },
-    Row { tool: "erl", winget: "Erlang.ErlangOTP", choco: "erlang", scoop: "erlang", brew: "erlang", apt: "erlang", dnf: "erlang", pacman: "erlang", apk: "erlang" },
-    Row { tool: "erlc", winget: "Erlang.ErlangOTP", choco: "erlang", scoop: "erlang", brew: "erlang", apt: "erlang", dnf: "erlang", pacman: "erlang", apk: "erlang" },
-    Row { tool: "elixir", winget: "Elixir.Elixir", choco: "elixir", scoop: "elixir", brew: "elixir", apt: "elixir", dnf: "elixir", pacman: "elixir", apk: "elixir" },
-    Row { tool: "mix", winget: "Elixir.Elixir", choco: "elixir", scoop: "elixir", brew: "elixir", apt: "elixir", dnf: "elixir", pacman: "elixir", apk: "elixir" },
-    Row { tool: "ghc", winget: "Well-Typed.Cabal", choco: "", scoop: "ghc", brew: "ghc", apt: "ghc", dnf: "ghc", pacman: "ghc", apk: "ghc" },
-    Row { tool: "cabal", winget: "Well-Typed.Cabal", choco: "", scoop: "cabal", brew: "cabal-install", apt: "cabal-install", dnf: "cabal-install", pacman: "cabal-install", apk: "" },
-    Row { tool: "ocaml", winget: "", choco: "", scoop: "", brew: "ocaml", apt: "ocaml", dnf: "ocaml", pacman: "ocaml", apk: "ocaml" },
-    Row { tool: "dune", winget: "", choco: "", scoop: "", brew: "dune", apt: "dune", dnf: "dune", pacman: "dune", apk: "" },
-    Row { tool: "opam", winget: "", choco: "", scoop: "", brew: "opam", apt: "opam", dnf: "opam", pacman: "opam", apk: "opam" },
-    Row { tool: "gfortran", winget: "", choco: "mingw", scoop: "gcc", brew: "gcc", apt: "gfortran", dnf: "gcc-gfortran", pacman: "gcc-fortran", apk: "gfortran" },
-    Row { tool: "cobc", winget: "", choco: "", scoop: "", brew: "gnu-cobol", apt: "gnucobol", dnf: "gnucobol", pacman: "gnucobol", apk: "gnucobol" },
-    Row { tool: "gnat", winget: "", choco: "", scoop: "", brew: "gnat", apt: "gnat", dnf: "gcc-gnat", pacman: "gcc-ada", apk: "gcc-gnat" },
-    Row { tool: "alr", winget: "", choco: "", scoop: "", brew: "alire", apt: "", dnf: "", pacman: "alire", apk: "" },
-    Row { tool: "crystal", winget: "", choco: "", scoop: "", brew: "crystal", apt: "crystal", dnf: "", pacman: "crystal", apk: "crystal" },
-    Row { tool: "odin", winget: "", choco: "", scoop: "", brew: "odin", apt: "", dnf: "", pacman: "odin", apk: "" },
-    Row { tool: "v", winget: "", choco: "", scoop: "", brew: "vlang", apt: "", dnf: "", pacman: "vlang", apk: "" },
-    Row { tool: "dmd", winget: "", choco: "dmd", scoop: "dmd", brew: "dmd", apt: "ldc", dnf: "ldc", pacman: "dmd", apk: "ldc" },
-    Row { tool: "scala", winget: "", choco: "scala", scoop: "scala", brew: "scala", apt: "scala", dnf: "scala", pacman: "scala", apk: "scala" },
-    Row { tool: "sbt", winget: "", choco: "sbt", scoop: "sbt", brew: "sbt", apt: "", dnf: "", pacman: "sbt", apk: "" },
-    Row { tool: "groovy", winget: "", choco: "groovy", scoop: "groovy", brew: "groovy", apt: "groovy", dnf: "groovy", pacman: "groovy", apk: "groovy" },
-    Row { tool: "racket", winget: "Racket.Racket", choco: "racket", scoop: "racket", brew: "racket", apt: "racket", dnf: "racket", pacman: "racket", apk: "racket" },
-    Row { tool: "tclsh", winget: "", choco: "", scoop: "", brew: "tcl-tk", apt: "tcl", dnf: "tcl", pacman: "tcl", apk: "tcl" },
-    Row { tool: "swipl", winget: "SWI-Prolog.SWI-Prolog", choco: "swi-prolog", scoop: "swipl", brew: "swi-prolog", apt: "swi-prolog", dnf: "pl", pacman: "swi-prolog", apk: "swi-prolog" },
-    Row { tool: "nasm", winget: "NASM.NASM", choco: "nasm", scoop: "nasm", brew: "nasm", apt: "nasm", dnf: "nasm", pacman: "nasm", apk: "nasm" },
-    Row { tool: "vala", winget: "", choco: "", scoop: "", brew: "vala", apt: "vala", dnf: "vala", pacman: "vala", apk: "vala" },
-    Row { tool: "pwsh", winget: "Microsoft.PowerShell", choco: "powershell-core", scoop: "pwsh", brew: "cask:powershell", apt: "", dnf: "", pacman: "powershell-bin", apk: "" },
-];
-
-/// 只有特定生态才有的工具（pip / cargo / npm 全局包）
-const PIP_TOOLS: &[(&str, &str)] = &[
-    ("uv", "uv"),
-    ("poetry", "poetry"),
-    ("pipenv", "pipenv"),
-    ("platformio", "platformio"),
-    ("pio", "platformio"),
-    ("meson", "meson"),
-    ("scons", "scons"),
-    ("twine", "twine"),
-    ("black", "black"),
-    ("ruff", "ruff"),
-];
-
-const CARGO_TOOLS: &[(&str, &str)] = &[("tokei", "tokei"), ("cargo-edit", "cargo-edit"), ("cargo-watch", "cargo-watch")];
-
-const NPM_TOOLS: &[(&str, &str)] = &[
-    ("typescript", "typescript"),
-    ("tsc", "typescript"),
-    ("solc", "solc"),
-    ("serve", "serve"),
-    ("nodemon", "nodemon"),
-];
-
+/// 工具 → 包名：统一查 `dependencies.toml`（见 `deps` 模块）
 fn lookup(tool: &str, mgr: Manager) -> Option<String> {
-    match mgr {
-        Manager::Pip => PIP_TOOLS
-            .iter()
-            .find(|(t, _)| *t == tool)
-            .map(|(_, p)| (*p).to_string()),
-        Manager::Cargo => CARGO_TOOLS
-            .iter()
-            .find(|(t, _)| *t == tool)
-            .map(|(_, p)| (*p).to_string()),
-        Manager::Npm => NPM_TOOLS
-            .iter()
-            .find(|(t, _)| *t == tool)
-            .map(|(_, p)| (*p).to_string()),
-        _ => ROWS.iter().find(|r| r.tool == tool).and_then(|r| {
-            let raw = match mgr {
-                Manager::Winget => r.winget,
-                Manager::Choco => r.choco,
-                Manager::Scoop => r.scoop,
-                Manager::Brew => r.brew,
-                Manager::Apt => r.apt,
-                Manager::Dnf => r.dnf,
-                Manager::Pacman | Manager::Yay | Manager::Paru => r.pacman,
-                Manager::Zypper => r.dnf,
-                Manager::Apk => r.apk,
-                Manager::Pip | Manager::Cargo | Manager::Npm => unreachable!(),
-            };
-            if raw.is_empty() {
-                None
-            } else {
-                Some(raw.to_string())
-            }
-        }),
-    }
+    crate::deps::package(tool, mgr.name()).map(|s| s.to_string())
 }
 
 /// 为工具挑选：可用管理器 + 包名
@@ -362,6 +222,16 @@ pub fn manual_hint(tool: &str) -> Vec<String> {
     ] {
         if let Some(pkg) = lookup(tool, mgr) {
             out.push(format!("{label}: {}", mgr.command(&pkg)));
+        }
+    }
+    if out.is_empty() {
+        if let Some(dep) = crate::deps::get(tool) {
+            if !dep.manual.is_empty() {
+                out.push(dep.manual.clone());
+            }
+            if !dep.url.is_empty() {
+                out.push(format!("官网: {}", dep.url));
+            }
         }
     }
     out
@@ -435,7 +305,7 @@ mod tests {
     }
 
     fn rows_contain(t: &str) -> bool {
-        ROWS.iter().any(|r| r.tool == t)
+        crate::deps::get(t).is_some()
     }
 
     #[test]

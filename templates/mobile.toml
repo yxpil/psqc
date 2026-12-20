@@ -9,7 +9,7 @@ language = "JavaScript"
 aliases = ["miniprogram", "wechat", "wx-miniprogram", "weapp"]
 tags = ["mobile", "miniprogram", "wechat", "frontend", "javascript"]
 default_name = "miniprogram"
-requires = []
+requires = ["wechat-devtools"]
 description = "原生微信小程序骨架：app 配置、首页与关于页、request 封装、全局样式与 Sitemap，导入微信开发者工具即可预览。"
 notes = ["用微信开发者工具导入本目录（AppID 可先选测试号）", "修改 project.config.json 里的 appid 为你的小程序 AppID"]
 

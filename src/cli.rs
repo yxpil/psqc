@@ -17,6 +17,7 @@ use std::path::PathBuf;
         psqc search react              智能搜索模板\n  \
         psqc list                      查看全部模板\n  \
         psqc sync javaweb              给当前工程补齐模板里缺失的文件\n  \
+        psqc deps java-web             查看模板依赖、版本与各平台安装命令\n  \
         psqc pkg go                    用本机包管理器装工具（winget/brew/apt/pacman/pip…）\n  \
         psqc doctor --fix              检查工具链并自动补装缺失的\n  \
         psqc version                   版本信息\n  \
@@ -100,6 +101,10 @@ pub enum Cmd {
         #[arg(long)]
         fix: bool,
     },
+
+    /// 查看模板依赖：版本、用途、官网、各平台安装命令
+    #[command(alias = "dep", alias = "dependencies")]
+    Deps(DepsArgs),
 
     /// 用本机包管理器安装一个工具（winget / brew / apt / pacman / pip / cargo / npm）
     #[command(alias = "install")]
@@ -390,6 +395,28 @@ pub struct UndoArgs {
     /// 只预览会删除哪些文件
     #[arg(long)]
     pub dry_run: bool,
+}
+
+#[derive(Args, Debug)]
+pub struct DepsArgs {
+    /// 模板 id / 别名 / 文件夹路径；省略则列出所有模板用到的依赖
+    pub template: Option<String>,
+
+    /// 连没有被任何模板引用的目录条目也列出
+    #[arg(long)]
+    pub all: bool,
+
+    /// 只看本机还没安装的
+    #[arg(long)]
+    pub missing: bool,
+
+    /// 把依赖清单写进当前目录的 DEPENDENCIES.md
+    #[arg(long)]
+    pub write: bool,
+
+    /// 以 JSON 输出
+    #[arg(long)]
+    pub json: bool,
 }
 
 #[derive(Args, Debug)]

@@ -1,18 +1,12 @@
-//! 配置加载：内置默认值 → 内置模板 → 用户模板目录 → 用户配置文件（同名模板覆盖）
+//! 配置加载：内置默认设置 → exe 同级模板 → 用户模板目录 → 当前目录模板
+//! → 用户配置文件（同名模板覆盖）。
 
 use crate::model::{Config, Template};
 use anyhow::{Context, Result};
 use std::path::{Path, PathBuf};
 
-/// 仓库内的基础配置（设置项 + 用户自定义模板示例）
+/// 仓库内的基础配置（只保留默认设置，模板全部从 exe 同级 `templates/` 读取）
 pub const BASE_CONFIG: &str = include_str!("../psqc.toml");
-
-/// 内置模板库。列表由 build.rs 扫描 `templates/**/*.toml` 生成，
-/// 新增模板只需放入 TOML 文件，无需改代码。
-pub mod builtin {
-    include!(concat!(env!("OUT_DIR"), "/builtin_templates.rs"));
-}
-pub use builtin::BUILTIN_FILES;
 
 #[derive(Debug, Clone)]
 pub struct Loaded {
@@ -22,15 +16,26 @@ pub struct Loaded {
     pub source: Option<PathBuf>,
     /// 外部配置文件里的原始内容（用于 `config show`）
     pub user: Option<Config>,
-    /// 用户模板目录（`psqc pack --register` / 从文件夹导入的模板存放在这里）
+    /// 用户自己添加 / 覆盖的模板文件（不含发行版自带的 `templates/`）
     pub user_templates: Vec<PathBuf>,
+    /// 发行版自带模板数量（exe 同级 `templates/`）
+    pub builtin_count: usize,
+    /// 用户扩展模板数量（配置目录 / 当前目录）
+    pub custom_count: usize,
 }
 
 fn parse(src: &str, label: &str) -> Result<Config> {
     toml::from_str::<Config>(src).with_context(|| format!("解析配置失败：{label}"))
 }
 
-/// 查找外部配置文件。优先级：--config > PSQC_CONFIG > %APPDATA%\psqc\psqc.toml > ./psqc.toml
+/// 发行版配置：和 exe 放在同一层的 `psqc.toml`，可直接编辑。
+pub fn exe_config_path() -> Option<PathBuf> {
+    std::env::current_exe()
+        .ok()
+        .and_then(|exe| exe.parent().map(|p| p.join("psqc.toml")))
+}
+
+/// 查找外部配置文件。优先级：--config > PSQC_CONFIG > 用户目录 > 当前目录
 pub fn find_user_config(explicit: Option<PathBuf>) -> Result<Option<PathBuf>> {
     if let Some(p) = explicit {
         if !p.exists() {
@@ -79,9 +84,18 @@ pub fn user_template_dir() -> Option<PathBuf> {
     config_dir().map(|d| d.join("templates"))
 }
 
+/// 发行版模板目录：和 exe 放在同一层的 `templates/`。
+/// 用户可以直接改这里的 TOML，不需要重新编译。
+pub fn exe_template_dir() -> Option<PathBuf> {
+    std::env::current_exe()
+        .ok()
+        .and_then(|exe| exe.parent().map(|p| p.join("templates")))
+}
+
 /// 所有会扫描的模板目录（去重、按优先级排序）
 ///
-/// 优先级：`PSQC_TEMPLATES_DIR`（设了就只用它）→ 用户配置目录 → exe 同级 → 当前目录。
+/// 优先级：`PSQC_TEMPLATES_DIR`（设了就只用它）→ exe 同级 `templates/`
+/// → 用户配置目录 → 当前目录。后面的目录会覆盖前面同 id 的模板。
 pub fn template_dirs() -> Vec<PathBuf> {
     if let Some(p) = std::env::var_os("PSQC_TEMPLATES_DIR") {
         if !p.is_empty() {
@@ -89,13 +103,11 @@ pub fn template_dirs() -> Vec<PathBuf> {
         }
     }
     let mut dirs: Vec<PathBuf> = Vec::new();
+    if let Some(d) = exe_template_dir() {
+        dirs.push(d);
+    }
     if let Some(d) = config_dir() {
         dirs.push(d.join("templates"));
-    }
-    if let Ok(exe) = std::env::current_exe() {
-        if let Some(parent) = exe.parent() {
-            dirs.push(parent.join("templates"));
-        }
     }
     if let Ok(cwd) = std::env::current_dir() {
         dirs.push(cwd.join("templates"));
@@ -109,8 +121,11 @@ pub fn load_user_templates(dir: &Path) -> Result<Vec<(PathBuf, Config)>> {
     if !dir.is_dir() {
         return Ok(out);
     }
-    let mut entries: Vec<PathBuf> = std::fs::read_dir(dir)
-        .with_context(|| format!("读取模板目录失败：{}", dir.display()))?
+    // 目录不存在或没有权限时直接跳过；模板全缺失会在 load() 末尾统一报错。
+    let Ok(read_dir) = std::fs::read_dir(dir) else {
+        return Ok(out);
+    };
+    let mut entries: Vec<PathBuf> = read_dir
         .flatten()
         .map(|e| e.path())
         .filter(|p| {
@@ -134,27 +149,42 @@ pub fn load_user_templates(dir: &Path) -> Result<Vec<(PathBuf, Config)>> {
 pub fn load(explicit: Option<PathBuf>) -> Result<Loaded> {
     let mut config = parse(BASE_CONFIG, "<builtin psqc.toml>")?;
 
-    for (name, src) in BUILTIN_FILES {
-        let part = parse(src, &format!("<builtin templates/{name}.toml>"))?;
-        for t in part.templates {
-            merge_template(&mut config.templates, t);
+    // 发行版自带的 psqc.toml：和 exe 同目录，用户可以直接改默认作者、groupId 等设置。
+    if let Some(p) = exe_config_path() {
+        if let Ok(text) = std::fs::read_to_string(&p) {
+            let part = parse(&text, &p.display().to_string())?;
+            config.settings.merge_from(&part.settings);
+            for t in part.templates {
+                merge_template(&mut config.templates, t);
+            }
         }
     }
 
-    // 外部模板：用户配置目录 / exe 同级 / 当前目录下的 templates\*.toml
+    // 模板全部来自外部目录：发行版 `templates/`、用户配置目录、当前目录。
+    // 这样用户可以直接编辑 exe 同级的 TOML，改完立即生效。
+    let exe_dir = exe_template_dir();
     let mut user_templates = Vec::new();
     let mut seen_files: Vec<PathBuf> = Vec::new();
+    let mut builtin_count = 0usize;
+    let mut custom_count = 0usize;
+
     for dir in template_dirs() {
+        let is_builtin = exe_dir.as_ref().is_some_and(|d| d == &dir);
         for (path, part) in load_user_templates(&dir)? {
             let key = std::fs::canonicalize(&path).unwrap_or_else(|_| path.clone());
             if seen_files.contains(&key) {
                 continue;
             }
             seen_files.push(key);
+            if is_builtin {
+                builtin_count += part.templates.len();
+            } else {
+                custom_count += part.templates.len();
+                user_templates.push(path.clone());
+            }
             for t in part.templates {
                 merge_template(&mut config.templates, t);
             }
-            user_templates.push(path);
         }
     }
 
@@ -173,6 +203,13 @@ pub fn load(explicit: Option<PathBuf>) -> Result<Loaded> {
         for t in &u.templates {
             merge_template(&mut config.templates, t.clone());
         }
+    }
+
+    if config.templates.is_empty() {
+        anyhow::bail!(
+            "没有找到任何模板。请把发行版的 `templates/` 目录放在 psqc 可执行文件旁边，\
+             或设置 PSQC_TEMPLATES_DIR 指向模板目录。"
+        );
     }
 
     // 兜底校验：id 不能为空、不能重复
@@ -194,6 +231,8 @@ pub fn load(explicit: Option<PathBuf>) -> Result<Loaded> {
         source: path,
         user,
         user_templates,
+        builtin_count,
+        custom_count,
     })
 }
 

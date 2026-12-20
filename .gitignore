@@ -8,6 +8,14 @@
 
 # 打包产物
 /packaging/npm/vendor/
+/packaging/npm/templates/
 /packaging/pypi/dist/
 *.whl
 *.tgz
+# 发行版便携目录 / wheel 内的模板副本（构建时再生成）
+/dist/templates/
+/dist/psqc.toml
+/dist/dependencies.toml
+/dist/errors.toml
+/packaging/pypi/psqc/data/templates/
+/packaging/pypi/psqc/data/*.toml

@@ -129,9 +129,41 @@ function extract(archive) {
   execFileSync("tar", ["-xzf", archive, "-C", vendorDir], { stdio: "inherit" });
 }
 
+function copyDir(from, to) {
+  fs.mkdirSync(to, { recursive: true });
+  for (const entry of fs.readdirSync(from, { withFileTypes: true })) {
+    const a = path.join(from, entry.name);
+    const b = path.join(to, entry.name);
+    if (entry.isDirectory()) {
+      copyDir(a, b);
+    } else {
+      fs.copyFileSync(a, b);
+    }
+  }
+}
+
+// 把包内 templates/ 和默认配置放到 exe 旁边，用户可以直接编辑。
+function installTemplates() {
+  const src = path.join(__dirname, "templates");
+  const dst = path.join(vendorDir, "templates");
+  if (!fs.existsSync(src)) {
+    console.log("[psqc] 包内没有 templates/，跳过模板同步");
+    return;
+  }
+  copyDir(src, dst);
+  for (const name of ["psqc.toml", "dependencies.toml", "errors.toml"]) {
+    const from = path.join(__dirname, name);
+    if (fs.existsSync(from)) {
+      fs.copyFileSync(from, path.join(vendorDir, name));
+    }
+  }
+  console.log(`[psqc] 模板已就绪：${dst}`);
+}
+
 (async () => {
   try {
     fs.mkdirSync(vendorDir, { recursive: true });
+    installTemplates();
     if (fs.existsSync(dest)) {
       console.log("[psqc] 二进制已存在，跳过下载");
       return;

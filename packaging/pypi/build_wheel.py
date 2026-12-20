@@ -17,8 +17,9 @@ import zipfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent.parent
 NAME = "psqc"
-VERSION = "2.8.1"
+VERSION = "2.9.0"
 DIST_INFO = f"{NAME}-{VERSION}.dist-info"
 
 TEMPLATE_COUNT = 154
@@ -91,12 +92,25 @@ Tag: py3-none-{args.platform}
         f"{DIST_INFO}/entry_points.txt": ENTRY_POINTS.encode(),
     }
 
+    # 模板和默认配置放在 psqc/data/，与 data/psqc(.exe) 同级，用户可直接编辑。
+    templates = ROOT / "templates"
+    if not templates.is_dir():
+        raise SystemExit(f"找不到模板目录：{templates}")
+    for path in sorted(templates.rglob("*")):
+        if path.is_file():
+            rel = path.relative_to(templates).as_posix()
+            payload[f"psqc/data/templates/{rel}"] = path.read_bytes()
+    for name in ("psqc.toml", "dependencies.toml", "errors.toml"):
+        src = ROOT / name
+        if src.is_file():
+            payload[f"psqc/data/{name}"] = src.read_bytes()
+
     records: list[str] = []
     with zipfile.ZipFile(wheel_path, "w", zipfile.ZIP_DEFLATED) as zf:
         for name, data in payload.items():
             info = zipfile.ZipInfo(name, date_time=(2026, 12, 20, 0, 0, 0))
             info.external_attr = 0o644 << 16
-            if name.startswith("psqc/data/"):
+            if name == f"psqc/data/{args.bin_name}":
                 info.external_attr = 0o755 << 16
             zf.writestr(info, data)
             records.append(f"{name},{record_hash(data)},{len(data)}")

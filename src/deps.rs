@@ -6,6 +6,7 @@
 //! * `pkg.rs` 也优先从这里取包名，新增工具不必再改 Rust 代码。
 
 use std::collections::BTreeMap;
+use std::path::PathBuf;
 use std::sync::OnceLock;
 
 use serde::{Deserialize, Serialize};
@@ -54,6 +55,25 @@ pub struct Dependency {
     pub npm: String,
 }
 
+impl Dependency {
+    /// 外部 `dependencies.toml` 覆盖内置项：只覆盖写了的字段，留空保持原值。
+    fn merge_from(&mut self, other: Dependency) {
+        macro_rules! take {
+            ($($field:ident),* $(,)?) => {
+                $(
+                    if !other.$field.trim().is_empty() {
+                        self.$field = other.$field;
+                    }
+                )*
+            };
+        }
+        take!(
+            name, version, purpose, url, manual, winget, choco, scoop, brew, apt, dnf, pacman, apk, pip,
+            cargo, npm
+        );
+    }
+}
+
 #[derive(Debug, Deserialize)]
 struct File {
     #[serde(default)]
@@ -68,15 +88,20 @@ impl Catalog {
     fn load() -> Self {
         let parsed: File = toml::from_str(BUILTIN).expect("dependencies.toml 解析失败");
         let mut map = BTreeMap::new();
-        for mut dep in parsed.dependency {
-            let key = dep.tool.trim().to_ascii_lowercase();
-            if key.is_empty() {
+        for dep in parsed.dependency {
+            insert_dep(&mut map, dep);
+        }
+        // exe 同目录 / 用户配置目录 / 当前目录的 dependencies.toml 可覆盖内置项。
+        for path in dep_files() {
+            let Ok(text) = std::fs::read_to_string(&path) else {
                 continue;
+            };
+            let Ok(extra) = toml::from_str::<File>(&text) else {
+                continue;
+            };
+            for dep in extra.dependency {
+                insert_dep(&mut map, dep);
             }
-            if dep.name.trim().is_empty() {
-                dep.name = dep.tool.clone();
-            }
-            map.insert(key, dep);
         }
         Self { map }
     }
@@ -113,6 +138,37 @@ impl Catalog {
             Some(raw)
         }
     }
+}
+
+fn insert_dep(map: &mut BTreeMap<String, Dependency>, mut dep: Dependency) {
+    let key = dep.tool.trim().to_ascii_lowercase();
+    if key.is_empty() {
+        return;
+    }
+    if dep.name.trim().is_empty() {
+        dep.name = dep.tool.clone();
+    }
+    if let Some(existing) = map.get_mut(&key) {
+        existing.merge_from(dep);
+    } else {
+        map.insert(key, dep);
+    }
+}
+
+fn dep_files() -> Vec<PathBuf> {
+    let mut out = Vec::new();
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(parent) = exe.parent() {
+            out.push(parent.join("dependencies.toml"));
+        }
+    }
+    if let Some(dir) = crate::config::config_dir() {
+        out.push(dir.join("dependencies.toml"));
+    }
+    if let Ok(cwd) = std::env::current_dir() {
+        out.push(cwd.join("dependencies.toml"));
+    }
+    out
 }
 
 pub fn catalog() -> &'static Catalog {
@@ -200,9 +256,21 @@ mod tests {
 
     #[test]
     fn every_template_requirement_is_catalogued() {
-        for (name, src) in crate::config::BUILTIN_FILES {
-            let cfg: crate::model::Config = toml::from_str(src)
-                .unwrap_or_else(|e| panic!("templates/{name}.toml 解析失败：{e}"));
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("templates");
+        let mut files: Vec<_> = std::fs::read_dir(&dir)
+            .expect("读取 templates 目录失败")
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| p.extension().is_some_and(|e| e == "toml"))
+            .collect();
+        files.sort();
+        assert!(!files.is_empty(), "templates 目录为空");
+
+        for path in files {
+            let src = std::fs::read_to_string(&path)
+                .unwrap_or_else(|e| panic!("读取 {} 失败：{e}", path.display()));
+            let cfg: crate::model::Config = toml::from_str(&src)
+                .unwrap_or_else(|e| panic!("{} 解析失败：{e}", path.display()));
             for t in cfg.templates {
                 for tool in &t.requires {
                     assert!(

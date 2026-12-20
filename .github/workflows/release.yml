@@ -63,15 +63,17 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          cd "target/${{ matrix.target }}/release"
-          chmod +x psqc
-          tar czf "$GITHUB_WORKSPACE/psqc-${{ matrix.target }}.tar.gz" psqc
+          chmod +x "target/${{ matrix.target }}/release/psqc"
+          tar czf "psqc-${{ matrix.target }}.tar.gz" \
+            -C "target/${{ matrix.target }}/release" psqc \
+            -C "$GITHUB_WORKSPACE" templates psqc.toml dependencies.toml errors.toml
 
       - name: Package (zip)
         if: matrix.archive == 'zip'
         shell: pwsh
         run: |
-          Compress-Archive -Path "target/${{ matrix.target }}/release/psqc.exe" `
+          Compress-Archive -Path "target/${{ matrix.target }}/release/psqc.exe", `
+            "templates", "psqc.toml", "dependencies.toml", "errors.toml" `
             -DestinationPath "psqc-${{ matrix.target }}.zip" -Force
 
       - name: Upload artifact

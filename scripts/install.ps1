@@ -21,6 +21,14 @@ $destDir = Join-Path $env:LOCALAPPDATA 'Programs\psqc'
 New-Item -ItemType Directory -Force $destDir | Out-Null
 Copy-Item $source -Destination (Join-Path $destDir 'psqc.exe') -Force
 
+# 模板与配置放在 exe 同目录，用户可以直接编辑，不需要重新编译。
+foreach ($item in @('templates', 'psqc.toml', 'dependencies.toml', 'errors.toml')) {
+    $src = Join-Path $repo $item
+    if (Test-Path $src) {
+        Copy-Item $src -Destination $destDir -Recurse -Force
+    }
+}
+
 $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
 if ($userPath -notlike "*$destDir*") {
     $newPath = if ([string]::IsNullOrWhiteSpace($userPath)) { $destDir } else { "$userPath;$destDir" }

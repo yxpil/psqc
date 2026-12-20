@@ -228,7 +228,7 @@ fn run(cli: Cli, loaded: &config::Loaded, ui: &Ui, animate: bool) -> Result<i32>
         }
         Some(Cmd::New(args)) => cmd_new(cfg, &defaults, args, ui, animate),
         Some(Cmd::Run(args)) => cmd_run(cfg, &defaults, args, ui),
-        Some(Cmd::List(args)) => cmd_list(cfg, args, ui),
+        Some(Cmd::List(args)) => cmd_list(loaded, args, ui),
         Some(Cmd::Search(args)) => cmd_search(cfg, args, ui),
         Some(Cmd::Info { template, json }) => cmd_info(cfg, &defaults, &template, json, ui),
         Some(Cmd::Deps(args)) => cmd_deps(cfg, args, ui),
@@ -1166,7 +1166,8 @@ fn cmd_ui(
 
 // ---------------------------------------------------------------- list
 
-fn cmd_list(cfg: &Config, args: ListArgs, ui: &Ui) -> Result<i32> {
+fn cmd_list(loaded: &config::Loaded, args: ListArgs, ui: &Ui) -> Result<i32> {
+    let cfg = &loaded.config;
     let mut items: Vec<&Template> = if let Some(q) = &args.search {
         smart::search(cfg, q).into_iter().map(|h| h.tpl).collect()
     } else {
@@ -1266,8 +1267,8 @@ fn cmd_list(cfg: &Config, args: ListArgs, ui: &Ui) -> Result<i32> {
         );
     }
     println!();
-    let builtin_n = count_builtin();
-    let user_n = cfg.templates.len().saturating_sub(builtin_n);
+    let builtin_n = loaded.builtin_count;
+    let user_n = loaded.custom_count;
     println!(
         "  {}",
         ui.dim(&i18n::tf(
@@ -1280,14 +1281,6 @@ fn cmd_list(cfg: &Config, args: ListArgs, ui: &Ui) -> Result<i32> {
         ))
     );
     Ok(0)
-}
-
-fn count_builtin() -> usize {
-    config::BUILTIN_FILES
-        .iter()
-        .filter_map(|(_, src)| toml::from_str::<Config>(src).ok())
-        .map(|c| c.templates.len())
-        .sum()
 }
 
 // ---------------------------------------------------------------- search
@@ -2930,7 +2923,7 @@ fn cmd_export(cfg: &Config, out: Option<PathBuf>, force: bool, ui: &Ui) -> Resul
     let mut text = String::new();
     text.push_str("# psqc 配置文件（由 `psqc export` 生成）\n");
     text.push_str("# 放在当前目录或 %APPDATA%\\psqc\\psqc.toml 即可生效\n");
-    text.push_str("# 同名 id 的模板会覆盖内置模板；新增 id 即为扩展模板\n\n");
+    text.push_str("# 同名 id 的模板会覆盖发行版模板；新增 id 即为扩展模板\n\n");
     text.push_str("[settings]\n");
     let d = Defaults::from(&cfg.settings);
     text.push_str(&format!("author = {}\n", toml_str(&d.author)));
@@ -2942,26 +2935,8 @@ fn cmd_export(cfg: &Config, out: Option<PathBuf>, force: bool, ui: &Ui) -> Resul
     text.push_str(&format!("gitkeep = {}\n", d.gitkeep));
     text.push('\n');
 
-    for (name, src) in config::BUILTIN_FILES {
-        text.push_str(&format!("# ===== templates/{name}.toml =====\n"));
-        text.push_str(src.trim_end());
-        text.push_str("\n\n");
-    }
-
-    // 用户自定义模板（内置里没有的）原样输出
-    let builtin_ids: BTreeSet<String> = config::BUILTIN_FILES
-        .iter()
-        .flat_map(|(_, src)| {
-            toml::from_str::<Config>(src)
-                .map(|c| c.templates)
-                .unwrap_or_default()
-        })
-        .map(|t| t.id.to_ascii_lowercase())
-        .collect();
+    // 模板已全部来自外部 TOML；这里导出合并后的最终结果，方便打包或备份。
     for t in &cfg.templates {
-        if builtin_ids.contains(&t.id.to_ascii_lowercase()) {
-            continue;
-        }
         text.push_str("[[template]]\n");
         text.push_str(&toml::to_string_pretty(t)?);
         text.push('\n');

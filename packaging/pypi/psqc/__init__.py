@@ -7,7 +7,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-__version__ = "2.8.1"
+__version__ = "2.9.0"
 
 _EXE_NAME = "psqc.exe" if os.name == "nt" else "psqc"
 

@@ -1,6 +1,6 @@
 # psqc — Project Structure Quick Creator
 
-> 一条命令，把「规范工程目录」直接铺好。**154 个内置模板**（Java / Spring Boot / Quarkus / JavaFX、React / Vue / Next / Nuxt / Remix / SvelteKit / Angular、Node / Nest / Fastify / Hono / Bun / Socket.IO / BullMQ、FastAPI / Flask / Django / Scrapy / PyTorch / Streamlit / Gradio、Rust / Axum / Actix / Tauri / Bevy / Embassy、Go / Gin / Echo / gRPC、C#、Kotlin、Flutter / React Native / 小程序、PHP / WordPress、Ruby / Swift、Godot / Pygame、**MicroPython / CircuitPython / ESP-IDF / STM32 / Pico SDK / Zephyr / AVR / 8051 / Arduino / FPGA**、CUDA、R、Clojure、Bash、PowerShell、Blender、Helm、Ansible、LaTeX / Typst、Zig / Nim、Docker / Terraform / Kustomize、Fortran / COBOL / Ada / Elixir / Erlang / Haskell / OCaml / F# / Crystal / Odin / V / Julia / Perl / Prolog / Racket / Tcl / D / Scala / Groovy / Solidity / NASM / MASM / TASM / 6502 / Z80 / 68000 / Game Boy / Vala ……），全部编译进一个 exe，**零依赖、离线可用**。
+> 一条命令，把「规范工程目录」直接铺好。**154 个外置模板**（Java / Spring Boot / Quarkus / JavaFX、React / Vue / Next / Nuxt / Remix / SvelteKit / Angular、Node / Nest / Fastify / Hono / Bun / Socket.IO / BullMQ、FastAPI / Flask / Django / Scrapy / PyTorch / Streamlit / Gradio、Rust / Axum / Actix / Tauri / Bevy / Embassy、Go / Gin / Echo / gRPC、C#、Kotlin、Flutter / React Native / 小程序、PHP / WordPress、Ruby / Swift、Godot / Pygame、**MicroPython / CircuitPython / ESP-IDF / STM32 / Pico SDK / Zephyr / AVR / 8051 / Arduino / FPGA**、CUDA、R、Clojure、Bash、PowerShell、Blender / Helm / Ansible、LaTeX / Typst、Zig / Nim、Docker / Terraform / Kustomize、Fortran / COBOL / Ada / Elixir / Erlang / Haskell / OCaml / F# / Crystal / Odin / V / Julia / Perl / Prolog / Racket / Tcl / D / Scala / Groovy / Solidity / NASM / MASM / TASM / 6502 / Z80 / 68000 / Game Boy / Vala ……），全部放在 exe 同目录的 `templates/` 里，**改 TOML 即可增删模板，不用重编译**。
 
 还能**把任意文件夹直接当模板**、交互式 TUI 选择器、智能模糊搜索与拼写纠错、扫光/进度条/逐行浮现的终端动效、生成历史与安全撤销，以及**生成后自动装依赖 / 起服务**（--run，缺工具会告诉你装什么）。
 
@@ -31,7 +31,9 @@ psqc undo                        # 撤销上一次生成（只删 psqc 创建的
 
 下载页：<https://github.com/yxpil/psqc/releases/latest>
 
-macOS / Linux 一条命令装：
+> 压缩包里不只有 exe：`templates/`、`psqc.toml`、`dependencies.toml`、`errors.toml` 都在同一层。解压后保持这个目录结构，模板就能直接改；不要只把 exe 单独拎出来。
+
+macOS / Linux 一条命令装（会把模板一起装到 `~/.local/bin/templates`）：
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/yxpil/psqc/main/scripts/install.sh | bash
@@ -44,18 +46,15 @@ curl -fsSL https://raw.githubusercontent.com/yxpil/psqc/main/scripts/install.sh 
 cd Psqc
 cargo build --release
 # 产物：target/release/psqc.exe
+# 在仓库根目录运行时会自动用 ./templates；装到别处要连 templates/ 一起复制
 ```
 
 > 仓库放在 OneDrive 里时，建议先把构建目录挪到本地磁盘，否则会同步上百 MB 中间产物：
 > `$env:CARGO_TARGET_DIR="$env:LOCALAPPDATA\psqc-build"`（`scripts/install.ps1` 已自动处理）
 
-想在任何目录直接调用，二选一：
+想在任何目录直接调用，用安装脚本（会同时复制 `templates/` 和配置文件）：
 
 ```powershell
-# 方式 A：交给 cargo 装到 ~/.cargo/bin（该目录通常已在 PATH）
-cargo install --path .
-
-# 方式 B：脚本安装到用户目录并写入 PATH
 powershell -ExecutionPolicy Bypass -File scripts/install.ps1
 ```
 
@@ -64,6 +63,7 @@ Linux / macOS 源码安装：
 ```bash
 cargo build --release
 install -m755 target/release/psqc /usr/local/bin/psqc
+cp -R templates /usr/local/bin/templates
 ```
 
 加上命令补全（可选）：
@@ -171,16 +171,16 @@ psqc run vite-react -d shop         # 之后在 shop 里补跑依赖安装
 - 缺工具时用 `[winget]` 表自动装；`PSQC_ERRORS_FILE`、`%APPDATA%\psqc\errors.toml`、exe 同级、当前目录的 `errors.toml` 都会合并，同 id 以你的为准。
 - 自己加规则只需在 `errors.toml` 里写 `[[rules]]`：`match` / `title` / `causes` / `fixes`。
 
-#### 外部模板目录（不用重编译就能加模板）
+#### 外置模板目录（和 exe 放一起，直接改）
 
-按顺序扫描，同名 id 后者覆盖前者：
+模板不再编译进二进制，发行包里 `psqc.exe` 旁边就是 `templates/`。按顺序扫描，同名 id 后者覆盖前者：
 
 1. `PSQC_TEMPLATES_DIR`（设了就只用它）
-2. `%APPDATA%\psqc\templates\*.toml`
-3. **exe 同级的 `templates\`**
-4. 当前目录的 `templates\`
+2. **exe 同级的 `templates/`**（发行版自带，直接编辑）
+3. `%APPDATA%\psqc\templates\*.toml`（个人扩展）
+4. 当前目录的 `templates\`（项目级覆盖）
 
-把 exe 和 `templates\` 一起拷给别人，对方丢新的 `.toml` 进去就能用，`psqc list` 会显示「内置 N · 自定义 M」。
+把 exe 和 `templates\` 一起拷给别人，对方改 `.toml` 就能改模板、加模板；`psqc list` 会显示「内置 N · 自定义 M」。配置文件 `psqc.toml` 也在 exe 同级，改默认作者、groupId、语言等立即生效。
 ## 3. 界面语言与多语言
 
 界面文案支持 **10 种语言**：中文、English、日本語、한국어、Español、Português、Français、Deutsch、Русский、Italiano。
@@ -330,7 +330,7 @@ psqc my-template shop                # 注册后即可像内置模板一样使�
 
 ### 依赖目录（`dependencies.toml`）
 
-所有模板只写 `requires = ["node", "npm"]`，具体「是什么、要什么版本、去哪儿下载、各平台怎么装」统一放在仓库根目录的 `dependencies.toml`（编译进 exe）。目前收录 **130 个工具**，包括运行时、编译器、交叉工具链、模拟器和冷门语言。
+所有模板只写 `requires = ["node", "npm"]`，具体「是什么、要什么版本、去哪儿下载、各平台怎么装」统一放在 `dependencies.toml`（exe 同级一份，可直接改；二进制里保留默认兜底）。目前收录 **130 个工具**，包括运行时、编译器、交叉工具链、模拟器和冷门语言。
 
 ```toml
 [[dependency]]
@@ -620,8 +620,8 @@ psqc undo -y                   # 执行撤销
 
 ## 10. 自定义模板
 
-配置查找顺序：`--config` > 环境变量 `PSQC_CONFIG` > `%APPDATA%\psqc\psqc.toml` > 当前目录 `psqc.toml` > 内置默认。
-模板目录（按优先级）：`PSQC_TEMPLATES_DIR` > `%APPDATA%\psqc\templates\` > **exe 同级 `templates\`** > **当前目录 `templates\`**；`psqc pack ... -r` 写的是 `%APPDATA%` 那一份。
+配置加载：先读 exe 同级的 `psqc.toml`（发行版默认），再用 `--config` > `PSQC_CONFIG` > `%APPDATA%\psqc\psqc.toml` > 当前目录 `psqc.toml` 覆盖。
+模板目录（按优先级）：`PSQC_TEMPLATES_DIR` > **exe 同级 `templates\`** > `%APPDATA%\psqc\templates\` > **当前目录 `templates\`**；后面的目录覆盖前面同 id 的模板，`psqc pack ... -r` 写的是 `%APPDATA%` 那一份。
 
 ```toml
 [settings]
@@ -653,7 +653,7 @@ notes = ["用任意 Markdown 编辑器打开"]
 '''
 ```
 
-**同名 id 覆盖内置模板**，新 id 就是扩展模板。改完直接 `psqc notes` 即可。
+**同名 id 覆盖发行版模板**，新 id 就是扩展模板。改完直接 `psqc notes` 即可，不需要重新编译。
 
 ## 11. 代码结构
 
@@ -662,7 +662,7 @@ src/
 ├── main.rs      子命令实现（new/run/list/search/info/ui/pack/sync/history/undo/doctor/config/export）
 ├── cli.rs       clap 命令与参数定义
 ├── model.rs     Settings / Template / Defaults 数据模型
-├── config.rs    配置加载与合并（内置 → 用户模板目录 → 用户配置）
+├── config.rs    配置加载与合并（exe 同级模板 → 用户模板目录 → 当前目录 → 用户配置）
 ├── smart.rs     智能匹配：同义词、停用词、子序列模糊、编辑距离纠错
 ├── folder.rs    文件夹模板：忽略规则、智能名称替换、打包/注册
 ├── scaffold.rs  生成计划、路径安全校验、落盘、sync
@@ -682,12 +682,12 @@ templates/
 ├── backend-ext.toml  realtime.toml  data-ai.toml  infra-ext.toml  lang-ext.toml
 ├── lang-exotic.toml  …偏门语言（Fortran / COBOL / Ada / Elixir / Haskell / Solidity …）
 └── nuxt-app.toml  svelte-kit.toml  astro-site.toml  …（一个模板一个文件也可，随你拆）
-errors.toml       错误诊断库：失败原因解释 + 修复命令 + winget 包 ID（可外部覆盖）
-psqc.toml        全局设置 + 自定义模板示例
-build.rs         扫描 templates/*.toml 生成 include_str! 列表（加模板文件无需改代码）
+errors.toml       错误诊断库：失败原因解释 + 修复命令 + winget 包 ID（exe 同级可覆盖）
+psqc.toml        全局设置 + 自定义模板示例（exe 同级可改）
+dependencies.toml 130 个工具的获取方式（exe 同级可覆盖）
 ```
 
-数据流：`参数 → 智能匹配 → 变量表（Vars）→ 渲染路径与内容 → Plan → 校验 → 写入（带进度）→ 摘要/树 → 历史记录 → 可选：执行后续步骤`。模板以 `include_str!` 编译进二进制，所以拷走一个 exe 就能在任意机器上用。
+数据流：`参数 → 智能匹配 → 变量表（Vars）→ 渲染路径与内容 → Plan → 校验 → 写入（带进度）→ 摘要/树 → 历史记录 → 可选：执行后续步骤`。模板、默认配置、依赖目录都在 exe 同目录，拷走整个文件夹就能在任意机器上用，也能直接改 TOML。
 
 ## 12. 开发
 
@@ -699,6 +699,6 @@ cargo clippy --all-targets -- -D warnings
 
 CI（`.github/workflows/ci.yml`）在 Windows / macOS / Linux 三个平台跑 clippy、单元测试和「生成 javaweb / go-api / vite-react / flask / rust-cli / cobol-cli 再检查目录与占位符」的冒烟；打 tag 时 `release.yml` 交叉编译 4 个目标并自动挂到 Release。
 
-新增内置模板：在 `templates/` 下放一个 `.toml`（`[[template]]` 数组），`build.rs` 会自动把它编进二进制，无需改 Rust 代码。
+新增模板：在 exe 同级的 `templates/` 下放一个 `.toml`（`[[template]]` 数组），重启 `psqc` 即生效，无需改 Rust 代码、也无需重编译。
 
 许可证：MIT。

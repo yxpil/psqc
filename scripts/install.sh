@@ -56,6 +56,15 @@ tar xzf "$tmp/psqc.tar.gz" -C "$tmp"
 mkdir -p "$PREFIX/bin"
 install -m 755 "$tmp/psqc" "$PREFIX/bin/psqc"
 
+# 模板和配置放在 exe 同目录，用户可以直接改 TOML。
+rm -rf "$PREFIX/bin/templates"
+cp -R "$tmp/templates" "$PREFIX/bin/templates"
+for f in psqc.toml dependencies.toml errors.toml; do
+  if [ -f "$tmp/$f" ]; then
+    install -m 644 "$tmp/$f" "$PREFIX/bin/$f"
+  fi
+done
+
 echo "✓ 已安装：$PREFIX/bin/psqc"
 case ":$PATH:" in
   *":$PREFIX/bin:"*) ;;
